@@ -133,10 +133,7 @@ pub fn routes() -> Routes {
         )
         .add("/management/students/populate-decks", post(populate_decks))
         .add("/management/students/import-file", post(import_file))
-        .add(
-            "/management/students/:id/kiosk-level",
-            put(set_kiosk_level),
-        )
+        .add("/management/students/{id}/kiosk-level", put(set_kiosk_level))
 }
 
 /// Scan AnkiPlayGround directory and return all student profiles found.
@@ -508,8 +505,8 @@ pub async fn import_file(
     let file_data =
         file_data.ok_or_else(|| Error::BadRequest("Missing file upload".to_string()))?;
 
-    // Check class exists
-    let class = crate::models::entities::class::Entity::find_by_id(class_id.clone())
+    // Check class exists (404 when missing); the row itself is not needed.
+    crate::models::entities::class::Entity::find_by_id(class_id.clone())
         .one(db)
         .await
         .map_err(|_| Error::InternalServerError)?
@@ -524,7 +521,7 @@ pub async fn import_file(
 
     // Parse file
     let rows = services::student_import::parse_text_file(&file_data, delimiter)
-        .map_err(|e| Error::BadRequest(e))?;
+        .map_err(Error::BadRequest)?;
 
     // Validate rows
     let (validated, validation_errors) = services::student_import::validate_rows(rows);
@@ -640,14 +637,13 @@ async fn resolve_student_name(db: &sea_orm::DbConn, slug: &str) -> Option<(i64, 
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
         .first()
-        .and_then(|first| {
+        .map(|first| {
             let last = slug_norm
                 .split(|c: char| !c.is_ascii_alphanumeric())
-                .filter(|p| !p.is_empty())
-                .last();
+                .rfind(|p| !p.is_empty());
             match last {
-                Some(l) if l != *first => Some(format!("{}.{}", first, l)),
-                _ => Some(first.to_string()),
+                Some(l) if l != *first => format!("{}.{}", first, l),
+                _ => first.to_string(),
             }
         });
     if let Some(base) = base {

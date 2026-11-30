@@ -39,16 +39,16 @@ pub fn routes() -> Routes {
             "/",
             post(upload_deck).layer(DefaultBodyLimit::max(DEFAULT_MAX_UPLOAD_BYTES)),
         )
-        .add("/:deck_id", get(get_deck))
-        .add("/:deck_id", delete(delete_deck))
-        .add("/:deck_id/distribute", post(distribute_deck))
+        .add("/{deck_id}", get(get_deck))
+        .add("/{deck_id}", delete(delete_deck))
+        .add("/{deck_id}/distribute", post(distribute_deck))
         // P2 minimal deck-track binding
-        .add("/:deck_id/track", put(bind_deck_track))
-        .add("/:deck_id/track", delete(unbind_deck_track))
+        .add("/{deck_id}/track", put(bind_deck_track))
+        .add("/{deck_id}/track", delete(unbind_deck_track))
         // Deck Library — one-click import of bundled seed decks
         .add("/available", get(super::deck_library::list_available_decks))
         .add(
-            "/available/:name/import",
+            "/available/{name}/import",
             post(super::deck_library::import_available_deck),
         )
 }
@@ -172,7 +172,7 @@ pub async fn upload_deck(
     State(ctx): State<AppContext>,
     mut multipart: Multipart,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let mut file_data = Bytes::new();
     let mut filename = String::new();
 
@@ -491,7 +491,7 @@ pub async fn distribute_deck(
     Path(deck_id): Path<String>,
     Json(payload): Json<DistributeDeckRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let deck_i32: i32 = match deck_id.parse() {
         Ok(n) => n,
         Err(_) => {
@@ -650,7 +650,7 @@ pub async fn delete_deck(
     State(ctx): State<AppContext>,
     Path(deck_id): Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::warn!("Delete request for deck: {}", deck_id);
 
     let deck_i32: i32 = match deck_id.parse() {
@@ -730,7 +730,7 @@ pub async fn bind_deck_track(
     Path(deck_id): Path<String>,
     Json(payload): Json<BindDeckTrackRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
 
     let deck_i32: i32 = match deck_id.parse() {
         Ok(n) => n,
@@ -816,7 +816,7 @@ pub async fn unbind_deck_track(
     Extension(user): Extension<AuthUser>,
     Path(deck_id): Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
 
     let deck_i32: i32 = match deck_id.parse() {
         Ok(n) => n,

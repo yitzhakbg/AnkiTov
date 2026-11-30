@@ -62,7 +62,7 @@ pub(crate) struct DeckProbeRequest {
     ),
     tag = "PROBE"
 )]
-pub async fn deck_insert(
+pub(crate) async fn deck_insert(
     State(ctx): State<AppContext>,
     Json(payload): Json<DeckProbeRequest>,
 ) -> Result<Response> {
@@ -109,7 +109,7 @@ pub async fn deck_insert(
     ),
     tag = "PROBE"
 )]
-pub async fn deck_insert_minimal(
+pub(crate) async fn deck_insert_minimal(
     State(ctx): State<AppContext>,
     Json(payload): Json<DeckProbeRequest>,
 ) -> Result<Response> {
@@ -152,7 +152,7 @@ pub async fn deck_insert_minimal(
 pub async fn db_health(State(ctx): State<AppContext>) -> Result<Response> {
     let result: Result<i64, _> = ctx
         .db
-        .query_one(sea_orm::Statement::from_sql_and_values(
+        .query_one_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Sqlite,
             "SELECT 1 + 1 AS result",
             [],
@@ -189,7 +189,7 @@ pub async fn db_health(State(ctx): State<AppContext>) -> Result<Response> {
 pub async fn schema_dump(State(ctx): State<AppContext>) -> Result<Response> {
     let rows = ctx
         .db
-        .query_all(sea_orm::Statement::from_sql_and_values(
+        .query_all_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Sqlite,
             "SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name",
             [],
@@ -224,7 +224,7 @@ pub async fn schema_dump(State(ctx): State<AppContext>) -> Result<Response> {
 pub async fn index_dump(State(ctx): State<AppContext>) -> Result<Response> {
     let rows = ctx
         .db
-        .query_all(sea_orm::Statement::from_sql_and_values(
+        .query_all_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Sqlite,
             "SELECT name, sql FROM sqlite_master WHERE type='index' AND tbl_name='decks' ORDER BY name",
             [],

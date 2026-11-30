@@ -44,8 +44,8 @@
 pub mod anki_connect;
 pub mod anki_launcher;
 pub mod deck_health;
-pub mod forensic_reader;
 pub mod deck_paths;
+pub mod forensic_reader;
 
 // Interleaved Mastery Pipeline — Phase 3 (Capsule Generation Engine)
 pub mod capsule_delivery;
@@ -79,4 +79,5 @@ pub mod password_policy;
 pub mod jev_translator;
 
 // Selkies + bwrap seat runtime (Product Law 2026-11-18: practice = real Anki)
+pub mod scope;
 pub mod seat_manager;

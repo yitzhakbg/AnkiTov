@@ -1,3 +1,7 @@
+// Some harness items are exercised by only some test binaries, which makes
+// rustc flag them as dead code in the others; silence for the whole module.
+#![allow(dead_code)]
+
 //! AnkiTov Test Harness — shared integration-test infrastructure.
 //!
 //! ## Purpose

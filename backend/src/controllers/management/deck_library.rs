@@ -14,7 +14,7 @@
 //!    already imported. Metadata comes from the seed manifest
 //!    (`content/seed/manifest.json`) when available, with filename-derived
 //!    fallbacks.
-//! 2. `POST /management/decks/available/:name/import` — imports the package
+//! 2. `POST /management/decks/available/{name}/import` — imports the package
 //!    into the shared collection via AnkiConnect `importPackage` (the only
 //!    scheduler-safe import path, per Zone 2 rules), then registers it in
 //!    the `decks` table under the deck's actual name (AnkiConnect takes
@@ -160,7 +160,7 @@ pub async fn list_available_decks(
     Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let entries = available_decks(&ctx).await?;
     format::json(entries)
 }
@@ -263,7 +263,7 @@ pub async fn import_available_deck(
     State(ctx): State<AppContext>,
     Path(name): Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
 
     if !valid_package_name(&name) {
         return format::json(ApiResponse {
@@ -333,12 +333,20 @@ pub async fn import_available_deck(
         .unwrap_or_else(|_| std::path::PathBuf::from("."))
         .join("anki-import-staging");
     std::fs::create_dir_all(&staging_dir).map_err(|e| {
-        tracing::error!("deck library staging dir {:?} create failed: {:?}", staging_dir, e);
+        tracing::error!(
+            "deck library staging dir {:?} create failed: {:?}",
+            staging_dir,
+            e
+        );
         loco_rs::Error::InternalServerError
     })?;
     let staged_path = staging_dir.join(&name);
     std::fs::write(&staged_path, &file_data).map_err(|e| {
-        tracing::error!("deck library staging write {:?} failed: {:?}", staged_path, e);
+        tracing::error!(
+            "deck library staging write {:?} failed: {:?}",
+            staged_path,
+            e
+        );
         loco_rs::Error::InternalServerError
     })?;
 

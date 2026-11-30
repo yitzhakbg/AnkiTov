@@ -106,7 +106,7 @@ async fn post_create_producer(
 #[serial]
 async fn create_producer_round_trip() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let (status, body) = post_create_producer(
             &server,
             &admin_token(),
@@ -157,7 +157,7 @@ async fn create_producer_round_trip() {
 #[serial]
 async fn create_producer_requires_admin() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let payload = json!({"name": "Nope", "email": "nope@x.example", "contact_note": null});
         for (role, token) in [("teacher", teacher_token()), ("student", student_token())] {
             let resp = server
@@ -181,7 +181,7 @@ async fn create_producer_requires_admin() {
 #[serial]
 async fn create_producer_rejects_blank_fields() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let (status, _) = post_create_producer(
             &server,
             &admin_token(),
@@ -210,7 +210,7 @@ async fn create_producer_rejects_blank_fields() {
 #[serial]
 async fn list_producers_rbac() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Student → 403.
         let resp = server
             .get("/api/v1/management/producers")
@@ -241,7 +241,7 @@ async fn list_producers_rbac() {
 #[serial]
 async fn list_producer_decks_missing_producer_404() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/producers/424242/decks")
             .add_header("Authorization", format!("Bearer {}", admin_token()))
@@ -262,7 +262,7 @@ async fn list_producer_decks_missing_producer_404() {
 #[serial]
 async fn upload_producer_deck_verified_end_to_end() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Arrange: a producer to upload against.
         let (_, producer) = post_create_producer(
             &server,
@@ -342,7 +342,7 @@ async fn upload_producer_deck_verified_end_to_end() {
 #[serial]
 async fn upload_producer_deck_rejects_corrupt_package() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let (_, producer) = post_create_producer(
             &server,
             &admin_token(),
@@ -395,7 +395,7 @@ async fn upload_producer_deck_rejects_corrupt_package() {
 #[serial]
 async fn upload_producer_deck_requires_admin() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let (_, producer) = post_create_producer(
             &server,
             &admin_token(),
@@ -435,7 +435,7 @@ async fn upload_producer_deck_requires_admin() {
 #[serial]
 async fn upload_producer_deck_empty_file_400() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let (_, producer) = post_create_producer(
             &server,
             &admin_token(),
@@ -461,7 +461,7 @@ async fn upload_producer_deck_empty_file_400() {
 #[serial]
 async fn upload_producer_deck_missing_producer_404() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let (content_type, body_bytes) = multipart_upload_body("ghost.apkg", ZIP_MAGIC);
         let resp = server
             .post("/api/v1/management/producers/424242/decks")
@@ -480,7 +480,7 @@ async fn upload_producer_deck_missing_producer_404() {
 #[serial]
 async fn producers_require_authentication() {
     use_stub_verifier();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get("/api/v1/management/producers").await;
         assert_eq!(resp.status_code(), axum::http::StatusCode::FORBIDDEN);
 

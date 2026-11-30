@@ -179,22 +179,22 @@ pub fn routes() -> Routes {
         .add("/health", get(health_check))
         .add("/sync", post(sync_collection))
         .add("/decks", get(list_decks))
-        .add("/deck-health/:deck_name", get(deck_health))
-        .add("/full-health/:deck_name", get(full_health_report))
-        .add("/due/:deck_name", get(due_cards))
-        .add("/retention-curve/:deck_name", get(retention_curve_forensic))
-        .add("/lapse/:deck_name", get(lapse_analysis))
-        .add("/interval/:deck_name", get(interval_degradation))
+        .add("/deck-health/{deck_name}", get(deck_health))
+        .add("/full-health/{deck_name}", get(full_health_report))
+        .add("/due/{deck_name}", get(due_cards))
+        .add("/retention-curve/{deck_name}", get(retention_curve_forensic))
+        .add("/lapse/{deck_name}", get(lapse_analysis))
+        .add("/interval/{deck_name}", get(interval_degradation))
         .add("/collection-health", get(collection_health))
         .add("/backup", post(create_backup))
         .add("/profiles", get(list_profiles))
         .add("/active-profile", get(get_active_profile))
         .add("/active-profile", post(switch_profile))
         // School-optimized metrics
-        .add("/adherence/:deck", get(practice_adherence))
-        .add("/sporadic/:deck", get(sporadic_index))
-        .add("/gaps/:deck", get(gap_analysis))
-        .add("/suitability/:deck", get(deck_suitability))
+        .add("/adherence/{deck}", get(practice_adherence))
+        .add("/sporadic/{deck}", get(sporadic_index))
+        .add("/gaps/{deck}", get(gap_analysis))
+        .add("/suitability/{deck}", get(deck_suitability))
 }
 
 // ---------------------------------------------------------------------------
@@ -278,7 +278,7 @@ pub async fn sync_collection(
     Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let client = anki_client();
     match client.sync().await {
         Ok(_) => format::json(ApiResponse {
@@ -674,7 +674,7 @@ pub async fn create_backup(
     _ctx: State<AppContext>,
     Query(params): Query<BackupQuery>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let client = anki_client();
     let deck = params.deck.unwrap_or_else(|| "Default".to_string());
     let dir = params.dir.unwrap_or_else(|| "/tmp".to_string());
@@ -749,7 +749,7 @@ pub async fn list_profiles(_ctx: State<AppContext>) -> Result<Response> {
         }
     }
 
-    profiles.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    profiles.sort_by_key(|a| a.name.to_lowercase());
 
     let active = collection_path().and_then(|p| {
         std::path::Path::new(&p)
@@ -808,7 +808,7 @@ pub async fn switch_profile(
     _ctx: State<AppContext>,
     body: axum::Json<SwitchProfileRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let playground_dir = resolve_playground_dir();
 
     let Some(dir) = &playground_dir else {

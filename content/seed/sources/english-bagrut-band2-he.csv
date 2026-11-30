@@ -1,0 +1,181 @@
+note_type,concept_id,unit,grades,front,back,extra,pack_id,track,difficulty
+basic,ability,01,7 8 9 10 11 12,מה המשמעות של «ability» ?,יכולת (שם עצם) — הכוח או הכישרון לבצע משהו.<br>She has the ability to solve hard problems quickly.,,english-bagrut-band2,general,foundation
+basic,art,01,7 8 9 10 11 12,מה המשמעות של «art» ?,"אמנות (שם עצם) — יצירות כמו ציור, פיסול ומוזיקה.<br>The gallery shows modern art by local painters.",,english-bagrut-band2,general,foundation
+basic,advertisement,01,7 8 9 10 11 12,מה המשמעות של «advertisement» ?,פרסומת (שם עצם) — מודעה שנועדה לשכנע אנשים לקנות או לפעול.<br>I saw an advertisement for a summer camp at the bus stop.,,english-bagrut-band2,general,core
+cloze,behave,01,7 8 9 10 11 12,The teacher reminded us to {{c1::behave}} politely on the school trip.,להתנהג,behave (פועל) — לפעול בדרך מקובלת ומנומסת.,english-bagrut-band2,general,core
+cloze,behave-2,01,7 8 9 10 11 12,"Trained dogs behave calmly even in a noisy park, if you let them {{c1::behave}} naturally.",להתנהג,"הפועל behave מתאר את ההתנהגות עצמה, בדרך כלל כשהיא מקובלת.",english-bagrut-band2,general,core
+basic,advice,01,7 8 9 10 11 12,מה המשמעות של «advice» ?,עצה (שם עצם) — המלצה לגבי מה כדאי לעשות.<br>My coach gave me one piece of advice: practice daily.,,english-bagrut-band2,general,core
+basic,business,01,7 8 9 10 11 12,מה המשמעות של «business» ?,עסק (שם עצם) — חברה או פעילות של קנייה ומכירה.<br>My aunt runs a small business that delivers fresh juice.,,english-bagrut-band2,general,core
+basic,calendar,01,7 8 9 10 11 12,מה המשמעות של «calendar» ?,לוח שנה (שם עצם) — דף או מחוון שמראה את ימי השנה והחודשים.<br>I marked the test date on the calendar.,,english-bagrut-band2,general,foundation
+basic,below,02,7 8 9 10 11 12,מה המשמעות של «below» ?,מתחת ל (מילת יחס) — במקום נמוך יותר ממשהו.<br>The temperature dropped below zero at night.,,english-bagrut-band2,general,foundation
+basic,against,02,7 8 9 10 11 12,מה המשמעות של «against» ?,"נגד (מילת יחס) — בהתנגדות ל, או במגע עם משהו.<br>Our team played against the champions last week.",,english-bagrut-band2,general,core
+basic,account,02,7 8 9 10 11 12,מה המשמעות של «account» ?,חשבון (שם עצם) — מסגרת בבנק או באתר; גם תיאור של אירוע שאירע.<br>She opened a bank account to save money for the trip.,,english-bagrut-band2,general,stretch
+basic,blood,02,7 8 9 10 11 12,מה המשמעות של «blood» ?,דם (שם עצם) — הנוזל האדום שהלב מזרים בגוף.<br>The nurse took a tiny blood sample for the lab.,,english-bagrut-band2,general,foundation
+basic,arab,02,7 8 9 10 11 12,מה המשמעות של «arab» ?,ערבי (שם עצם) — אדם ממוצא ערבי; כשם תואר — הקשור לתרבות הערבית.<br>Arab history is part of the local curriculum.,,english-bagrut-band2,general,core
+basic,alive,02,7 8 9 10 11 12,מה המשמעות של «alive» ?,חי (שם תואר) — בחיים; שלא מת.<br>The rescuers found the hiker alive after two days.,,english-bagrut-band2,general,foundation
+basic,along,02,7 8 9 10 11 12,מה המשמעות של «along» ?,לאורך (מילת יחס) — מקצה לקצה של משהו.<br>We cycled along the promenade until sunset.,,english-bagrut-band2,general,core
+basic,case,03,7 8 9 10 11 12,מה המשמעות של «case» ?,"מקרה (שם עצם) — מצב או דוגמה מסוימת; גם תיק לנשיאת דברים.<br>In this case, the doctor recommended complete rest.",,english-bagrut-band2,general,core
+basic,actually,03,7 8 9 10 11 12,מה המשמעות של «actually» ?,"למעשה (תואר הפועל) — מילה שמתקנת או מחדדת דבר שנאמר.<br>I feared the test, but actually it was quite easy.",,english-bagrut-band2,general,core
+basic,adult,03,7 8 9 10 11 12,מה המשמעות של «adult» ?,מבוגר (שם עצם) — אדם שאינו עוד ילד או נער.<br>An adult must accompany children under twelve.,,english-bagrut-band2,general,foundation
+basic,alternative,03,7 8 9 10 11 12,מה המשמעות של «alternative» ?,"חלופה (שם עצם) — אפשרות אחרת במקום ההצעה הראשונה.<br>If the bus is full, the train is a good alternative.",,english-bagrut-band2,general,stretch
+basic,among,03,7 8 9 10 11 12,מה המשמעות של «among» ?,בין (מילת יחס) — בתוך קבוצה של אנשים או דברים.<br>The prize was divided among the three winners.,,english-bagrut-band2,general,core
+basic,assessment,03,7 8 9 10 11 12,מה המשמעות של «assessment» ?,הערכה (שם עצם) — בדיקה של ידע או מצב שמסתיימת בציון או במסקנה.<br>The final assessment includes a project and a quiz.,,english-bagrut-band2,general,stretch
+basic,aware,03,7 8 9 10 11 12,מה המשמעות של «aware» ?,מודע (שם תואר) — יודע שמשהו קיים או מתרחש.<br>Be aware of the deadline before you start writing.,,english-bagrut-band2,general,stretch
+basic,basic,04,7 8 9 10 11 12,מה המשמעות של «basic» ?,בסיסי (שם תואר) — הראשוני והפשוט ביותר.<br>The course teaches basic first aid.,,english-bagrut-band2,general,foundation
+cloze,arrange,04,7 8 9 10 11 12,Please {{c1::arrange}} the chairs in a circle before the discussion.,לסדר,arrange (פועל) — לשים דברים בסדר מסוים או לתכנן אירוע.,english-bagrut-band2,general,core
+cloze,become,04,7 8 9 10 11 12,Hard work can {{c1::become}} a habit when you repeat it daily.,להפוך להיות,become (פועל) — להתחיל להיות משהו אחר.,english-bagrut-band2,general,foundation
+cloze,become-2,04,7 8 9 10 11 12,She wants to {{c1::become}} a veterinarian and work with animals.,להפוך להיות,אחרי become בא בדרך כלל שם עצם או תואר המתאר את המצב החדש.,english-bagrut-band2,general,foundation
+cloze,cause,04,7 8 9 10 11 12,Scientists study the {{c1::cause}} of the sudden fish deaths in the lake.,גורם,cause (שם עצם) — הדבר שגרם למשהו לקרות.,english-bagrut-band2,general,core
+cloze,cause-2,04,7 8 9 10 11 12,Texting while driving can {{c1::cause}} serious accidents.,לגרום,cause (פועל) — לגרום למשהו לקרות.,english-bagrut-band2,general,core
+basic,disappointed,04,7 8 9 10 11 12,מה המשמעות של «disappointed» ?,מאוכזב (שם תואר) — עצוב כי משהו לא עמד בציפייה.<br>He was disappointed when the trip was cancelled.,,english-bagrut-band2,general,core
+cloze,connect,04,7 8 9 10 11 12,You can {{c1::connect}} the projector to any laptop with this cable.,לחבר,"connect (פועל) — לחבר בין שני דברים, פיזית או רעיונית.",english-bagrut-band2,general,core
+cloze,connect-2,04,7 8 9 10 11 12,Good essays {{c1::connect}} every idea back to the main claim.,לחבר,"בכתיבה, connect מתאר קשר בין רעיונות ולא רק חיבור פיזי.",english-bagrut-band2,general,core
+cloze,discover,04,7 8 9 10 11 12,Scientists keep trying to {{c1::discover}} new planets around distant stars.,לגלות,discover (פועל) — למצוא משהו שלא היה ידוע קודם.,english-bagrut-band2,general,core
+cloze,discover-2,04,7 8 9 10 11 12,You often {{c1::discover}} your strongest skills during a new hobby.,לגלות,"discover מתאר גם גילוי אישי, לא רק מדעי.",english-bagrut-band2,general,core
+basic,connection,05,7 8 9 10 11 12,מה המשמעות של «connection» ?,"קשר (שם עצם) — חיבור בין דברים, אנשים או רעיונות.<br>There is a clear connection between sleep and memory.",,english-bagrut-band2,general,stretch
+cloze,discuss,05,7 8 9 10 11 12,The committee will {{c1::discuss}} the new schedule on Thursday.,לדון,discuss (פועל) — לדבר על נושא כדי להגיע להחלטה או להבנה.,english-bagrut-band2,general,core
+cloze,discuss-2,05,7 8 9 10 11 12,Friends often {{c1::discuss}} the match all the way home.,לדון,"אחרי discuss בא מושא ישיר, בלי מילת יחס: discuss the plan.",english-bagrut-band2,general,core
+cloze,consider,05,7 8 9 10 11 12,Please {{c1::consider}} my offer before you sign the contract.,לשקול,consider (פועל) — לחשוב על משהו בקפידה לפני החלטה.,english-bagrut-band2,general,stretch
+cloze,consider-2,05,7 8 9 10 11 12,Marie Curie is {{c1::considered}} a pioneer of modern physics.,נחשב,"בצורת הסביל, considered מתאר כיצד אנשים רואים מישהו או משהו.",english-bagrut-band2,general,stretch
+basic,certain,05,7 8 9 10 11 12,מה המשמעות של «certain» ?,"בטוח (שם תואר) — ידוע בוודאות, ללא ספק.<br>I am certain that I turned off the stove.",,english-bagrut-band2,general,core
+cloze,chance,05,7 8 9 10 11 12,"There is a small {{c1::chance}} of rain, so take an umbrella anyway.",סיכוי,chance (שם עצם) — הסתברות שמשהו יקרה.,english-bagrut-band2,general,core
+cloze,chance-2,05,7 8 9 10 11 12,Volunteering gave her the {{c1::chance}} to lead a real project.,הזדמנות,"chance יכול להיות גם הזדמנות, ולא רק הסתברות.",english-bagrut-band2,general,core
+basic,coat,05,7 8 9 10 11 12,מה המשמעות של «coat» ?,מעיל (שם עצם) — בגד חם שלובשים מעל שאר הבגדים.<br>Take a coat; it gets cold after sunset.,,english-bagrut-band2,general,foundation
+basic,chapter,05,7 8 9 10 11 12,מה המשמעות של «chapter» ?,פרק (שם עצם) — חלק ממוספר של ספר.<br>We discussed the third chapter of the novel today.,,english-bagrut-band2,general,core
+cloze,collect,06,7 8 9 10 11 12,The students {{c1::collect}} bottle caps for the recycling contest.,לאסוף,collect (פועל) — להביא דברים יחד למקום אחד.,english-bagrut-band2,general,foundation
+cloze,collect-2,06,7 8 9 10 11 12,Stamps from different countries are fun to {{c1::collect}}.,לאסוף,אחרי collect באים גם data ו-information בהקשרים אחרים.,english-bagrut-band2,general,foundation
+basic,dramatic,06,7 8 9 10 11 12,מה המשמעות של «dramatic» ?,"דרמטי (שם תואר) — מפתיע ורב השפעה, כמו בהצגה.<br>The team made a dramatic comeback in the last minute.",,english-bagrut-band2,general,stretch
+basic,difference,06,7 8 9 10 11 12,מה המשמעות של «difference» ?,הבדל (שם עצם) — מה שהופך שני דברים לשונים זה מזה.<br>What is the difference between weather and climate?,,english-bagrut-band2,general,foundation
+basic,cook,06,7 8 9 10 11 12,מה המשמעות של «cook» ?,לבשל (פועל) — להכין אוכל באמצעות חימום.<br>I learned to cook pasta from my grandmother.,,english-bagrut-band2,general,foundation
+basic,communication,06,7 8 9 10 11 12,מה המשמעות של «communication» ?,"תקשורת (שם עצם) — העברת מידע בדיבור, בכתיבה או בסימנים.<br>Clear communication prevents most team conflicts.",,english-bagrut-band2,general,core
+basic,correct,06,7 8 9 10 11 12,מה המשמעות של «correct» ?,נכון (שם תואר) — ללא טעויות; מדויק.<br>Only one answer on the quiz was fully correct.,,english-bagrut-band2,general,foundation
+cloze,could,06,7 8 9 10 11 12,"{{c1::Could}} you pass me the glue, please?",יכול (בקשה מנומסת),could (פועל עזר) — משמש לבקשה מנומסת או ליכולת בעבר.,english-bagrut-band2,general,foundation
+cloze,could-2,06,7 8 9 10 11 12,"A hundred years ago, few families {{c1::could}} afford a car.",יכול (בעבר),"כאן could מתאר יכולת בעבר, ולא בקשה.",english-bagrut-band2,general,foundation
+basic,couple,07,7 8 9 10 11 12,מה המשמעות של «couple» ?,זוג (שם עצם) — שני אנשים או שני דברים יחד.<br>A couple of students stayed after class to ask questions.,,english-bagrut-band2,general,core
+basic,city,07,7 8 9 10 11 12,מה המשמעות של «city» ?,עיר (שם עצם) — יישוב גדול עם בניינים ורחובות רבים.<br>Haifa is a city built on a mountain slope.,,english-bagrut-band2,general,foundation
+basic,clever,07,7 8 9 10 11 12,מה המשמעות של «clever» ?,חכם (שם תואר) — מבין ולומד דברים במהירות.<br>The clever fox in the fable tricks the farmer.,,english-bagrut-band2,general,core
+basic,climate,07,7 8 9 10 11 12,מה המשמעות של «climate» ?,אקלים (שם עצם) — מזג האוויר האופייני לאזור לאורך שנים.<br>The climate here is hot and dry in summer.,,english-bagrut-band2,general,stretch
+basic,east,07,7 8 9 10 11 12,מה המשמעות של «east» ?,מזרח (שם עצם) — הכיוון שבו השמש זורחת.<br>The sun rises in the east every morning.,,english-bagrut-band2,general,foundation
+basic,crowd,07,7 8 9 10 11 12,מה המשמעות של «crowd» ?,קהל (שם עצם) — המון אנשים שנאספו במקום אחד.<br>A large crowd waited outside the theater.,,english-bagrut-band2,general,core
+basic,dance,07,7 8 9 10 11 12,מה המשמעות של «dance» ?,לרקוד (פועל) — לנוע לצלילי מוזיקה.<br>They teach folk dances at the community center.,,english-bagrut-band2,general,foundation
+basic,dead,08,7 8 9 10 11 12,מה המשמעות של «dead» ?,"מת (שם תואר) — שאינו חי עוד.<br>The old batteries were dead, so the flashlight failed.",,english-bagrut-band2,general,foundation
+basic,education,08,7 8 9 10 11 12,מה המשמעות של «education» ?,חינוך (שם עצם) — תהליך הלמידה וההוראה.<br>Education opens doors to many careers.,,english-bagrut-band2,general,core
+basic,frequently,08,7 8 9 10 11 12,מה המשמעות של «frequently» ?,לעיתים קרובות (תואר הפועל) — הרבה פעמים.<br>She frequently visits her grandmother on Fridays.,,english-bagrut-band2,general,core
+basic,fresh,08,7 8 9 10 11 12,מה המשמעות של «fresh» ?,טרי (שם תואר) — חדש; עשוי לאחרונה.<br>The bakery sells fresh bread every morning.,,english-bagrut-band2,general,foundation
+basic,frightening,08,7 8 9 10 11 12,מה המשמעות של «frightening» ?,מפחיד (שם תואר) — גורם לפחד.<br>The thunderstorm was frightening for the puppy.,,english-bagrut-band2,general,core
+basic,floor,08,7 8 9 10 11 12,מה המשמעות של «floor» ?,רצפה (שם עצם) — המשטח שעליו עומדים בחדר; גם מפלס בבניין.<br>The library is on the second floor.,,english-bagrut-band2,general,foundation
+basic,exciting,08,7 8 9 10 11 12,מה המשמעות של «exciting» ?,מרגש (שם תואר) — מעורר התלהבות ועניין.<br>The science museum trip was really exciting.,,english-bagrut-band2,general,foundation
+cloze,fun,09,7 8 9 10 11 12,We had great {{c1::fun}} at the end-of-year party.,כיף,fun (שם עצם) — הנאה ושעשוע.,english-bagrut-band2,general,foundation
+basic,furniture,09,7 8 9 10 11 12,מה המשמעות של «furniture» ?,"רהיטים (שם עצם) — כיסאות, שולחנות, מיטות וארונות.<br>The new apartment came without any furniture.",,english-bagrut-band2,general,core
+cloze,future,09,7 8 9 10 11 12,"In the {{c1::future}}, more cars will drive themselves.",עתיד,future (שם עצם) — הזמן שיבוא אחרי ההווה.,english-bagrut-band2,general,core
+cloze,expect,09,7 8 9 10 11 12,I {{c1::expect}} the results to arrive by email on Sunday.,לצפות,expect (פועל) — להאמין שמשהו יקרה או יגיע.,english-bagrut-band2,general,core
+cloze,expect-2,09,7 8 9 10 11 12,Farmers {{c1::expect}} the first rain around October.,לצפות,expect מתאר גם ציפייה להתנהגות: I expect you to be on time.,english-bagrut-band2,general,core
+basic,garbage,09,7 8 9 10 11 12,מה המשמעות של «garbage» ?,זבל (שם עצם) — דברים שנזרקים לאשפה.<br>Take the garbage out before the truck arrives.,,english-bagrut-band2,general,foundation
+basic,forest,09,7 8 9 10 11 12,מה המשמעות של «forest» ?,יער (שם עצם) — שטח גדול שצומחים בו עצים רבים.<br>We hiked through a pine forest in the north.,,english-bagrut-band2,general,foundation
+basic,energy,09,7 8 9 10 11 12,מה המשמעות של «energy» ?,אנרגיה (שם עצם) — כוח שמניע דברים; גם מרץ וחיוניות.<br>Solar panels turn sunlight into clean energy.,,english-bagrut-band2,general,core
+basic,general,10,7 8 9 10 11 12,מה המשמעות של «general» ?,כללי (שם תואר) — לא מפורט; נוגע למרבית המקרים.<br>The teacher gave general guidelines for the essay.,,english-bagrut-band2,general,core
+basic,explanation,10,7 8 9 10 11 12,מה המשמעות של «explanation» ?,הסבר (שם עצם) — דברים שנאמרים כדי להסביר משהו.<br>Her explanation made the formula easy to follow.,,english-bagrut-band2,general,core
+basic,enormous,10,7 8 9 10 11 12,מה המשמעות של «enormous» ?,עצום (שם תואר) — גדול במיוחד.<br>An enormous whale swam beside the boat.,,english-bagrut-band2,general,stretch
+basic,guy,10,7 8 9 10 11 12,מה המשמעות של «guy» ?,בחור (שם עצם) — כינוי לא פורמלי לגבר או לנער.<br>The guy next to me plays the guitar.,,english-bagrut-band2,general,foundation
+basic,final,10,7 8 9 10 11 12,מה המשמעות של «final» ?,סופי (שם תואר) — האחרון בסדרה; שאין אחריו עוד.<br>The final exam covers the whole year.,,english-bagrut-band2,general,core
+cloze,fail,10,7 8 9 10 11 12,"Without practice, even good students can {{c1::fail}} a driving test.",להיכשל,fail (פועל) — לא לעמוד במבחן או במטרה.,english-bagrut-band2,general,core
+cloze,fail-2,10,7 8 9 10 11 12,Crops can {{c1::fail}} when the winter brings no rain.,להיכשל,fail מתאר גם דברים שאינם מצליחים לתפקד.,english-bagrut-band2,general,core
+cloze,hardly,10,7 8 9 10 11 12,We could {{c1::hardly}} hear the guide over the waterfall.,בקושי,hardly (תואר הפועל) — כמעט בכלל לא; אינו אומר 'בקושי רב'.,english-bagrut-band2,general,stretch
+basic,finger,11,7 8 9 10 11 12,מה המשמעות של «finger» ?,אצבע (שם עצם) — אחת מהאצבעות שביד.<br>She wears a ring on her index finger.,,english-bagrut-band2,general,foundation
+basic,headache,11,7 8 9 10 11 12,מה המשמעות של «headache» ?,כאב ראש (שם עצם) — כאב באזור הראש.<br>Too much screen time gives me a headache.,,english-bagrut-band2,general,foundation
+basic,identify,11,7 8 9 10 11 12,מה המשמעות של «identify» ?,לזהות (פועל) — לקבוע מה או מי זה.<br>Can you identify the tree by its leaves?,,english-bagrut-band2,general,core
+basic,map,11,7 8 9 10 11 12,מה המשמעות של «map» ?,"מפה (שם עצם) — שרטוט שמראה אזור, עיר או מדינה.<br>We used a map to plan the shortest trail.",,english-bagrut-band2,general,foundation
+basic,least,11,7 8 9 10 11 12,מה המשמעות של «least» ?,הפחות (תואר השם) — הכמות הקטנה ביותר; at least = לפחות.<br>At least eight students joined the debate club.,,english-bagrut-band2,general,stretch
+basic,island,11,7 8 9 10 11 12,מה המשמעות של «island» ?,אי (שם עצם) — שטח יבשה המוקף מים מכל עבריו.<br>Cyprus is an island in the Mediterranean.,,english-bagrut-band2,general,foundation
+cloze,imagine,11,7 8 9 10 11 12,Close your eyes and {{c1::imagine}} a quiet beach at dawn.,לדמיין,imagine (פועל) — לצייר בדמיון מציאות שאינה נוכחת.,english-bagrut-band2,general,stretch
+cloze,imagine-2,11,7 8 9 10 11 12,It is hard to {{c1::imagine}} a day without smartphones.,לדמיין,אחרי imagine בא גם that וגם שם עצם ישיר.,english-bagrut-band2,general,stretch
+basic,heavy,12,7 8 9 10 11 12,מה המשמעות של «heavy» ?,כבד (שם תואר) — בעל משקל רב.<br>This suitcase is too heavy to lift alone.,,english-bagrut-band2,general,foundation
+cloze,marry,12,7 8 9 10 11 12,They plan to {{c1::marry}} next spring after five years together.,להתחתן,marry (פועל) — להתחתן עם מישהו; שימו לב — בלי מילת יחס.,english-bagrut-band2,general,core
+basic,line,12,7 8 9 10 11 12,מה המשמעות של «line» ?,"שורה (שם עצם) — קו ישר; רצף של אנשים, דברים או מילים.<br>There was a long line outside the ice-cream shop.",,english-bagrut-band2,general,core
+cloze,increase,12,7 8 9 10 11 12,Prices {{c1::increase}} slightly every year.,לעלות,increase (פועל) — להיות גדול או גבוה יותר.,english-bagrut-band2,general,stretch
+cloze,increase-2,12,7 8 9 10 11 12,The lab reported a sharp {{c1::increase}} in accuracy.,עלייה,"כשם עצם, increase מוטעם בהברה הראשונה (INcrease).",english-bagrut-band2,general,stretch
+basic,loud,12,7 8 9 10 11 12,מה המשמעות של «loud» ?,רועש (שם תואר) — בעל קול חזק.<br>The music was too loud for conversation.,,english-bagrut-band2,general,foundation
+basic,indeed,12,7 8 9 10 11 12,מה המשמעות של «indeed» ?,"אכן (תואר הפועל) — מילה שמחזקת את מה שנאמר.<br>The trail was long indeed, but the view repaid it.",,english-bagrut-band2,general,stretch
+basic,independent,12,7 8 9 10 11 12,מה המשמעות של «independent» ?,עצמאי (שם תואר) — שאינו תלוי באחרים.<br>Teens often want to be more independent.,,english-bagrut-band2,general,stretch
+cloze,lucky,13,7 8 9 10 11 12,You were {{c1::lucky}} to catch the last bus.,בר מזל,lucky (שם תואר) — שמזלו טוב.,english-bagrut-band2,general,foundation
+cloze,machine,13,7 8 9 10 11 12,This washing {{c1::machine}} uses half the water of the old one.,מכונה,machine (שם עצם) — מכשיר מכני או חשמלי שמבצע משימה.,english-bagrut-band2,general,core
+cloze,machine-2,13,7 8 9 10 11 12,The vending {{c1::machine}} at the station sells cold drinks.,מכונה,"machine נכנסת לצירופים רבים: answering machine, sewing machine.",english-bagrut-band2,general,core
+basic,information,13,7 8 9 10 11 12,מה המשמעות של «information» ?,מידע (שם עצם) — עובדים ופרטים על משהו.<br>The site provides information about bus routes.,,english-bagrut-band2,general,core
+cloze,may,13,7 8 9 10 11 12,You {{c1::may}} leave the table once you finish.,רשאי,may (פועל עזר) — רשות או אפשרות; בהקשר אחר — אולי.,english-bagrut-band2,general,core
+basic,hospital,13,7 8 9 10 11 12,מה המשמעות של «hospital» ?,בית חולים (שם עצם) — מקום שבו מטפלים בחולים.<br>Grandpa stayed in the hospital for two nights.,,english-bagrut-band2,general,foundation
+basic,hotel,13,7 8 9 10 11 12,מה המשמעות של «hotel» ?,בית מלון (שם עצם) — מקום שבו משלמים עבור לינה.<br>Our hotel room faced the sea.,,english-bagrut-band2,general,foundation
+basic,main,13,7 8 9 10 11 12,מה המשמעות של «main» ?,ראשי (שם תואר) — החשוב ביותר.<br>The main road closes at night.,,english-bagrut-band2,general,core
+basic,international,14,7 8 9 10 11 12,מה המשמעות של «international» ?,בינלאומי (שם תואר) — בין מדינות שונות.<br>The airport handles international flights.,,english-bagrut-band2,general,core
+basic,huge,14,7 8 9 10 11 12,מה המשמעות של «huge» ?,ענק (שם תואר) — גדול מאוד.<br>They built a huge sandcastle by the shore.,,english-bagrut-band2,general,foundation
+cloze,lay,14,7 8 9 10 11 12,{{c1::Lay}} the map flat before you fold it.,להניח,lay (פועל) — להניח משהו; אין לבלבל עם lie (לשכב).,english-bagrut-band2,general,stretch
+cloze,invent,14,7 8 9 10 11 12,"It took years to {{c1::invent}} a safe, cheap light bulb.",להמציא,invent (פועל) — ליצור משהו שלא היה קיים קודם.,english-bagrut-band2,general,stretch
+basic,noise,14,7 8 9 10 11 12,מה המשמעות של «noise» ?,רעש (שם עצם) — קול חזק ולא נעים.<br>The noise from the street woke the baby.,,english-bagrut-band2,general,foundation
+basic,mine,14,7 8 9 10 11 12,מה המשמעות של «mine» ?,שלי (כינוי) — שייך לי.<br>That blue jacket is mine.,,english-bagrut-band2,general,core
+basic,normal,14,7 8 9 10 11 12,מה המשמעות של «normal» ?,רגיל (שם תואר) — כמו תמיד; לא חריג.<br>It is normal to feel nervous before a test.,,english-bagrut-band2,general,core
+basic,minimum,15,7 8 9 10 11 12,מה המשמעות של «minimum» ?,מינימום (שם עצם) — הכמות הקטנה ביותר המותרת או האפשרית.<br>The essay must be 200 words at minimum.,,english-bagrut-band2,general,stretch
+basic,powerful,15,7 8 9 10 11 12,מה המשמעות של «powerful» ?,רב עוצמה (שם תואר) — בעל כוח או השפעה רבה.<br>The telescope is powerful enough to see distant galaxies.,,english-bagrut-band2,general,stretch
+basic,not,15,7 8 9 10 11 12,מה המשמעות של «not» ?,לא (מילת שלילה) — מילה שהופכת משפט לשלילה.<br>The museum is not open on Mondays.,,english-bagrut-band2,general,foundation
+cloze,predict,15,7 8 9 10 11 12,Meteorologists {{c1::predict}} storms using satellite data.,לחזות,predict (פועל) — לומר מראש מה צפוי לקרות.,english-bagrut-band2,general,stretch
+basic,only,15,7 8 9 10 11 12,מה המשמעות של «only» ?,רק (תואר הפועל) — לא יותר מ.<br>Only five students finished on time.,,english-bagrut-band2,general,foundation
+cloze,provide,15,7 8 9 10 11 12,The school will {{c1::provide}} laptops for every student.,לספק,provide (פועל) — לתת או לספק משהו הדרוש.,english-bagrut-band2,general,core
+basic,partner,15,7 8 9 10 11 12,מה המשמעות של «partner» ?,"שותף (שם עצם) — אדם שמבצע פעילות יחד איתך.<br>For the lab, work with a partner.",,english-bagrut-band2,general,core
+cloze,opportunity,16,7 8 9 10 11 12,Volunteering is a real {{c1::opportunity}} to learn new skills.,הזדמנות,opportunity (שם עצם) — מצב שמאפשר לעשות משהו טוב.,english-bagrut-band2,general,core
+basic,opposite,16,7 8 9 10 11 12,מה המשמעות של «opposite» ?,מנוגד (שם תואר) — שונה לגמרי; גם מילת יחס: מול.<br>Hot is the opposite of cold.,,english-bagrut-band2,general,core
+basic,ordinary,16,7 8 9 10 11 12,מה המשמעות של «ordinary» ?,"מצוי (שם תואר) — רגיל, לא מיוחד.<br>It began as an ordinary school day.",,english-bagrut-band2,general,stretch
+cloze,occur,16,7 8 9 10 11 12,Earthquakes {{c1::occur}} along the edges of tectonic plates.,להתרחש,"occur (פועל) — לקרות, במיוחד בהקשרים מדעיים.",english-bagrut-band2,general,stretch
+cloze,occur-2,16,7 8 9 10 11 12,The error may {{c1::occur}} when the connection is slow.,להתרחש,occur to someone = לעלות בדעת: It occurred to me that...,english-bagrut-band2,general,stretch
+basic,odd,16,7 8 9 10 11 12,מה המשמעות של «odd» ?,"מוזר (שם תואר) — חריג, לא רגיל.<br>It is odd that the shop closed early.",,english-bagrut-band2,general,stretch
+basic,nature,16,7 8 9 10 11 12,מה המשמעות של «nature» ?,"טבע (שם עצם) — העולם של צמחים, בעלי חיים ונופים.<br>We spent the holiday surrounded by nature.",,english-bagrut-band2,general,core
+basic,neat,16,7 8 9 10 11 12,מה המשמעות של «neat» ?,מסודר (שם תואר) — נקי ומסודר.<br>Keep your notes neat for revision.,,english-bagrut-band2,general,stretch
+basic,necessary,17,7 8 9 10 11 12,מה המשמעות של «necessary» ?,הכרחי (שם תואר) — דרוש; אי אפשר בלעדיו.<br>A helmet is necessary when cycling.,,english-bagrut-band2,general,core
+basic,private,17,7 8 9 10 11 12,מה המשמעות של «private» ?,פרטי (שם תואר) — אישי; לא לציבור.<br>Never share private information online.,,english-bagrut-band2,general,core
+cloze,organize,17,7 8 9 10 11 12,The council will {{c1::organize}} a food drive before the holiday.,לארגן,organize (פועל) — להכין ולסדר אירוע או מערכת.,english-bagrut-band2,general,core
+cloze,organize-2,17,7 8 9 10 11 12,A planner helps you {{c1::organize}} your week.,לארגן,קיים גם הכתיב הבריטי organise — שתי הצורות תקינות.,english-bagrut-band2,general,core
+basic,nervous,17,7 8 9 10 11 12,מה המשמעות של «nervous» ?,לחוץ (שם תואר) — מרגיש דאגה או מתח.<br>I felt nervous before my first driving lesson.,,english-bagrut-band2,general,core
+basic,police,17,7 8 9 10 11 12,מה המשמעות של «police» ?,משטרה (שם עצם) — הכוח ששומר על הסדר והביטחון.<br>Call the police if you witness an accident.,,english-bagrut-band2,general,foundation
+cloze,realize,17,7 8 9 10 11 12,Many students {{c1::realize}} too late how much attendance matters.,מבין,realize (פועל) — להבין פתאום דבר שלא שמתם לב אליו.,english-bagrut-band2,general,core
+cloze,realize-2,17,7 8 9 10 11 12,Did you {{c1::realize}} the library stays open until nine?,הבין,אחרי realize מגיע בדרך כלל משפט מוסבר שמתחיל ב-that.,english-bagrut-band2,general,core
+basic,recent,17,7 8 9 10 11 12,מה המשמעות של «recent» ?,אחרון (שם תואר) — מתקופה קרובה להווה.<br>A recent study links sleep to exam results.,,english-bagrut-band2,general,core
+basic,regular,18,7 8 9 10 11 12,מה המשמעות של «regular» ?,קבוע (שם תואר) — חוזר שוב ושוב באותו אופן.<br>Regular practice builds every skill.,,english-bagrut-band2,general,core
+basic,relation,18,7 8 9 10 11 12,מה המשמעות של «relation» ?,יחס (שם עצם) — הקשר בין שני דברים או אנשים.<br>The relation between diet and focus is well studied.,,english-bagrut-band2,general,stretch
+basic,river,18,7 8 9 10 11 12,מה המשמעות של «river» ?,נהר (שם עצם) — זרם גדול של מים שזורם לים.<br>The Jordan is the longest river in the region.,,english-bagrut-band2,general,foundation
+basic,sale,18,7 8 9 10 11 12,מה המשמעות של «sale» ?,מכירה (שם עצם) — מכירת סחורה; גם תקופה של מחירים מוזלים.<br>The store holds a big sale before the new year.,,english-bagrut-band2,general,core
+basic,religious,18,7 8 9 10 11 12,מה המשמעות של «religious» ?,דתי (שם תואר) — הקשור לאמונה או לדת.<br>The city has religious and secular neighborhoods.,,english-bagrut-band2,general,stretch
+basic,schedule,18,7 8 9 10 11 12,מה המשמעות של «schedule» ?,לוח זמנים (שם עצם) — תוכנית שמראה מתי כל דבר מתרחש.<br>Check the train schedule before leaving.,,english-bagrut-band2,general,core
+cloze,search,18,7 8 9 10 11 12,Rescue teams {{c1::search}} the area with drones after dark.,מחפשים,search (פועל) — לחפש בקפידה וביסודיות.,english-bagrut-band2,general,core
+cloze,search-2,18,7 8 9 10 11 12,A quick {{c1::search}} online answered the question.,חיפוש,search גם שם עצם; search for = לחפש אחר.,english-bagrut-band2,general,core
+cloze,seem,19,7 8 9 10 11 12,The instructions {{c1::seem}} complicated but are actually simple.,נראה,seem (פועל) — להיראות; לתת רושם.,english-bagrut-band2,general,core
+basic,serious,19,7 8 9 10 11 12,מה המשמעות של «serious» ?,רציני (שם תואר) — חשוב; דורש יחס רציני.<br>A serious athlete trains even on holidays.,,english-bagrut-band2,general,core
+basic,several,19,7 8 9 10 11 12,מה המשמעות של «several» ?,"כמה (שם תואר) — יותר משניים, אך לא הרבה.<br>Several buses reach the university from here.",,english-bagrut-band2,general,core
+basic,shop,19,7 8 9 10 11 12,מה המשמעות של «shop» ?,חנות (שם עצם) — מקום שבו קונים דברים; גם הפועל לקנות.<br>A small shop near school sells sandwiches.,,english-bagrut-band2,general,foundation
+basic,shoot,19,7 8 9 10 11 12,מה המשמעות של «shoot» ?,לירות (פועל) — לירות קליע; גם לצלם סרט או תמונה.<br>The director will shoot the last scene at sunrise.,,english-bagrut-band2,general,stretch
+basic,silly,19,7 8 9 10 11 12,מה המשמעות של «silly» ?,מטופש (שם תואר) — לא רציני; שובב.<br>Stop asking silly questions and read the guide.,,english-bagrut-band2,general,foundation
+basic,singer,19,7 8 9 10 11 12,מה המשמעות של «singer» ?,זמר (שם עצם) — אדם ששר.<br>The singer signed autographs after the show.,,english-bagrut-band2,general,foundation
+basic,smoke,20,7 8 9 10 11 12,מה המשמעות של «smoke» ?,עשן (שם עצם) — הגז האפור שעולה משרפה; גם הפועל לעשן.<br>Smoke filled the kitchen when the toast burned.,,english-bagrut-band2,general,core
+basic,soft,20,7 8 9 10 11 12,מה המשמעות של «soft» ?,רך (שם תואר) — נעים למגע; לא קשה.<br>The kitten's fur is incredibly soft.,,english-bagrut-band2,general,foundation
+basic,space,20,7 8 9 10 11 12,מה המשמעות של «space» ?,חלל (שם עצם) — האזור מחוץ לכדור הארץ; גם מקום פנוי.<br>Astronauts train for years before going to space.,,english-bagrut-band2,general,core
+basic,spend,20,7 8 9 10 11 12,מה המשמעות של «spend» ?,לבלות (פועל) — להעביר זמן; גם להוציא כסף.<br>Families spend more time together on holidays.,,english-bagrut-band2,general,core
+basic,star,20,7 8 9 10 11 12,מה המשמעות של «star» ?,כוכב (שם עצם) — גוף שמימי זוהר בשמי הלילה.<br>On a clear night you can count many stars.,,english-bagrut-band2,general,foundation
+basic,station,20,7 8 9 10 11 12,מה המשמעות של «station» ?,תחנה (שם עצם) — מקום עצירה של רכבת או אוטובוס.<br>Meet me at the central bus station.,,english-bagrut-band2,general,foundation
+basic,stuff,20,7 8 9 10 11 12,מה המשמעות של «stuff» ?,"דברים (שם עצם, לא פורמלי) — חפצים או חומרים באופן כללי.<br>Take your stuff when you leave.",,english-bagrut-band2,general,foundation
+cloze,suggest,21,7 8 9 10 11 12,I {{c1::suggest}} starting the project early.,מציע,suggest (פועל) — להציע רעיון או תוכנית.,english-bagrut-band2,general,core
+cloze,suggest-2,21,7 8 9 10 11 12,What does the data {{c1::suggest}} about study habits?,מרמז,suggest יכול גם לרמוז בלי לומר ישירות.,english-bagrut-band2,general,core
+basic,surprise,21,7 8 9 10 11 12,מה המשמעות של «surprise» ?,הפתעה (שם עצם) — משהו לא צפוי.<br>The party was a complete surprise for the teacher.,,english-bagrut-band2,general,core
+basic,technology,21,7 8 9 10 11 12,מה המשמעות של «technology» ?,טכנולוגיה (שם עצם) — כלים ומכשירים שנולדו ממדע ומהנדסה.<br>New technology changes how we study.,,english-bagrut-band2,general,core
+basic,text,21,7 8 9 10 11 12,מה המשמעות של «text» ?,טקסט (שם עצם) — כתבה כתובה; גם הפועל לשלוח הודעה קצרה.<br>Read the text and answer the questions.,,english-bagrut-band2,general,core
+basic,thick,21,7 8 9 10 11 12,מה המשמעות של «thick» ?,עבה (שם תואר) — בעל עובי רב.<br>The dictionary is too thick for my bag.,,english-bagrut-band2,general,core
+cloze,throw,21,7 8 9 10 11 12,Please {{c1::throw}} the wrappers in the bin.,לזרוק,throw (פועל) — לזרוק ביד; גם throw a party = לערוך מסיבה.,english-bagrut-band2,general,foundation
+basic,tidy,21,7 8 9 10 11 12,מה המשמעות של «tidy» ?,מסודר (שם תואר) — נקי ומסודר; גם הפועל לסדר.<br>A tidy desk helps you find things fast.,,english-bagrut-band2,general,stretch
+basic,topic,22,7 8 9 10 11 12,מה המשמעות של «topic» ?,נושא (שם עצם) — מה שעוסקים בו בדיון או בכתיבה.<br>Choose a topic you care about.,,english-bagrut-band2,general,core
+basic,tour,22,7 8 9 10 11 12,מה המשמעות של «tour» ?,סיור (שם עצם) — ביקור מודרך במקום.<br>The museum offers a free tour on Fridays.,,english-bagrut-band2,general,core
+basic,translate,22,7 8 9 10 11 12,מה המשמעות של «translate» ?,לתרגם (פועל) — להמיר טקסט משפה אחת לאחרת.<br>Can you translate this sign for our guest?,,english-bagrut-band2,general,core
+basic,treasure,22,7 8 9 10 11 12,מה המשמעות של «treasure» ?,אוצר (שם עצם) — דברים יקרי ערך; גם דבר אהוב מאוד.<br>The old map promised buried treasure.,,english-bagrut-band2,general,stretch
+basic,trouble,22,7 8 9 10 11 12,מה המשמעות של «trouble» ?,צרה (שם עצם) — בעיה או מצב קשה.<br>He got into trouble for skipping the briefing.,,english-bagrut-band2,general,core
+basic,unit,22,7 8 9 10 11 12,מה המשמעות של «unit» ?,יחידה (שם עצם) — פרק בספר לימוד; גם קבוצת מדידה אחת.<br>The test covers unit three.,,english-bagrut-band2,general,core
+basic,usual,22,7 8 9 10 11 12,מה המשמעות של «usual» ?,רגיל (שם תואר) — כפי שקורה בדרך כלל.<br>She took the usual bus despite the rain.,,english-bagrut-band2,general,core
+basic,village,23,7 8 9 10 11 12,מה המשמעות של «village» ?,כפר (שם עצם) — יישוב קטן באזור הכפרי.<br>My grandparents live in a quiet village.,,english-bagrut-band2,general,foundation
+basic,wood,23,7 8 9 10 11 12,מה המשמעות של «wood» ?,עץ (שם עצם) — החומר שממנו בנויים רהיטים; גם חורשה.<br>The table is made of solid oak wood.,,english-bagrut-band2,general,foundation
+basic,west,23,7 8 9 10 11 12,מה המשמעות של «west» ?,מערב (שם עצם) — הכיוון שבו השמש שוקעת.<br>Drive west until you reach the coast.,,english-bagrut-band2,general,foundation
+basic,which,23,7 8 9 10 11 12,מה המשמעות של «which» ?,איזה (כינוי) — שואל על בחירה; גם כינוי קישור.<br>Which book did you choose for the report?,,english-bagrut-band2,general,core
+basic,whose,23,7 8 9 10 11 12,מה המשמעות של «whose» ?,של מי (כינוי) — שואל על שייכות.<br>Whose backpack is left in the corridor?,,english-bagrut-band2,general,core
+basic,wife,23,7 8 9 10 11 12,מה המשמעות של «wife» ?,אישה נשואה (שם עצם) — בת זוג נשואה.<br>My wife and I moved to Haifa last year.,,english-bagrut-band2,general,foundation

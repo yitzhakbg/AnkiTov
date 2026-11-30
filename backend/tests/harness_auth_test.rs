@@ -84,7 +84,7 @@ fn mint_garbage_token() -> String {
 /// management middleware requires a teacher/admin role; no role → 403).
 #[tokio::test]
 async fn management_read_without_token_is_403() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get("/api/v1/management/decks").await;
         assert_eq!(
             resp.status_code(),
@@ -99,7 +99,7 @@ async fn management_read_without_token_is_403() {
 /// A different `/management/*` controller also enforces the role gate.
 #[tokio::test]
 async fn management_classes_without_token_is_403() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get("/api/v1/management/classes").await;
         assert_eq!(resp.status_code(), axum::http::StatusCode::FORBIDDEN);
     })
@@ -109,7 +109,7 @@ async fn management_classes_without_token_is_403() {
 /// A garbage (wrong-secret) token is treated the same as no token → 403.
 #[tokio::test]
 async fn management_read_with_garbage_token_is_403() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/decks")
             .add_header("Authorization", format!("Bearer {}", mint_garbage_token()))
@@ -131,7 +131,7 @@ async fn management_read_with_garbage_token_is_403() {
 /// A valid teacher JWT is accepted by a `/management/*` read endpoint.
 #[tokio::test]
 async fn management_read_as_teacher_is_200() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/decks")
             .add_header(
@@ -153,7 +153,7 @@ async fn management_read_as_teacher_is_200() {
 /// An admin JWT is accepted too (admin is in the teacher/admin allow-list).
 #[tokio::test]
 async fn management_read_as_admin_is_200() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/decks")
             .add_header(
@@ -175,7 +175,7 @@ async fn management_read_as_admin_is_200() {
 /// (8bbe64b09); student practice rides the seat flow (T-237).
 #[tokio::test]
 async fn management_read_as_student_is_403() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/decks")
             .add_header(
@@ -201,7 +201,7 @@ async fn management_read_as_student_is_403() {
 /// student token must be stopped with 403 before any write occurs.
 #[tokio::test]
 async fn management_write_as_student_is_403() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .post("/api/v1/management/classes")
             .add_header(
@@ -231,7 +231,7 @@ async fn management_write_as_student_is_403() {
 /// per-handler, not a one-off).
 #[tokio::test]
 async fn management_delete_as_student_is_403() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .delete("/api/v1/management/classes/999")
             .add_header(
@@ -256,7 +256,7 @@ async fn management_delete_as_student_is_403() {
 /// `/api/v1/health` is public — works with no token.
 #[tokio::test]
 async fn health_is_public() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get("/api/v1/health").await;
         // Health may be 200 (db ok) or 503 (db degraded); either way it must
         // NOT be a 401 — the point is it is not behind require_auth.
@@ -278,7 +278,7 @@ async fn health_is_public() {
 /// auth layer at all) is also public.
 #[tokio::test]
 async fn dashboard_health_is_public() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get("/health").await;
         assert_eq!(resp.status_code(), axum::http::StatusCode::OK);
         assert_eq!(resp.text(), "OK");
@@ -290,7 +290,7 @@ async fn dashboard_health_is_public() {
 /// (The auth controller is deliberately NOT wrapped in `require_auth`.)
 #[tokio::test]
 async fn auth_register_is_public() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .post("/api/v1/auth/register")
             .json(&serde_json::json!({
@@ -319,7 +319,7 @@ async fn auth_register_is_public() {
 /// `POST /auth/logout` with a valid token returns 200 and a logout payload.
 #[tokio::test]
 async fn logout_with_token_is_200() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .post("/api/v1/auth/logout")
             .add_header(
@@ -336,6 +336,157 @@ async fn logout_with_token_is_200() {
         );
         let body = json(&resp.text());
         assert_eq!(body.get("logged_out").and_then(|v| v.as_bool()), Some(true));
+    })
+    .await;
+}
+
+// ---------------------------------------------------------------------------
+// 6. Register role restriction (T-247 · S1 — close teacher self-registration)
+// ---------------------------------------------------------------------------
+// Public self-registration mints **student** (individual-learner) accounts
+// only. `role: "teacher"` (or any other non-student role) is rejected with
+// 400 — explicit, not silently downgraded. Teacher accounts are created only
+// by the setup first-admin, the teacher-invite first-login flow, or the
+// admin-only management endpoint (specs T-247).
+
+/// Public register with `role: "teacher"` must be a 400 and must NOT insert a
+/// row — a subsequent login with the attempted credentials gets 401.
+#[tokio::test]
+async fn register_rejects_teacher_role() {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        let resp = server
+            .post("/api/v1/auth/register")
+            .json(&serde_json::json!({
+                "username": "t247_teacher_attempt",
+                "email": "t247-teacher@example.edu",
+                "password": "password123",
+                "role": "teacher"
+            }))
+            .await;
+        assert_eq!(
+            resp.status_code(),
+            axum::http::StatusCode::BAD_REQUEST,
+            "register with role=teacher must be 400 (no silent downgrade), got {} (body: {})",
+            resp.status_code(),
+            resp.text()
+        );
+
+        // No row inserted: the attempted teacher cannot log in.
+        let login = server
+            .post("/api/v1/auth/login")
+            .json(&serde_json::json!({
+                "email": "t247-teacher@example.edu",
+                "password": "password123"
+            }))
+            .await;
+        assert_eq!(
+            login.status_code(),
+            axum::http::StatusCode::UNAUTHORIZED,
+            "rejected teacher-role registration must not create a row; \
+             login with the attempted credentials must be 401, got {}",
+            login.status_code()
+        );
+    })
+    .await;
+}
+
+/// `role: "admin"` (and unknown roles) must stay rejected — existing
+/// behaviour, kept explicit here so the privilege-escalation gate is pinned.
+#[tokio::test]
+async fn register_rejects_admin_role() {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        let resp = server
+            .post("/api/v1/auth/register")
+            .json(&serde_json::json!({
+                "username": "t247_admin_attempt",
+                "email": "t247-admin@example.edu",
+                "password": "password123",
+                "role": "admin"
+            }))
+            .await;
+        assert_eq!(
+            resp.status_code(),
+            axum::http::StatusCode::BAD_REQUEST,
+            "register with role=admin must be 400, got {} (body: {})",
+            resp.status_code(),
+            resp.text()
+        );
+    })
+    .await;
+}
+
+/// A student registration succeeds and the returned token cannot reach the
+/// management surface (403 at the middleware, not a handler-level leak).
+#[tokio::test]
+async fn register_student_ok_and_cannot_reach_management() {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        let resp = server
+            .post("/api/v1/auth/register")
+            .json(&serde_json::json!({
+                "username": "t247_student_ok",
+                "email": "t247-student@example.edu",
+                "password": "password123",
+                "role": "student"
+            }))
+            .await;
+        assert_eq!(
+            resp.status_code(),
+            axum::http::StatusCode::OK,
+            "register with role=student must be 200, got {} (body: {})",
+            resp.status_code(),
+            resp.text()
+        );
+        let body = json(&resp.text());
+        let token = body
+            .get("token")
+            .and_then(|v| v.as_str())
+            .expect("register must return a token")
+            .to_string();
+        assert_eq!(
+            body.get("role").and_then(|v| v.as_str()),
+            Some("student"),
+            "the minted account must be a student"
+        );
+
+        let mgmt = server
+            .get("/api/v1/management/classes")
+            .add_header("Authorization", format!("Bearer {token}"))
+            .await;
+        assert_eq!(
+            mgmt.status_code(),
+            axum::http::StatusCode::FORBIDDEN,
+            "a freshly registered student token must be 403 on management, got {}",
+            mgmt.status_code()
+        );
+    })
+    .await;
+}
+
+/// With the operator switch off, public self-registration is closed entirely:
+/// every register attempt → 403. (nextest runs each test in its own process,
+/// so mutating the process-global env here is safe; `cargo test` parallelism
+/// is not part of the gate.)
+#[tokio::test]
+async fn self_signup_disabled_returns_403() {
+    // Set BEFORE any request: the handler reads the switch per-request.
+    std::env::set_var("ANKITOV_ALLOW_SELF_SIGNUP", "0");
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        let resp = server
+            .post("/api/v1/auth/register")
+            .json(&serde_json::json!({
+                "username": "t247_signup_closed",
+                "email": "t247-closed@example.edu",
+                "password": "password123",
+                "role": "student"
+            }))
+            .await;
+        assert_eq!(
+            resp.status_code(),
+            axum::http::StatusCode::FORBIDDEN,
+            "register with ANKITOV_ALLOW_SELF_SIGNUP=0 must be 403, got {} (body: {})",
+            resp.status_code(),
+            resp.text()
+        );
     })
     .await;
 }

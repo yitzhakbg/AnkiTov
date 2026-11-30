@@ -56,13 +56,13 @@ const SEAT_READY_POLL: Duration = Duration::from_millis(250);
 static RATE_LIMITER: OnceLock<Mutex<HashMap<String, (Instant, u32)>>> = OnceLock::new();
 
 // NOTE: this controller has no `routes()` — the public door is mounted at the
-// ROOT (`/drill/:id`) in `app.rs::after_routes`, NOT under the `/api/v1`
+// ROOT (`/drill/{id}`) in `app.rs::after_routes`, NOT under the `/api/v1`
 // prefix. Loco's `AppRoutes::prefix` prepends the API prefix to every
 // controller route, which would turn the shareable URL
 // `ANKITOV_PUBLIC_URL/drill/<token>` into `/api/v1/drill/<token>` (the bug
 // that shipped the first prod drill link as a 404).
 
-/// GET /drill/:id — the drill link (public; token is the credential).
+/// GET /drill/{id} — the drill link (public; token is the credential).
 #[utoipa::path(
     get,
     path = "/drill/{id}",
@@ -100,10 +100,7 @@ pub async fn drill(
     // existence oracle beyond the 404 itself).
     let now = chrono::Utc::now().timestamp();
     let expired = link.expires_at.map(|t| t < now).unwrap_or(false);
-    let exhausted = link
-        .max_uses
-        .map(|m| link.use_count >= m)
-        .unwrap_or(false);
+    let exhausted = link.max_uses.map(|m| link.use_count >= m).unwrap_or(false);
     if expired || exhausted {
         return not_found_page();
     }
@@ -265,15 +262,11 @@ mod tests {
 
     #[test]
     fn valid_link_token_accepts_only_urlsafe_32() {
-        assert!(valid_link_token(
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"
-        ));
+        assert!(valid_link_token("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"));
         assert!(valid_link_token("a-b_c-d-e-f-g-h-i-j-k-l-m-n-o-pq"));
         assert!(!valid_link_token("short"));
         assert!(!valid_link_token("has.dot.in.it.000000000000000000"));
-        assert!(!valid_link_token(
-            "with+plus/andslash__________xxxxx"
-        )); // 32 chars but +/ not urlsafe
+        assert!(!valid_link_token("with+plus/andslash__________xxxxx")); // 32 chars but +/ not urlsafe
         assert!(!valid_link_token(""));
     }
 

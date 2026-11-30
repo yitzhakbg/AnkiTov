@@ -1,0 +1,16 @@
+slug: english-bagrut-band2
+subject_tag: subject::english
+title:
+  he: 'AnkiTov — אוצר מילים לבגרות אנגלית: Band II'
+  en: 'AnkiTov — English Bagrut: Band II (for Hebrew speakers)'
+deck_id:
+  he: 1699412247036
+description:
+  he: אוצר מילים לבגרות באנגלית (רמת Band II) — כרטיסים דו-כיווניים אנגלית↔עברית לתלמידי תיכון. המילים נבחרו מרשימת Band II הרשמית של הפיקוח על הוראת האנגלית במשרד החינוך; הגדרות ותרגומים נוסחו במקור וממתינים לעריכה על ידי דובר עברית. SRS works.
+expected_census:
+  basic: 126
+  cloze: 54
+  type_in: 0
+
+# T-236: English pronunciation TTS — term audio bundled into every package
+audio: english-pronunciation

@@ -65,51 +65,6 @@ pub async fn ask(State(ctx): State<AppContext>, Json(payload): Json<AskQuery>) -
     format::json(response)
 }
 
-// ── Intent Detection ────────────────────────────────────────────────
-
-fn detect_intent(q: &str) -> String {
-    // Priority-ordered keyword matches
-    let trouble_words = [
-        "trouble",
-        "struggl",
-        "failing",
-        "behind",
-        "low retention",
-        "worst",
-    ];
-    let drop_words = [
-        "dropped off",
-        "fell off",
-        "decline",
-        "decreased",
-        "getting worse",
-        "worse over",
-        "past two weeks",
-        "past week",
-        "lately",
-    ];
-    let health_words = [
-        "deck health",
-        "how are my decks",
-        "decks doing",
-        "overall health",
-        "status of",
-    ];
-    let exception_words = ["exceptions", "problems", "alerts", "warnings", "flagged"];
-
-    if trouble_words.iter().any(|w| q.contains(w)) {
-        "struggling_students".to_string()
-    } else if drop_words.iter().any(|w| q.contains(w)) {
-        "retention_drop".to_string()
-    } else if health_words.iter().any(|w| q.contains(w)) {
-        "deck_health".to_string()
-    } else if exception_words.iter().any(|w| q.contains(w)) {
-        "recent_exceptions".to_string()
-    } else {
-        "unknown".to_string()
-    }
-}
-
 // ── Intent Handlers ─────────────────────────────────────────────────
 
 /// Students with active retention exceptions — "who's having trouble?"
@@ -491,7 +446,6 @@ async fn count_question(ctx: &AppContext, q: &str) -> Result<AskResponse> {
     let want_classes = q.contains("class");
     let want_decks = q.contains("deck");
     let want_cards = q.contains("card");
-    let want_any = want_students || want_teachers || want_classes || want_decks || want_cards;
 
     let pick = |total: u64, new: u64| -> u64 {
         if this_month {

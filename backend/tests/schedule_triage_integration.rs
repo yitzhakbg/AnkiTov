@@ -18,11 +18,15 @@
 //! Spec: specs/design/2026-11-14-sporadic-continuity-scheduler.md
 //!
 //! Run: `cargo nextest run -p backend --test schedule_triage_integration`
-//! (the env-var tests rely on nextest running each test in its own process).
+//! (the env-var tests run `#[serial]` under plain `cargo test`; nextest's
+//! per-test process isolation makes the attribute a no-op there).
 
 use backend::models::entities::audit_log::{Column as AuditLogCol, Entity as AuditLog};
 use backend::models::entities::capsule_session::{self, Entity as CapsuleSession};
-use backend::models::entities::schedule_override::{self, ActiveModel as ScheduleOverrideActiveModel, Column as OverrideCol, Entity as ScheduleOverride};
+use backend::models::entities::schedule_override::{
+    self, ActiveModel as ScheduleOverrideActiveModel, Column as OverrideCol,
+    Entity as ScheduleOverride,
+};
 use backend::models::entities::track::ActiveModel as TrackActiveModel;
 use backend::models::entities::track_profile::ActiveModel as TrackProfileActiveModel;
 use backend::models::entities::track_profile_track::ActiveModel as TrackProfileTrackActiveModel;
@@ -33,6 +37,7 @@ use sea_orm::{
     ActiveModelTrait, ColumnTrait, Database, DatabaseConnection, EntityTrait, QueryFilter, Set,
 };
 use sea_orm_migration::MigratorTrait;
+use serial_test::serial;
 use std::collections::{HashMap, HashSet};
 
 const DAY_MS: i64 = 86_400_000;
@@ -314,6 +319,7 @@ async fn triage_events(db: &DatabaseConnection) -> Vec<serde_json::Value> {
 // 1. Absence backlog — budget-sized session + K deferral tranches
 // ---------------------------------------------------------------------------
 
+#[serial]
 #[tokio::test]
 async fn absence_backlog_defers_across_k_tranches() {
     let db = fresh_db().await;
@@ -366,6 +372,7 @@ async fn absence_backlog_defers_across_k_tranches() {
 // 2. Re-entry — an elapsed tranche rejoins the due flow on schedule
 // ---------------------------------------------------------------------------
 
+#[serial]
 #[tokio::test]
 async fn reentry_after_tranche_elapses() {
     let db = fresh_db().await;
@@ -404,20 +411,16 @@ async fn reentry_after_tranche_elapses() {
     completed.update(&db).await.expect("complete session 1");
 
     for id in &s1.card_ids {
-        insert_web_row(
-            &db,
-            format!("ans-1-{id}"),
-            *id,
-            now_secs(),
-        )
-        .await;
+        insert_web_row(&db, format!("ans-1-{id}"), *id, now_secs()).await;
     }
 
     let backdate = now_ms() - 1_000;
     for r in rows.iter().filter(|r| r.deferred_until == min_until) {
-        let mut am: schedule_override::ActiveModel = Default::default();
-        am.id = Set(r.id.clone());
-        am.deferred_until = Set(backdate);
+        let am = schedule_override::ActiveModel {
+            id: Set(r.id.clone()),
+            deferred_until: Set(backdate),
+            ..Default::default()
+        };
         am.update(&db).await.expect("backdate tranche");
     }
 
@@ -453,6 +456,7 @@ async fn reentry_after_tranche_elapses() {
 // 3. Thin-day early fill — gates: r_min floor + interval fraction + state
 // ---------------------------------------------------------------------------
 
+#[serial]
 #[tokio::test]
 async fn thin_day_early_fill_respects_gates() {
     // In-house scheduler: recall for not-yet-due cards is the constant 0.95,
@@ -474,7 +478,13 @@ async fn thin_day_early_fill_respects_gates() {
     // Cards 200..236 were last seen 20 days ago (pass), 237/238 5 days ago
     // (blocked), 239 has no history at all (blocked).
     for id in 200..=236i64 {
-        insert_web_row(&db, format!("fill-ans-{id}"), id, now_secs() - 20 * DAY_SECS).await;
+        insert_web_row(
+            &db,
+            format!("fill-ans-{id}"),
+            id,
+            now_secs() - 20 * DAY_SECS,
+        )
+        .await;
     }
     for id in [237, 238] {
         insert_web_row(&db, format!("fill-ans-{id}"), id, now_secs() - 5 * DAY_SECS).await;
@@ -520,6 +530,7 @@ async fn thin_day_early_fill_respects_gates() {
 // 5. Kill-switch — ANKITOV_SCHEDULER_TRIAGE=off → exactly pre-B-0035 behavior
 // ---------------------------------------------------------------------------
 
+#[serial]
 #[tokio::test]
 async fn kill_switch_disables_triage_and_fill() {
     std::env::set_var("ANKITOV_SCHEDULER_TRIAGE", "off");
@@ -530,7 +541,13 @@ async fn kill_switch_disables_triage_and_fill() {
     // 40 eligible fill candidates would exist with triage on — the
     // kill-switch must block the fill as well as the overlay.
     for id in 200..=239i64 {
-        insert_web_row(&db, format!("fill-ans-{id}"), id, now_secs() - 20 * DAY_SECS).await;
+        insert_web_row(
+            &db,
+            format!("fill-ans-{id}"),
+            id,
+            now_secs() - 20 * DAY_SECS,
+        )
+        .await;
     }
 
     let resp = generate_capsule(&db, gen_request(&path))
@@ -554,4 +571,3 @@ async fn kill_switch_disables_triage_and_fill() {
 
     std::env::remove_var("ANKITOV_SCHEDULER_TRIAGE");
 }
-

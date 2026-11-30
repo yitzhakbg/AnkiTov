@@ -447,7 +447,6 @@ pub(crate) async fn fill_session(
                         ivl: f.ivl,
                         card_type: 2,
                         due: f.due,
-                        factor: 0,
                     },
                     &ctx,
                     &states,
@@ -501,6 +500,10 @@ pub struct TriageOutcome {
 /// Apply both triage moves after the slicer ran on the eligible list:
 /// defer the overflow into daily tranches, then fill the shortfall with
 /// early reviews.
+// One argument over clippy's default cap; the parameters map 1:1 onto the
+// pipeline stages (db → student inputs → slicer outputs → budget → config),
+// so a struct would only hide that ordering.
+#[allow(clippy::too_many_arguments)]
 pub async fn post_slice_triage(
     db: &DatabaseConnection,
     student_id: &str,
@@ -521,15 +524,7 @@ pub async fn post_slice_triage(
 
     // ── Move #2: early-review fill for thin sessions ────────────────────
     let shortfall = budget.saturating_sub(slice.actual_size);
-    let filled = fill_session(
-        db,
-        student_id,
-        anki2_path,
-        track_tags,
-        shortfall,
-        config,
-    )
-    .await?;
+    let filled = fill_session(db, student_id, anki2_path, track_tags, shortfall, config).await?;
 
     Ok(TriageOutcome {
         due_count: sort_result.ranked.len(),
@@ -573,14 +568,7 @@ pub async fn log_triage_event(
     triage_enabled: bool,
 ) {
     let payload = telemetry_payload(student_id, outcome, triage_enabled);
-    audit_logger::log_event(
-        db,
-        AUDIT_EVENT_TYPE,
-        &payload,
-        student_id,
-        Some(session_id),
-    )
-    .await;
+    audit_logger::log_event(db, AUDIT_EVENT_TYPE, &payload, student_id, Some(session_id)).await;
 }
 
 // ---------------------------------------------------------------------------
@@ -590,6 +578,7 @@ pub async fn log_triage_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serial_test::serial;
 
     fn ranked(card_id: i64, track: &str) -> fsrs_sort::RankedCard {
         fsrs_sort::RankedCard {
@@ -653,7 +642,10 @@ mod tests {
         let eligible = filter_by_overrides(&ranked, &overrides, now);
         // Card 1: no override → keep. Card 2: future deferral → drop.
         // Card 3: deferral elapsed → keep.
-        assert_eq!(eligible.iter().map(|c| c.card_id).collect::<Vec<_>>(), [1, 3]);
+        assert_eq!(
+            eligible.iter().map(|c| c.card_id).collect::<Vec<_>>(),
+            [1, 3]
+        );
     }
 
     #[test]
@@ -674,7 +666,7 @@ mod tests {
         assert_eq!(counts.len(), 2);
         // A track absent from the eligible list must be absent from the map
         // (stale keys would block the slicer's overflow pass).
-        assert!(counts.get("history").is_none());
+        assert!(!counts.contains_key("history"));
     }
 
     // ── Fill selection ───────────────────────────────────────────────────
@@ -721,6 +713,7 @@ mod tests {
     // ── Kill-switch ──────────────────────────────────────────────────────
 
     #[test]
+    #[serial]
     fn kill_switch_only_off_value_disables() {
         std::env::remove_var(ENV_KILL_SWITCH);
         assert!(!kill_switch_off());
@@ -734,6 +727,7 @@ mod tests {
     }
 
     #[test]
+    #[serial]
     fn feature_enabled_requires_config_and_no_kill_switch() {
         std::env::remove_var(ENV_KILL_SWITCH);
         let cfg = TriageConfig::default();

@@ -43,7 +43,7 @@ fn student_token() -> String {
 
 #[tokio::test]
 async fn auth_login_and_change_password_flow() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Register a fresh user.
         let reg = server
             .post("/api/v1/auth/register")
@@ -130,7 +130,7 @@ async fn auth_login_and_change_password_flow() {
 
 #[tokio::test]
 async fn probe_diagnostic_routes() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
         for route in [
             "/api/v1/management/probe/health",
@@ -163,7 +163,7 @@ async fn probe_diagnostic_routes() {
 
 #[tokio::test]
 async fn students_scan_playground_and_create_profiles() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         // scan-playground against the real playground (query-param path).
@@ -232,7 +232,7 @@ fn urlencoding_escape(s: String) -> String {
 
 #[tokio::test]
 async fn tracks_id_crud_lifecycle() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         let create = server
@@ -321,7 +321,7 @@ async fn tracks_id_crud_lifecycle() {
 
 #[tokio::test]
 async fn decks_track_bind_unbind_contract() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         // Create a real track so the bind target exists.
@@ -377,7 +377,7 @@ async fn decks_track_bind_unbind_contract() {
 
 #[tokio::test]
 async fn classes_generate_sessions_and_code_enroll() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         // Create a class to obtain a real class_code.
@@ -446,9 +446,13 @@ async fn classes_generate_sessions_and_code_enroll() {
             .add_header("Authorization", format!("Bearer {}", student_token()))
             .json(&json!({ "display_name": "Gap Enrolled Student" }))
             .await;
-        assert!(
-            enroll.status_code().as_u16() < 500,
-            "enroll-by-code must not 5xx, got {} — {}",
+        // Pinned exactly (T-248): students are 403'd off /api/v1/management/*
+        // by middleware today. T-254 moves self-enroll to the student surface;
+        // update this assertion to 200 in that change.
+        assert_eq!(
+            enroll.status_code(),
+            axum::http::StatusCode::FORBIDDEN,
+            "student enroll-by-code on the management prefix must be 403, got {} — {}",
             enroll.status_code(),
             enroll.text()
         );
@@ -462,7 +466,7 @@ async fn classes_generate_sessions_and_code_enroll() {
 
 #[tokio::test]
 async fn compliance_weekly_and_students_list() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         let weekly = server
@@ -495,7 +499,7 @@ async fn compliance_weekly_and_students_list() {
 
 #[tokio::test]
 async fn addons_surface() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         // GET list
@@ -568,7 +572,7 @@ async fn addons_surface() {
 
 #[tokio::test]
 async fn jev_translator_routes() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         // human-to-jev — local translation, no API key required.
@@ -652,7 +656,7 @@ async fn jev_translator_routes() {
 
 #[tokio::test]
 async fn stats_routes() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         let stats = server
@@ -685,7 +689,7 @@ async fn stats_routes() {
 
 #[tokio::test]
 async fn sync_stream_route_registered() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // `/sync/stream` is a WebSocket upgrade fed by a broadcast sender that
         // is installed by the live-server bootstrap (not the test harness).
         // Contract here: the route is REGISTERED — a plain GET must not 404.
@@ -707,7 +711,7 @@ async fn sync_stream_route_registered() {
 
 #[tokio::test]
 async fn dashboard_static_assets_served() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let assets = [
             ("/dashboard/i18n.js", "javascript"),
             ("/dashboard/rtl.css", "css"),
@@ -723,12 +727,11 @@ async fn dashboard_static_assets_served() {
             assert_eq!(resp.status_code(), 200, "GET {route} failed");
             let body = resp.text();
             assert!(!body.is_empty(), "{route} must not be empty");
-            match kind {
-                "json" => assert!(
+            if kind == "json" {
+                assert!(
                     serde_json::from_str::<Value>(&body).is_ok(),
                     "{route} must be valid JSON"
-                ),
-                _ => {}
+                )
             }
         }
 

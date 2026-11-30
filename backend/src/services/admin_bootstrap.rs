@@ -67,7 +67,6 @@ pub async fn promote_env_admins(db: &DatabaseConnection) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     #[test]
     fn split_tolerates_whitespace_and_empties() {

@@ -140,7 +140,8 @@ proptest! {
                 );
             }
             Ok(())
-        });
+        })
+        .unwrap();
     }
 
     // ── INVARIANT CC — created_at is set and non-decreasing in-process ──────
@@ -163,7 +164,8 @@ proptest! {
                 previous = last;
             }
             Ok(())
-        });
+        })
+        .unwrap();
     }
 
     // ── Module doc: "immutable append-only event ledger" ────────────────────
@@ -201,6 +203,7 @@ proptest! {
             }
             prop_assert_eq!(ids_first.len(), after_first.len());
             Ok(())
-        });
+        })
+        .unwrap();
     }
 }

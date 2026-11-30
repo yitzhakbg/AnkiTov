@@ -10,10 +10,10 @@
 //!
 //! Deferred to M2 (each needs either a DB or a refactor first — see spec §4.1):
 //!   * P — rate-limit window `1800` is an inline literal, not a `const`.
-//!         Extract `RATE_LIMIT_WINDOW_SECS`, then test it.
+//!     Extract `RATE_LIMIT_WINDOW_SECS`, then test it.
 //!   * Q / V / W — resolution precedence chains live inside DB-backed service
-//!         code. Extract each chain into a pure resolver, then property-test
-//!         every precedence level.
+//!     code. Extract each chain into a pure resolver, then property-test
+//!     every precedence level.
 //!   * S / T / U — DB-bound error paths and session-persistence shape.
 //!
 //! Run: `cargo nextest run property_capsule_generator`

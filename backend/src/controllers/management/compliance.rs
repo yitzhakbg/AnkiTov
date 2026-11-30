@@ -8,10 +8,9 @@
 //! - Triggering instructor interventions
 
 use crate::models::entities::capsule_session as cs_entity;
-use crate::models::management::ApiResponse;
 use axum::extract::{Path, Query, State};
 use loco_rs::{app::AppContext, prelude::*};
-use sea_orm::{ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -21,7 +20,7 @@ pub fn routes() -> Routes {
     Routes::new()
         .prefix("/management/compliance")
         .add("/weekly", get(weekly_compliance))
-        .add("/student/:student_id", get(student_compliance))
+        .add("/student/{student_id}", get(student_compliance))
         .add("/students", get(list_students))
 }
 
@@ -102,9 +101,9 @@ pub async fn weekly_compliance(
     let sessions = cs_entity::Entity::find()
         .filter(cs_entity::Column::SessionWeek.eq(&week))
         .filter(
-            cs_entity::Column::Status
-                .eq("completed")
-                .or(cs_entity::Column::Status.eq("in_progress")),
+            sea_orm::Condition::any()
+                .add(cs_entity::Column::Status.eq("completed"))
+                .add(cs_entity::Column::Status.eq("in_progress")),
         )
         .order_by_asc(cs_entity::Column::StudentId)
         .all(&ctx.db)

@@ -17,8 +17,8 @@ pub fn routes() -> Routes {
         .prefix("/management/sync")
         .add("/status", get(status))
         .add("/users", get(list_user_statuses))
-        .add("/users/:user_id", get(user_status))
-        .add("/users/:user_id/trigger", post(trigger_sync))
+        .add("/users/{user_id}", get(user_status))
+        .add("/users/{user_id}/trigger", post(trigger_sync))
         .add("/full", post(full_sync))
 }
 
@@ -136,7 +136,7 @@ pub async fn trigger_sync(
     _ctx: State<AppContext>,
     Path(user_id): Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Manually triggering sync for user: {}", user_id);
 
     // TODO: Call anki-cloud sync API or enqueue sync job
@@ -159,7 +159,7 @@ pub async fn full_sync(
     Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::warn!("Admin triggered full sync for all users");
 
     // TODO: Enqueue full-sync job across all user profiles

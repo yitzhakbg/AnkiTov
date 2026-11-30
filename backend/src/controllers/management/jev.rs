@@ -13,8 +13,6 @@
 //! See [`crate::services::jev_translator`] for the implementation.
 
 use axum::extract::State;
-use axum::http::StatusCode;
-use axum::response::Response as AxumResponse;
 use axum::Json;
 use loco_rs::{app::AppContext, prelude::*};
 use serde::{Deserialize, Serialize};

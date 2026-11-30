@@ -6,12 +6,13 @@ use chrono::Utc;
 use loco_rs::{
     app::{AppContext, Hooks},
     boot::{create_app, BootResult, StartMode},
+    config::Config,
     controller::AppRoutes,
     environment::Environment,
     prelude::*,
     task::Tasks,
 };
-use sea_orm::{ActiveModelTrait, DatabaseConnection, Set};
+use sea_orm::{ActiveModelTrait, Set};
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::controllers;
@@ -46,7 +47,9 @@ fn enforce_jwt_secret(environment: &Environment) -> Result<()> {
 
     match environment {
         Environment::Production => {
-            let msg = "ANKITOV_JWT_SECRET is not set (or is the hard-coded dev default).                        Refusing to boot in production — export a strong random secret,                        e.g.:  openssl rand -hex 32";
+            let msg = "ANKITOV_JWT_SECRET is not set (or is the hard-coded dev default). \
+                       Refusing to boot in production — export a strong random secret, \
+                       e.g.: openssl rand -hex 32";
             tracing::error!(
                 "JWT boot guard: production refuses the insecure default secret. {msg}"
             );
@@ -54,14 +57,18 @@ fn enforce_jwt_secret(environment: &Environment) -> Result<()> {
         }
         Environment::Development | Environment::Test => {
             tracing::warn!(
-                "ANKITOV_JWT_SECRET is the insecure development default. Set a real                  secret in production (e.g. `openssl rand -hex 32`). Continuing in                  `{}` mode.",
+                "ANKITOV_JWT_SECRET is the insecure development default. Set a real \
+                 secret in production (e.g. `openssl rand -hex 32`). Continuing in \
+                 `{}` mode.",
                 environment.to_string()
             );
             Ok(())
         }
         // Any other (custom / Any) environment is treated like production.
         _ => Err(loco_rs::Error::Message(
-            "JWT boot guard: non-production environment detected with the default              ANKITOV_JWT_SECRET; refusing to start. Export a real secret.".into(),
+            "JWT boot guard: non-production environment detected with the default \
+             ANKITOV_JWT_SECRET; refusing to start. Export a real secret."
+                .into(),
         )),
     }
 }
@@ -76,9 +83,11 @@ impl Hooks for App {
         env!("CARGO_PKG_VERSION").to_string()
     }
 
-    async fn boot(mode: StartMode, environment: &Environment) -> Result<BootResult> {
+    // loco-rs 1.4: the config is loaded (via `Hooks::load_config`) before
+    // `boot` and passed in; `create_app` takes it as a third argument.
+    async fn boot(mode: StartMode, environment: &Environment, config: Config) -> Result<BootResult> {
         enforce_jwt_secret(environment)?;
-        create_app::<Self, Migrator>(mode, environment).await
+        create_app::<Self, Migrator>(mode, environment, config).await
     }
 
     async fn before_run(app_context: &AppContext) -> Result<()> {
@@ -235,7 +244,7 @@ impl Hooks for App {
             // non-gated `/d/` prefix — NOT here, and NOT under `/api/v1/management/*`
             // (that prefix is JWT-gated and the wizard holds no token yet).
             .route(
-                "/d/:invite_id/:token",
+                "/d/{invite_id}/{token}",
                 get(controllers::dashboard::first_login),
             )
             // First-run setup screen (public; the dashboard redirects here
@@ -247,20 +256,20 @@ impl Hooks for App {
         // so we attach state to a nested sub-router). Their absolute paths land
         // on the public (non-gated) branch of the outer router:
         // - /d/... first-login wizard (the invite token is the credential)
-        // - /drill/:id drill-link front door (T-215; the token IS the
+        // - /drill/{id} drill-link front door (T-215; the token IS the
         //   credential — the shareable URL is ANKITOV_PUBLIC_URL/drill/<token>
         //   and must NOT carry the /api/v1 prefix, which Loco's
         //   AppRoutes::prefix prepends to every controller route).
         let public_state_api = Router::new()
             .route(
-                "/d/teachers/first-login-status/:invite_id/:token",
+                "/d/teachers/first-login-status/{invite_id}/{token}",
                 get(controllers::management::teachers::first_login_status),
             )
             .route(
-                "/d/teachers/first-login/:invite_id/:token",
+                "/d/teachers/first-login/{invite_id}/{token}",
                 post(controllers::management::teachers::first_login),
             )
-            .route("/drill/:id", get(controllers::drill::drill))
+            .route("/drill/{id}", get(controllers::drill::drill))
             .with_state(ctx.clone());
 
         // Gate `/api/v1/management/*` with the JWT middleware, applied as a
@@ -269,8 +278,13 @@ impl Hooks for App {
         // lets everything else through — so the public dashboard, `/api/v1/health`,
         // `/api/v1/auth/*`, `/api/v1/telemetry/*`, and the `/d/...` first-login routes
         // stay accessible without a token.
+        // axum 0.8: `nest("/")` was removed ("Nesting at the root is no
+        // longer supported. Use merge instead."). `merge` combines the two
+        // state-complete routers at the root exactly as nest-at-root did in
+        // 0.7 (routes added at top level; loco's fallback is preserved since
+        // `public_state_api` carries no fallback of its own).
         let final_router = dashboard
-            .nest("/", public_state_api)
+            .merge(public_state_api)
             .layer(axum::middleware::from_fn(require_auth_for_management))
             .layer(cors);
         // Stash the finished router so the classroom toggle can serve the same
@@ -286,11 +300,12 @@ impl Hooks for App {
 
     fn register_tasks(_tasks: &mut Tasks) {}
 
-    async fn truncate(_db: &DatabaseConnection) -> Result<()> {
+    // loco-rs 1.4: truncate/seed now receive the full AppContext.
+    async fn truncate(_ctx: &AppContext) -> Result<()> {
         Ok(())
     }
 
-    async fn seed(db: &DatabaseConnection, _base: &Path) -> Result<()> {
+    async fn seed(ctx: &AppContext, _base: &Path) -> Result<()> {
         let now = Utc::now().timestamp();
 
         let students: Vec<(&str, &str, Option<&str>, &str, Option<&str>)> = vec![
@@ -505,7 +520,7 @@ impl Hooks for App {
                 created_at: Set(now),
                 updated_at: Set(now),
             };
-            model.insert(db).await?;
+            model.insert(&ctx.db).await?;
         }
 
         tracing::info!("Seeded {} students across grade7–grade9", students.len());

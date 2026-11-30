@@ -13,6 +13,7 @@ use backend::models::entities;
 use loco_rs::testing;
 use sea_orm::{entity::prelude::*, ActiveValue};
 use serde_json::{json, Value};
+use serial_test::serial;
 
 fn json_body(text: &str) -> Value {
     match serde_json::from_str(text) {
@@ -47,9 +48,10 @@ fn multipart_upload_body(filename: &str, data: &[u8]) -> (String, Vec<u8>) {
 // 1. CLASS CREATION & ENROLLMENT HARNESS
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[serial]
 #[tokio::test]
 async fn test_create_class_and_enroll_students() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Step 1: Create a Class via POST /api/v1/management/classes
         let create_resp = server
             .post("/api/v1/management/classes")
@@ -188,12 +190,13 @@ fn set_unique_upload_dir() {
     std::env::set_var("ANKITOV_UPLOAD_DIR", dir);
 }
 
+#[serial]
 #[tokio::test]
 async fn test_upload_deck_and_distribute() {
     let mock = start_anki_mock("Biology-Grade7-Photosynthesis".to_string()).await;
     set_anki_port(&mock);
     set_unique_upload_dir();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Step 1: Upload a Deck package (.apkg)
         let dummy_apkg_bytes: Vec<u8> = (0u8..32).cycle().take(1024).collect();
         let (content_type, body_bytes) =
@@ -244,9 +247,10 @@ async fn test_upload_deck_and_distribute() {
 // 3. CUSTOM TRACK SETS & REMEDIATION CAPSULE HARNESS
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[serial]
 #[tokio::test]
 async fn test_create_custom_sets_and_profiles() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         // Step 1: Create 2 individual curriculum tracks
         let track1_resp = server
             .post("/api/v1/management/tracks")
@@ -355,9 +359,10 @@ async fn test_create_custom_sets_and_profiles() {
 // 4. CHAT BOX QUERIES & ACTION-DRIVEN RESPONSES
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[serial]
 #[tokio::test]
 async fn test_chatbox_queries_with_actions() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

@@ -163,6 +163,12 @@ pub fn t_with(message_id: &str, args: &[(&str, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serial_test::serial;
+
+    // Every test in this module runs against the process-global
+    // `LOCALE_OVERRIDE` (or asserts the default it leaves behind). Plain
+    // `cargo test` runs these as threads of one process, so they must not
+    // overlap — T-250 removes the global entirely.
 
     /// Every locale directory shipped in `backend/i18n/`. Kept as an explicit
     /// list (rather than globbed at runtime) so the test fails to *compile*
@@ -191,6 +197,7 @@ mod tests {
     /// poisoned `Lazy` ("Lazy instance has previously been poisoned"), which
     /// points at the *first* failure and hides the real cause. This test
     /// reports the file, the byte offset and the offending line instead.
+    #[serial]
     #[test]
     fn every_locale_bundle_parses() {
         let mut problems: Vec<String> = Vec::new();
@@ -225,9 +232,10 @@ mod tests {
     /// Companion to the above: assert the dotted IDs that caused the incident
     /// are actually gone, so a future editor cannot reintroduce the shape even
     /// if the parser ever grows to tolerate it.
+    #[serial]
     #[test]
     fn no_message_id_contains_a_dot() {
-        for (locale, source) in BUNDLES.iter().copied() {
+        for (locale, source) in BUNDLES {
             for (i, line) in source.lines().enumerate() {
                 let trimmed = line.trim_start();
                 if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -251,29 +259,34 @@ mod tests {
         }
     }
 
+    #[serial]
     #[test]
     fn test_en_us_fallback() {
         let msg = t_for("en-US", "app-name");
         assert_eq!(msg, "AnkiTov");
     }
 
+    #[serial]
     #[test]
     fn test_app_name_not_empty() {
         let msg = t("app-name");
         assert!(!msg.is_empty());
     }
 
+    #[serial]
     #[test]
     fn test_variable_substitution() {
         let msg = t_with("success-created", &[("entity", "Deck")]);
         assert!(msg.contains("Deck") || !msg.is_empty());
     }
 
+    #[serial]
     #[test]
     fn test_rtl_detection() {
         assert!(!is_rtl()); // Default en-US is LTR
     }
 
+    #[serial]
     #[test]
     fn test_t_optional_skips_variable_messages() {
         // Messages requiring variables (e.g. { $detail }) must resolve to None
@@ -286,6 +299,7 @@ mod tests {
         assert_eq!(msg.as_deref(), Some("AnkiTov"));
     }
 
+    #[serial]
     #[test]
     fn test_t_optional_rtl_letters() {
         // Arabic short vowels should resolve fine (no panic) for flat message.
@@ -298,6 +312,7 @@ mod tests {
     /// returns the actual native-script string for a given locale (not a
     /// fallback). Hebrew and Arabic are both in the static loader; their
     /// `app-name` values are transliterations of "AnkiTov".
+    #[serial]
     #[test]
     fn test_t_for_native_locale_app_name() {
         // he/app-name in i18n/he/main.ftl is the Hebrew transliteration.
@@ -309,6 +324,7 @@ mod tests {
     /// Fallback-chain proof: a message ID absent from a non-fallback locale
     /// must resolve to the `en-US` value. We add a probe key to en-US that no
     /// other locale carries, then assert a lookup in `he` falls back to it.
+    #[serial]
     #[test]
     fn test_fallback_to_english_when_key_missing() {
         // `i18n-test-probe` exists ONLY in i18n/en-US/main.ftl.
@@ -321,6 +337,7 @@ mod tests {
     /// `is_rtl()` tracks the runtime locale override set by `set_locale`.
     /// Tests run in-process, so we assert the transition in both directions
     /// and restore a sane default (en-US, LTR) before returning.
+    #[serial]
     #[test]
     fn test_is_rtl_follows_set_locale() {
         set_locale("he");

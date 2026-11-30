@@ -7,13 +7,9 @@
 use sea_orm::{
     ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
 };
-use std::collections::HashMap;
 use std::path::Path;
-use uuid::Uuid;
 
-use crate::models::entities::{
-    capsule_session as cs_entity, generation_job as gj_entity, user as user_entity,
-};
+use crate::models::entities::{generation_job as gj_entity, user as user_entity};
 
 use crate::services::capsule_generator::{self, GenerateRequest, GeneratorError};
 

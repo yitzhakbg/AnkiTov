@@ -121,15 +121,15 @@ pub fn routes() -> Routes {
         .prefix("/management/classes")
         .add("/", get(list))
         .add("/", post(create))
-        .add("/:id", put(update))
-        .add("/:id", delete(delete_class))
-        .add("/:id/students", get(list_students))
-        .add("/:id/students", post(enroll_students))
-        .add("/:id/students/:student_id", delete(transfer_student))
-        .add("/:id/generate-sessions", post(generate_sessions))
-        .add("/:id/provision-students", post(provision_students))
-        .add("/code/:code", get(lookup_by_code))
-        .add("/code/:code/enroll", post(enroll_by_code))
+        .add("/{id}", put(update))
+        .add("/{id}", delete(delete_class))
+        .add("/{id}/students", get(list_students))
+        .add("/{id}/students", post(enroll_students))
+        .add("/{id}/students/{student_id}", delete(transfer_student))
+        .add("/{id}/generate-sessions", post(generate_sessions))
+        .add("/{id}/provision-students", post(provision_students))
+        .add("/code/{code}", get(lookup_by_code))
+        .add("/code/{code}/enroll", post(enroll_by_code))
 }
 
 // ── Handlers ──
@@ -144,12 +144,16 @@ pub fn routes() -> Routes {
     tag = TAG
 )]
 pub async fn list(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Query(params): Query<ClassQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
 
-    let mut find = class::Entity::find();
+    // T-248: the class list is ownership-scoped — a teacher sees only their
+    // own classes (empty list, never someone else's); admins see all.
+    let mut find = class::Entity::find().filter(crate::services::scope::class_scope(&user));
 
     // Filter by search query if provided (LIKE match on name)
     if let Some(q) = &params.q {
@@ -203,7 +207,7 @@ pub async fn create(
     State(ctx): State<AppContext>,
     Json(payload): Json<CreateClassRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
     let now = chrono::Utc::now().timestamp();
 
@@ -212,9 +216,15 @@ pub async fn create(
 
     // Clone fields before moving into ActiveModel
     let name = payload.name.clone();
-    // Default the owning teacher to the authenticated user — the first-run
-    // wizard creates classes without knowing its numeric teacher id.
-    let teacher_id = payload.teacher_id.unwrap_or_else(|| user.id.to_string());
+    // Ownership binding (T-248): the first-run wizard creates classes without
+    // knowing its numeric teacher id, so admins may hand a class to any
+    // teacher named in the payload (default: themselves); a teacher always
+    // owns what they create — a teacher-supplied teacher_id is ignored.
+    let teacher_id = if user.role.eq_ignore_ascii_case("admin") {
+        payload.teacher_id.unwrap_or_else(|| user.id.to_string())
+    } else {
+        user.id.to_string()
+    };
     let subject_area = payload.subject_area.clone();
     let period = payload.period.clone();
     let academic_year = payload.academic_year.clone();
@@ -268,22 +278,24 @@ pub async fn update(
     Path(id): Path<String>,
     Json(payload): Json<CreateClassRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
     let now = chrono::Utc::now().timestamp();
 
-    let mut active: class::ActiveModel = class::Entity::find_by_id(&id)
-        .one(db)
-        .await
-        .map_err(|_| loco_rs::Error::InternalServerError)?
-        .ok_or(loco_rs::Error::NotFound)?
-        .into();
+    // T-248: acting on another teacher's class must be indistinguishable
+    // from a missing class — both 404, never 403 (no existence oracle).
+    let class_row = crate::services::scope::require_class_owner(db, &user, &id).await?;
+
+    let mut active: class::ActiveModel = class_row.into();
 
     active.name = sea_orm::ActiveValue::Set(payload.name);
     active.subject_area = sea_orm::ActiveValue::Set(payload.subject_area);
-    // Only reassign the teacher when the payload names one explicitly.
+    // teacher_id reassignment is admin-only (T-248): a teacher's own update
+    // silently drops the field; all other fields still apply.
     if let Some(teacher) = payload.teacher_id {
-        active.teacher_id = sea_orm::ActiveValue::Set(teacher);
+        if user.role.eq_ignore_ascii_case("admin") {
+            active.teacher_id = sea_orm::ActiveValue::Set(teacher);
+        }
     }
     active.period = sea_orm::ActiveValue::Set(payload.period);
     active.academic_year = sea_orm::ActiveValue::Set(payload.academic_year);
@@ -309,8 +321,13 @@ pub async fn delete_class(
     State(ctx): State<AppContext>,
     Path(id): Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
+
+    // T-248: only the owning teacher (or an admin) may delete; foreign and
+    // missing ids both 404 (previously delete-by-id returned 200 even for a
+    // nonexistent class).
+    crate::services::scope::require_class_owner(db, &user, &id).await?;
 
     // Delete the class — enrollments cascade via FK ON DELETE CASCADE
     class::Entity::delete_by_id(&id)
@@ -333,9 +350,15 @@ pub async fn delete_class(
 )]
 pub async fn list_students(
     State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     Path(id): Path<String>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
+
+    // T-248: the roster is readable only by the owning teacher or an admin;
+    // foreign and missing class ids both 404.
+    crate::services::scope::require_class_owner(db, &user, &id).await?;
 
     let enrollments = class_enrollment::Entity::find()
         .filter(class_enrollment::Column::ClassId.eq(&id))
@@ -372,10 +395,13 @@ pub async fn enroll_students(
     Path(id): Path<String>,
     Json(payload): Json<EnrollStudentsRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
     let now = chrono::Utc::now().timestamp();
     let mut count = 0;
+
+    // T-248: enrolling writes into a class — owner or admin only.
+    crate::services::scope::require_class_owner(db, &user, &id).await?;
 
     for student_id in &payload.student_ids {
         let active_model = class_enrollment::ActiveModel {
@@ -418,16 +444,12 @@ pub async fn provision_students(
     Path(id): Path<String>,
     Json(payload): Json<ProvisionStudentsRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
 
-    let Some(cls) = class::Entity::find_by_id(&id)
-        .one(db)
-        .await
-        .map_err(|_| loco_rs::Error::InternalServerError)?
-    else {
-        return Err(loco_rs::Error::NotFound);
-    };
+    // T-248: provisioning creates users + enrollments inside a class — owner
+    // or admin only; foreign and missing ids both 404.
+    let cls = crate::services::scope::require_class_owner(db, &user, &id).await?;
 
     // Shared class password: teacher-supplied, else the class code (already
     // on the whiteboard-friendly CODE_CHARS alphabet).
@@ -566,8 +588,11 @@ pub async fn transfer_student(
     State(ctx): State<AppContext>,
     Path((id, student_id)): Path<(String, String)>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
+
+    // T-248: transferring a student out of a class — owner or admin only.
+    crate::services::scope::require_class_owner(db, &user, &id).await?;
 
     let enrollment = class_enrollment::Entity::find()
         .filter(class_enrollment::Column::ClassId.eq(&id))
@@ -618,8 +643,11 @@ pub async fn generate_sessions(
     Path(id): Path<String>,
     Json(payload): Json<GenerateForClassRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
+
+    // T-248: generating sessions for a class's students — owner or admin only.
+    crate::services::scope::require_class_owner(db, &user, &id).await?;
 
     // Get active student IDs for this class
     let enrollments = class_enrollment::Entity::find()
@@ -646,8 +674,10 @@ pub async fn generate_sessions(
 
 /// Lookup a class by its 6-character enrollment code.
 ///
-/// Returns class metadata (name, teacher, period) without requiring
-/// authentication — students use this to verify they're joining the right class.
+/// Teacher/admin only (T-248): a teacher can look up their own classes by
+/// code; a foreign teacher's code is indistinguishable from an unknown code
+/// (404). Student self-service lookup moves out of the management prefix in
+/// T-254.
 #[utoipa::path(
     get,
     path = "/management/classes/code/{code}",
@@ -658,13 +688,17 @@ pub async fn generate_sessions(
     tag = TAG
 )]
 pub async fn lookup_by_code(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Path(code): Path<String>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
 
     let c = class::Entity::find()
         .filter(class::Column::ClassCode.eq(&code))
+        // T-248: ownership-scoped — a foreign teacher's code returns no rows.
+        .filter(crate::services::scope::class_scope(&user))
         .one(db)
         .await
         .map_err(|_| loco_rs::Error::InternalServerError)?
@@ -683,8 +717,10 @@ pub async fn lookup_by_code(
 
 /// Self-enroll in a class using its 6-character code.
 ///
-/// Requires a valid JWT in the Authorization header. The authenticated student
-/// is enrolled in the class matching the given code.
+/// Requires a valid JWT in the Authorization header. The authenticated user
+/// is enrolled in the class matching the given code: students join by code
+/// (self-enrollment), teachers only enroll their own classes (T-248), admins
+/// anywhere.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct EnrollByCodeRequest {
     /// Optional display name override.
@@ -708,9 +744,9 @@ pub async fn enroll_by_code(
     Path(code): Path<String>,
     Json(payload): Json<EnrollByCodeRequest>,
 ) -> Result<Response> {
-    // Student self-enrollment: any authenticated student may join a class by code.
-    // (No teacher/admin gate — this endpoint enrolls the calling user's own
-    // student profile, identified by the JWT's subject.)
+    // Student self-enrollment: any authenticated student may join a class by
+    // code. (No teacher/admin gate — this endpoint enrolls the calling user's
+    // own student profile, identified by the JWT's subject.)
     let db = &ctx.db;
     let now = chrono::Utc::now().timestamp();
 
@@ -721,6 +757,19 @@ pub async fn enroll_by_code(
         .await
         .map_err(|_| loco_rs::Error::InternalServerError)?
         .ok_or(loco_rs::Error::NotFound)?;
+
+    // T-248 actor gate: admins enroll anywhere; teachers only into their own
+    // class (foreign code = unknown code, 404); students self-enroll — the
+    // whole point of an enrollment code. Students are currently 403'd off
+    // /api/v1/management/* by middleware; T-254 relocates this route to the
+    // student-authenticated surface, and this handler stays role-complete so
+    // the move needs no logic change.
+    match user.role.to_ascii_lowercase().as_str() {
+        "admin" => {}
+        "teacher" if class.teacher_id == user.id.to_string() => {}
+        "student" => {}
+        _ => return Err(loco_rs::Error::NotFound),
+    }
 
     let student_id = user.id.to_string();
 

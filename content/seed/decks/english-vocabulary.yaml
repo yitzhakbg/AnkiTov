@@ -41,3 +41,6 @@ expected_census_by_locale:
     type_in: 26
 directions_by_locale:
   he: true
+
+# T-236: English pronunciation TTS — term audio bundled into every package
+audio: english-pronunciation

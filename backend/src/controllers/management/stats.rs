@@ -52,7 +52,6 @@ pub async fn stats(_ctx: State<AppContext>) -> Result<Response> {
     // ── Zone 2: live per-deck counts ──────────────────────────────
     let decks = client.deck_names().await.unwrap_or_default();
     let mut total_cards: u32 = 0;
-    let mut total_due: u32 = 0;
     let mut deck_breakdown: Vec<serde_json::Value> = Vec::new();
 
     for deck_name in &decks {
@@ -79,7 +78,6 @@ pub async fn stats(_ctx: State<AppContext>) -> Result<Response> {
                 .unwrap_or((0, 0));
 
             total_cards += total;
-            total_due += due;
 
             let health_score = if total > 0 {
                 (100.0 * (1.0 - due as f64 / total as f64 * 0.5)) as u8

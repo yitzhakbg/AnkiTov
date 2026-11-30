@@ -14,10 +14,8 @@ The normal development sequence is:
 2. The operator reviews the relevant diff and approves or rejects it.
 3. Goose runs product validation (`cd backend && cargo check` and relevant
    `cargo nextest run`).
-4. `scripts/review-jj-commit.sh` obtains a DeepSeek review of the current patch
-   using the upstream CLI's Git-format adapter.
-5. The operator considers the findings and records the atomic change with `jj`.
+4. The operator considers the findings and records the atomic change with `jj`.
 
-DeepSeek review is a quality aid, not an automatic authorization mechanism. A
+Automated review is a quality aid, not an automatic authorization mechanism. A
 review finding can require a follow-up change; a clean review does not prove
 correctness.

@@ -91,7 +91,7 @@ pub fn parse_text_file(content: &[u8], delimiter: char) -> Result<Vec<RawRow>, S
 
     let mut rows = Vec::new();
 
-    for (line_num, line) in lines.enumerate() {
+    for line in lines {
         let line = line.trim();
         if line.is_empty() {
             continue;
@@ -221,7 +221,7 @@ pub fn validate_rows(rows: Vec<RawRow>) -> (Vec<ValidatedRow>, Vec<RowError>) {
             continue;
         }
 
-        if let Some(first_seen) = seen_ids.get(&row.student_id) {
+        if seen_ids.contains_key(&row.student_id) {
             errors.push(RowError {
                 row: row_num,
                 reason: format!("Duplicate student_id: {}", row.student_id),

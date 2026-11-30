@@ -63,6 +63,7 @@ fn setup_completed_conflict() -> loco_rs::Error {
             description: Some(
                 "setup is already complete: an admin account exists; log in instead".into(),
             ),
+        errors: None,
         },
     )
 }
@@ -74,6 +75,7 @@ fn duplicate_conflict() -> loco_rs::Error {
         loco_rs::controller::ErrorDetail {
             error: Some("conflict".into()),
             description: Some("a user with this email or username already exists".into()),
+        errors: None,
         },
     )
 }

@@ -205,9 +205,9 @@ pub async fn generate_capsule(
         .filter(cs_entity::Column::StudentId.eq(student_id))
         .filter(cs_entity::Column::CreatedAt.gte(thirty_min_ago))
         .filter(
-            cs_entity::Column::Status
-                .eq("pending")
-                .or(cs_entity::Column::Status.eq("in_progress")),
+            sea_orm::Condition::any()
+                .add(cs_entity::Column::Status.eq("pending"))
+                .add(cs_entity::Column::Status.eq("in_progress")),
         )
         .count(db)
         .await
@@ -289,10 +289,7 @@ pub async fn generate_capsule(
         let counts = schedule_triage::recompute_track_counts(&eligible);
         (eligible, counts)
     } else {
-        (
-            sort_result.ranked.clone(),
-            sort_result.track_counts.clone(),
-        )
+        (sort_result.ranked.clone(), sort_result.track_counts.clone())
     };
     if eligible_ranked.is_empty() {
         // Every due card is deferred to a future session — nothing to
@@ -399,14 +396,8 @@ pub async fn generate_capsule(
 
     // Telemetry (B-0035): one triage event per session assembly — emitted
     // even when the feature is disabled (those events are the A/B baseline).
-    schedule_triage::log_triage_event(
-        db,
-        student_id,
-        &session.id,
-        &triage_outcome,
-        triage_on,
-    )
-    .await;
+    schedule_triage::log_triage_event(db, student_id, &session.id, &triage_outcome, triage_on)
+        .await;
 
     tracing::info!(
         "Capsule generated: session={}, student={}, cards={}, N={}, duration={}min, deferred={}, filled={}",

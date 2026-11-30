@@ -24,10 +24,11 @@
 
 - Use Jujutsu (`jj`) for repository history and commits.
 - Prefer atomic, descriptive commits.
-- Normal commits go through `scripts/review-jj-commit.sh`, which runs the local
-  `deepseek-review` CLI against the current patch before `jj commit`.
-- DeepSeek review is advisory and does not replace human review, tests, security
-  checks, or product validation.
+- Normal commits: run the `cargo check` / `cargo nextest` gates, then use the
+  `code-review` skill checklist before `jj commit`. Implementation tasks go
+  through the `verify-loop` recipe's parallel two-axis review (Standards + Spec).
+- Automated review is advisory and does not replace human review, tests,
+  security checks, or product validation.
 
 ## Communication and architecture
 

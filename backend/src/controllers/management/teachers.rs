@@ -3,15 +3,15 @@
 //! Auth-gated management routes (enforce `require_auth_for_management`, role-checked):
 //! - `GET  /management/teachers`                       — list active invites (admin)
 //! - `POST /management/teachers`                       — enroll a teacher + mint invite (admin)
-//! - `GET  /management/teachers/:user_id`             — teacher + invite detail (admin or owner)
-//! - `POST /management/teachers/:user_id/resend`      — rotate invite token (admin)
+//! - `GET  /management/teachers/{user_id}`             — teacher + invite detail (admin or owner)
+//! - `POST /management/teachers/{user_id}/resend`      — rotate invite token (admin)
 //!
 //! Public first-login routes (NO JWT — the user has no token yet; the invite
 //! `:invite_id` + `:token` path pair is the credential, verified server-side):
-//! - `GET  /management/teachers/first-login-status/:invite_id/:token`
-//!        — pre-activation summary + validity for the wizard.
-//! - `POST /management/teachers/first-login/:invite_id/:token`
-//!        — set password + record consent + mark invite used + mint 24h JWT.
+//! - `GET  /management/teachers/first-login-status/{invite_id}/{token}`
+//!   — pre-activation summary + validity for the wizard.
+//! - `POST /management/teachers/first-login/{invite_id}/{token}`
+//!   — set password + record consent + mark invite used + mint 24h JWT.
 //!
 //! The public HTML wizard is served by the static route `GET /d/{invite_id}/{token}`
 //! registered in `app.rs::after_routes`. It reads the pair from the URL, calls
@@ -104,7 +104,6 @@ fn new_token() -> String {
 /// Derive a slug username from a full name: `first.last` (lowercased, non-alnum stripped).
 fn derive_username(full_name: &str) -> String {
     let parts: Vec<&str> = full_name
-        .trim()
         .split_whitespace()
         .filter(|p| !p.is_empty())
         .collect();
@@ -112,12 +111,8 @@ fn derive_username(full_name: &str) -> String {
     let last = parts.last().unwrap_or(first);
 
     let mut out = String::new();
-    for (i, c) in first.chars().enumerate() {
-        if i == 0 {
-            out.push(c.to_ascii_lowercase());
-        } else {
-            out.push(c.to_ascii_lowercase());
-        }
+    for c in first.chars() {
+        out.push(c.to_ascii_lowercase());
     }
     if !out.is_empty() {
         out.push('.');
@@ -159,6 +154,7 @@ async fn find_free_username(db: &sea_orm::DbConn, base: &str) -> Result<String, 
         loco_rs::controller::ErrorDetail {
             error: Some("conflict".into()),
             description: Some("username allocation exhausted (tried 100 suffixes)".into()),
+        errors: None,
         },
     ))
 }
@@ -185,15 +181,15 @@ pub fn routes() -> Routes {
         .prefix("/management/teachers")
         .add("/", get(list))
         .add("/", post(create))
-        .add("/:user_id", get(get_detail))
+        .add("/{user_id}", get(get_detail))
         // NOTE: the two first-login handlers (`first_login_status` + `first_login`)
         // are intentionally NOT registered in this `/api/v1` table. They are PUBLIC
         // (no JWT — the user has none yet) and are wired once, at the outer router,
         // via `after_routes` (see the `first_login_api` sub-router + the nested
-        // `/api/v1/management/teachers/first-login{,-status}/:invite_id/:token`
+        // `/api/v1/management/teachers/first-login{,-status}/{invite_id}/{token}`
         // routes). Registering them here too would create an "Overlapping method
         // route" panic in axum's path router (same path + method added twice).
-        .add("/:user_id/resend", post(resend))
+        .add("/{user_id}/resend", post(resend))
 }
 
 // ── Handlers ──
@@ -211,7 +207,7 @@ pub async fn list(
     Extension(actor): Extension<AuthUser>,
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
-    let _ = ensure_role(&actor, &["admin"])?;
+    ensure_role(&actor, &["admin"])?;
     let db = &ctx.db;
 
     let invites = teacher_invite::Entity::find()
@@ -274,7 +270,7 @@ pub async fn create(
     State(ctx): State<AppContext>,
     Json(payload): Json<RegisterTeacherRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&actor, &["admin"])?;
+    ensure_role(&actor, &["admin"])?;
     let db = &ctx.db;
     let now = chrono::Utc::now().timestamp();
 
@@ -312,6 +308,7 @@ pub async fn create(
             loco_rs::controller::ErrorDetail {
                 error: Some("conflict".into()),
                 description: Some("a user with this email already exists".into()),
+            errors: None,
             },
         ));
     }
@@ -330,6 +327,7 @@ pub async fn create(
             loco_rs::controller::ErrorDetail {
                 error: Some("conflict".into()),
                 description: Some("this email already has an active invite".into()),
+            errors: None,
             },
         ));
     }
@@ -360,6 +358,7 @@ pub async fn create(
                 loco_rs::controller::ErrorDetail {
                     error: Some("conflict".into()),
                     description: Some("a user with this email already exists".into()),
+                errors: None,
                 },
             )
         } else {
@@ -464,6 +463,7 @@ pub async fn get_detail(
             loco_rs::controller::ErrorDetail {
                 error: Some("forbidden".into()),
                 description: Some("not the owner".into()),
+            errors: None,
             },
         ));
     }
@@ -528,7 +528,7 @@ pub async fn resend(
     State(ctx): State<AppContext>,
     Path(user_id): Path<i64>,
 ) -> Result<Response> {
-    let _ = ensure_role(&actor, &["admin"])?;
+    ensure_role(&actor, &["admin"])?;
     let db = &ctx.db;
     let now = chrono::Utc::now().timestamp();
 
@@ -606,6 +606,7 @@ pub async fn first_login_status(
                 loco_rs::controller::ErrorDetail {
                     error: Some("not_found".into()),
                     description: Some("invite not found or token mismatch".into()),
+                errors: None,
                 },
             )
         })?;
@@ -617,6 +618,7 @@ pub async fn first_login_status(
             loco_rs::controller::ErrorDetail {
                 error: Some("invite_gone".into()),
                 description: Some("invite is expired, already used, or revoked".into()),
+            errors: None,
             },
         ));
     }
@@ -699,6 +701,7 @@ pub async fn first_login(
                 loco_rs::controller::ErrorDetail {
                     error: Some("not_found".into()),
                     description: Some("invite not found or token mismatch".into()),
+                errors: None,
                 },
             )
         })?;
@@ -712,6 +715,7 @@ pub async fn first_login(
             loco_rs::controller::ErrorDetail {
                 error: Some("invite_gone".into()),
                 description: Some("invite is expired, used, or revoked".into()),
+            errors: None,
             },
         ));
     }
@@ -724,6 +728,7 @@ pub async fn first_login(
             loco_rs::controller::ErrorDetail {
                 error: Some("password_policy".into()),
                 description: Some(perr.to_string()),
+            errors: None,
             },
         ));
     }

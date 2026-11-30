@@ -98,8 +98,8 @@ impl SeatInfo {
         // (a slashless /seat/<port> falls through to the backend and 404s).
         // The stream token is appended by the caller (`?seat_token=…`) —
         // kept out of here so logs/URL displays don't carry the credential.
-        let base = std::env::var("ANKITOV_PUBLIC_URL")
-            .unwrap_or_else(|_| "http://127.0.0.1".to_string());
+        let base =
+            std::env::var("ANKITOV_PUBLIC_URL").unwrap_or_else(|_| "http://127.0.0.1".to_string());
         format!("{}/seat/{}/", base.trim_end_matches('/'), self.port)
     }
 }
@@ -192,9 +192,13 @@ impl SeatManager {
 
     fn from_env() -> Self {
         let env_u16 = |k: &str, d: u16| {
-            std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+            std::env::var(k)
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(d)
         };
-        let runtime_root = std::env::var("ANKITOV_SEAT_RUNTIME_DIR").map(PathBuf::from)
+        let runtime_root = std::env::var("ANKITOV_SEAT_RUNTIME_DIR")
+            .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("/srv/ankitov-seat/runtime"));
         let bwrap = std::env::var("ANKITOV_SEAT_BWRAP").unwrap_or_else(|_| "bwrap".to_string());
         // T-220: before the first seat action, reap sandboxes a backend
@@ -208,7 +212,9 @@ impl SeatManager {
             .unwrap_or_else(|| "bwrap".to_string());
         let reaped_orphans = reconcile_orphans(&runtime_root, &expected_comm);
         if reaped_orphans > 0 {
-            tracing::info!("seat orphan reconcile at boot: reaped {reaped_orphans} orphaned seat(s)");
+            tracing::info!(
+                "seat orphan reconcile at boot: reaped {reaped_orphans} orphaned seat(s)"
+            );
         }
         Self {
             rootfs: PathBuf::from(
@@ -265,8 +271,9 @@ impl SeatManager {
         student_id: &str,
         launch: &SeatLaunch,
     ) -> Result<SeatInfo, SeatError> {
-        let safe = sanitize_student_id(student_id)
-            .ok_or_else(|| SeatError::NotConfigured(format!("invalid student id {student_id:?}")))?;
+        let safe = sanitize_student_id(student_id).ok_or_else(|| {
+            SeatError::NotConfigured(format!("invalid student id {student_id:?}"))
+        })?;
         let preview = launch.tier == SeatTier::Preview;
         // Preview seats are anonymous drill clicks — the practice-only
         // kiosk (level 0) is the only level they may run (T-215).
@@ -283,9 +290,7 @@ impl SeatManager {
                 return Err(SeatError::CapReached);
             }
             // Preview cap is ON TOP of the global cap (T-215).
-            if preview
-                && seats.values().filter(|r| r.info.preview).count() >= self.preview_max
-            {
+            if preview && seats.values().filter(|r| r.info.preview).count() >= self.preview_max {
                 return Err(SeatError::CapReached);
             }
         }
@@ -295,7 +300,9 @@ impl SeatManager {
         // collection from inside the sandbox.
         let collection_dir = collection_dir_for(&safe, preview);
         std::fs::create_dir_all(&collection_dir).map_err(|e| {
-            SeatError::Spawn(format!("cannot create collection dir {collection_dir:?}: {e}"))
+            SeatError::Spawn(format!(
+                "cannot create collection dir {collection_dir:?}: {e}"
+            ))
         })?;
 
         // Rootfs readiness gate (T-237): fail LOUD before any staging work.
@@ -321,9 +328,8 @@ impl SeatManager {
             SeatError::Spawn(format!("cannot create seat scratch {svc_dir:?}: {e}"))
         })?;
         let svc_template = self.rootfs.join("etc/service");
-        Self::copy_dir_all(&svc_template, &svc_dir).map_err(|e| {
-            SeatError::Spawn(format!("cannot stage seat service tree: {e}"))
-        })?;
+        Self::copy_dir_all(&svc_template, &svc_dir)
+            .map_err(|e| SeatError::Spawn(format!("cannot stage seat service tree: {e}")))?;
         let _ = std::fs::remove_dir_all(svc_dir.join("dbus"));
 
         let port = self.free_port(&self.lock());
@@ -346,7 +352,9 @@ impl SeatManager {
             packs.as_deref(),
             packs_dir.as_deref(),
         );
-        let child = cmd.spawn().map_err(|e| SeatError::Spawn(format!("bwrap: {e}")))?;
+        let child = cmd
+            .spawn()
+            .map_err(|e| SeatError::Spawn(format!("bwrap: {e}")))?;
         let pid = child.id();
         // T-220: record the spawn for the boot-time orphan reconcile —
         // written BEFORE the seat becomes visible so even a seat started
@@ -374,7 +382,11 @@ impl SeatManager {
             SeatRecord {
                 info: info.clone(),
                 last_activity: Instant::now(),
-                idle_timeout: if preview { PREVIEW_IDLE } else { self.idle_timeout },
+                idle_timeout: if preview {
+                    PREVIEW_IDLE
+                } else {
+                    self.idle_timeout
+                },
             },
         );
         Ok(info)
@@ -486,7 +498,10 @@ impl SeatManager {
                     return candidate;
                 }
                 Err(_) => {
-                    tracing::warn!("seat port {} already in use by another process — skipping", candidate);
+                    tracing::warn!(
+                        "seat port {} already in use by another process — skipping",
+                        candidate
+                    );
                     candidate += 1;
                 }
             }
@@ -584,7 +599,12 @@ impl SeatManager {
     }
 
     /// The exact sandbox shape approved 2026-11-19/20 (see module docs).
-    fn build_bwrap_command(        &self,
+    // 12 parameters are deliberate: the bwrap argument sequence is the
+    // security-reviewed sandbox shape; grouping them into a struct would
+    // churn that reviewed surface without changing behavior.
+    #[allow(clippy::too_many_arguments)]
+    fn build_bwrap_command(
+        &self,
         safe_id: &str,
         collection_dir: &std::path::Path,
         svc_dir: &std::path::Path,
@@ -598,22 +618,34 @@ impl SeatManager {
         packs_dir: Option<&std::path::Path>,
     ) -> Command {
         let mut cmd = Command::new(&self.bwrap);
-        cmd.arg("--ro-bind").arg(&self.rootfs).arg("/")
+        cmd.arg("--ro-bind")
+            .arg(&self.rootfs)
+            .arg("/")
             // Mask the host data dir BEFORE binding the student's collection:
             // inside the sandbox, ankitov.db and other students' folders do
             // not exist.
-            .arg("--tmpfs").arg("/data")
-            .arg("--tmpfs").arg("/tmp")
+            .arg("--tmpfs")
+            .arg("/data")
+            .arg("--tmpfs")
+            .arg("/tmp")
             // Chromium/QtWebEngine + PipeWire abort without a real /dev/shm
-            .arg("--tmpfs").arg("/dev/shm")
+            .arg("--tmpfs")
+            .arg("/dev/shm")
             // The session user's home must be writable (selkies menu dirs,
             // Anki profile scratch); the collection is bound INTO it below.
-            .arg("--tmpfs").arg("/home/ubuntu")
-            .arg("--proc").arg("/proc")
-            .arg("--dev").arg("/dev")
-            .arg("--ro-bind-try").arg("/sys").arg("/sys")
+            .arg("--tmpfs")
+            .arg("/home/ubuntu")
+            .arg("--proc")
+            .arg("/proc")
+            .arg("--dev")
+            .arg("/dev")
+            .arg("--ro-bind-try")
+            .arg("/sys")
+            .arg("/sys")
             // GPU when present; silent llvmpipe fallback when not.
-            .arg("--dev-bind-try").arg("/dev/dri").arg("/dev/dri");
+            .arg("--dev-bind-try")
+            .arg("/dev/dri")
+            .arg("/dev/dri");
         if gpu {
             for dev in ["/dev/nvidia0", "/dev/nvidiactl", "/dev/nvidia-modeset"] {
                 cmd.arg("--dev-bind-try").arg(dev).arg(dev);
@@ -631,9 +663,7 @@ impl SeatManager {
         // uploaded packs (T-234) mount read-only at /packs so the in-seat
         // importer resolves `/packs/<name>` entries without the sandbox
         // seeing the whole upload dir.
-        cmd.arg("--bind")
-            .arg(svc_dir)
-            .arg("/etc/service");
+        cmd.arg("--bind").arg(svc_dir).arg("/etc/service");
         if let Some(dir) = packs_dir {
             cmd.arg("--ro-bind").arg(dir).arg("/packs");
         }
@@ -664,10 +694,7 @@ impl SeatManager {
             )
             // Telemetry attribution: the session driver prefers this over
             // "unknown" when posting card answers (session.py).
-            .env(
-                "ANKITOV_SEAT_EMAIL",
-                student_email.unwrap_or(""),
-            )
+            .env("ANKITOV_SEAT_EMAIL", student_email.unwrap_or(""))
             // The session-driver addon listens on 127.0.0.1 inside the seat —
             // and seats SHARE the host network namespace (no --unshare-net),
             // so the default :18765 would collide across seats. Derive a
@@ -683,7 +710,10 @@ impl SeatManager {
             // backend and never drifts from the deployed rootfs copy.
             .env("QTWEBENGINE_DISABLE_SANDBOX", "1")
             // QtWebEngine needs a writable cache inside the sandbox.
-            .env("XDG_CACHE_HOME", format!("/tmp/ankitov-seat-{safe_id}/cache"));
+            .env(
+                "XDG_CACHE_HOME",
+                format!("/tmp/ankitov-seat-{safe_id}/cache"),
+            );
         // Per-launch deck/packs binding (T-215): drill links pass the
         // link's values here; management-started seats pass `None`, which
         // inherits the backend's environment (the pre-T-215 global env
@@ -731,10 +761,7 @@ impl SeatManager {
         Ok(())
     }
 
-    fn reap_locked(
-        seats: &mut HashMap<String, SeatRecord>,
-        runtime_root: &std::path::Path,
-    ) {
+    fn reap_locked(seats: &mut HashMap<String, SeatRecord>, runtime_root: &std::path::Path) {
         let now = Instant::now();
         let stale: Vec<String> = seats
             .iter()
@@ -898,10 +925,16 @@ fn reconcile_orphans(runtime_root: &std::path::Path, expected_comm: &str) -> usi
         if pid_matches(pid, expected_comm) {
             // Same shape as stop_seat: SIGTERM the bwrap root —
             // --die-with-parent tears the tree down.
-            let _ = Command::new("kill").arg("-TERM").arg(pid.to_string()).output();
+            let _ = Command::new("kill")
+                .arg("-TERM")
+                .arg(pid.to_string())
+                .output();
             wait_for_death(pid, ORPHAN_TERM_WAIT);
             if pid_matches(pid, expected_comm) {
-                let _ = Command::new("kill").arg("-KILL").arg(pid.to_string()).output();
+                let _ = Command::new("kill")
+                    .arg("-KILL")
+                    .arg(pid.to_string())
+                    .output();
                 wait_for_death(pid, ORPHAN_TERM_WAIT);
             }
             tracing::info!("seat orphan reaped at boot: student={safe} pid={pid}");
@@ -987,6 +1020,7 @@ fn sanitize_student_id(student_id: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serial_test::serial;
 
     #[test]
     fn sanitize_blocks_traversal() {
@@ -1042,6 +1076,7 @@ mod tests {
 
     /// Preview scratch dirs are wiped; full-tier seats are untouched.
     #[test]
+    #[serial]
     fn wipe_preview_scratch_only_touches_preview() {
         let tmp = std::env::temp_dir().join("ankitov-seat-wipe-test");
         let _ = std::fs::remove_dir_all(&tmp);
@@ -1082,6 +1117,7 @@ mod tests {
     /// 120 s goes while a full seat idle the same time stays (300 s budget),
     /// and the reaped preview seat's scratch dirs are wiped.
     #[test]
+    #[serial]
     fn reap_locked_uses_per_seat_idle_and_wipes_preview() {
         let tmp = std::env::temp_dir().join("ankitov-seat-reap-test");
         let _ = std::fs::remove_dir_all(&tmp);
@@ -1234,6 +1270,7 @@ mod tests {
     /// preview-tier orphan additionally gets its scratch dirs wiped
     /// (nothing student-specific survives the tier, T-215).
     #[test]
+    #[serial]
     fn reconcile_orphans_dead_pid_and_preview_wiped() {
         let tmp = std::env::temp_dir().join("ankitov-seat-reconcile-dead");
         let _ = std::fs::remove_dir_all(&tmp);

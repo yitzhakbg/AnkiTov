@@ -72,8 +72,7 @@ pub async fn authz(headers: HeaderMap) -> Response {
 
     // 3. Credential: cookie or X-Seat-Token header → direct verdict;
     //    ?seat_token= query → exchange for a cookie (302).
-    let presented = cookie_value(&headers, COOKIE_NAME)
-        .or_else(|| header_token(&headers));
+    let presented = cookie_value(&headers, COOKIE_NAME).or_else(|| header_token(&headers));
     if presented.as_deref() == Some(seat.token.as_str()) {
         return StatusCode::OK.into_response();
     }
@@ -121,10 +120,7 @@ fn exchange_for_cookie(headers: &HeaderMap, orig_uri: &str, token: &str) -> Resp
 fn deny(msg: &str) -> Response {
     (
         StatusCode::UNAUTHORIZED,
-        [(
-            header::CONTENT_TYPE,
-            "text/html; charset=utf-8",
-        )],
+        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
         format!(
             "<html><body style=\"font-family:sans-serif;text-align:center;padding-top:8vh\">\
              <h2>Seat access denied</h2>\

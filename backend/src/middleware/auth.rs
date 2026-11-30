@@ -15,13 +15,7 @@
 //! }
 //! ```
 
-use axum::{
-    extract::Request,
-    http::{header, StatusCode},
-    middleware::Next,
-    response::Response,
-    Extension,
-};
+use axum::{extract::Request, http::header, middleware::Next, response::Response};
 use serde::{Deserialize, Serialize};
 
 use crate::services::auth as jwt;
@@ -40,8 +34,8 @@ pub struct AuthUser {
 /// crate type.
 fn unauthorized_response() -> Response {
     use axum::body::Body;
-    use axum::http::{self, Response as _};
-    let mut res: axum::http::Response<Body> = http::Response::builder()
+    use axum::http::{self};
+    let res: axum::http::Response<Body> = http::Response::builder()
         .status(401)
         .body(Body::empty())
         .expect("building a 401 response");
@@ -50,8 +44,8 @@ fn unauthorized_response() -> Response {
 
 fn forbidden_response() -> Response {
     use axum::body::Body;
-    use axum::http::{self, Response as _};
-    let mut res: axum::http::Response<Body> = http::Response::builder()
+    use axum::http::{self};
+    let res: axum::http::Response<Body> = http::Response::builder()
         .status(403)
         .body(Body::empty())
         .expect("building a 403 response");
@@ -117,7 +111,7 @@ pub async fn require_auth(
 /// untouched. Apply it with `axum::middleware::from_fn` inside a
 /// `Router::layer` call in `after_routes`.
 pub async fn require_auth_for_management(
-    mut req: Request,
+    req: Request,
     next: Next,
 ) -> Result<Response, std::convert::Infallible> {
     let path = req.uri().path();
@@ -186,7 +180,7 @@ pub fn get_auth_user(req: &Request) -> &AuthUser {
 /// the user:
 ///
 /// ```rust,ignore
-/// let _ = ensure_role(&user, &["teacher", "admin"])?; // 403 for students
+/// ensure_role(&user, &["teacher", "admin"])?; // 403 for students
 /// ```
 ///
 /// - Any role present in `allowed` (case-insensitive) passes.
@@ -205,6 +199,7 @@ pub fn ensure_role(user: &AuthUser, allowed: &[&str]) -> Result<(), loco_rs::Err
             loco_rs::controller::ErrorDetail {
                 error: Some("forbidden".into()),
                 description: Some("this action requires a teacher or admin role".into()),
+            errors: None,
             },
         ))
     }

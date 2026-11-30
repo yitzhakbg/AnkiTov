@@ -140,7 +140,10 @@ pub fn print_banner(boot_result: &BootResult, server_config: &ServeParams) {
     }
 
     if ctx.config.logger.enable {
-        println!("     logger: {}", ctx.config.logger.level.to_string().green());
+        println!(
+            "     logger: {}",
+            ctx.config.logger.level.to_string().green()
+        );
     } else {
         println!("     logger: {}", "disabled".bright_red());
     }
@@ -160,7 +163,7 @@ pub fn print_banner(boot_result: &BootResult, server_config: &ServeParams) {
             server_config.port.to_string().green()
         ));
     }
-    if boot_result.run_worker {
+    if boot_result.worker.is_some() {
         modes.push("worker".green());
         servingline.push(format!("worker is {}", "online".green()));
     }

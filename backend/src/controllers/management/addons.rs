@@ -21,9 +21,9 @@ pub fn routes() -> Routes {
         .prefix("/management/addons")
         .add("/", get(list_addons))
         .add("/install", post(install_addon))
-        .add("/:addon_id/distribute", post(distribute_addon))
-        .add("/:addon_id/config", get(get_addon_config))
-        .add("/:addon_id/config", put(update_addon_config))
+        .add("/{addon_id}/distribute", post(distribute_addon))
+        .add("/{addon_id}/config", get(get_addon_config))
+        .add("/{addon_id}/config", put(update_addon_config))
 }
 
 /// List all installed addons with distribution counts.
@@ -60,7 +60,7 @@ pub async fn install_addon(
     _ctx: State<AppContext>,
     body: Bytes,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Installing addon — size={} bytes", body.len());
 
     // TODO: Validate .ankiaddonp, extract metadata, store addon blob
@@ -97,7 +97,7 @@ pub async fn distribute_addon(
     Path(addon_id): Path<String>,
     Json(payload): Json<crate::models::management::DistributeAddonRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!(
         "Distributing addon {} to {}:{}",
         addon_id,
@@ -158,7 +158,7 @@ pub async fn update_addon_config(
     Path(addon_id): Path<String>,
     Json(_config): Json<serde_json::Value>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Updating config for addon: {}", addon_id);
 
     // TODO: Validate config schema, persist to SeaORM

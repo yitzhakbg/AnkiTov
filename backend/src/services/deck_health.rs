@@ -30,7 +30,7 @@
 //! ## Architecture
 //!
 //! ```text
-//! dashboard fetch(/management/anki/full-health/:deck_name)
+//! dashboard fetch(/management/anki/full-health/{deck_name})
 //!   → deck_health.rs: full_health_report()
 //!      ├── AnkiConnectClient.get_deck_stats()       [Zone 2]
 //!      ├── AnkiConnectClient.get_due_cards()        [Zone 2]
@@ -256,7 +256,7 @@ impl DeckHealthReporter {
         // Score = 100 × (1 - lapse_rate) × interval_health_factor
         // interval_health_factor: 1.0 if avg_interval > 30d, scales down otherwise
         let avg_interval_days = interval_distribution.avg_interval_days;
-        let interval_factor = (avg_interval_days / 30.0).min(1.0).max(0.0);
+        let interval_factor = (avg_interval_days / 30.0).clamp(0.0, 1.0);
         let health_score = ((1.0 - lapse_stats.lapse_rate) * interval_factor * 100.0) as u8;
 
         Ok(ComposedDeckHealthReport {

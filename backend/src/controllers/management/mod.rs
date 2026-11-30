@@ -20,13 +20,13 @@ pub mod classes;
 pub mod classroom;
 pub mod compliance;
 pub mod deck_library;
-pub mod drill_links;
-pub mod seats;
 pub mod decks;
+pub mod drill_links;
 pub mod jev;
 pub mod probe;
 pub mod producers;
 pub mod profile_assignments;
+pub mod seats;
 pub mod settings;
 pub mod stats;
 pub mod students;
@@ -88,6 +88,8 @@ const TAG: &str = "Management Console";
         drill_links::revoke,
         classes::transfer_student,
         classes::generate_sessions,
+        classes::lookup_by_code,
+        classes::enroll_by_code,
         // Teachers (Prong 8 — teacher registration + first-login wizard)
         teachers::list,
         teachers::create,

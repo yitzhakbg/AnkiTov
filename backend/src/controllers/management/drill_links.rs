@@ -34,6 +34,7 @@ fn bad_request(msg: String) -> loco_rs::Error {
         loco_rs::controller::ErrorDetail {
             error: Some("bad_request".into()),
             description: Some(msg),
+        errors: None,
         },
     )
 }
@@ -43,7 +44,7 @@ pub fn routes() -> Routes {
         .prefix("/management")
         .add("/drill-links", get(list))
         .add("/drill-links", post(create))
-        .add("/drill-links/:id", delete(revoke))
+        .add("/drill-links/{id}", delete(revoke))
 }
 
 // ── request/response payloads ───────────────────────────────────────────────
@@ -100,24 +101,23 @@ pub async fn create(
     // deck (its numeric deck id). Seed wins when both could match — the
     // stored pack value is always a bare file name resolvable at spawn
     // time (seed-relative or the upload dir's persisted name).
-    let pack = if valid_package_name(&payload.pack)
-        && seed_packages_dir().join(&payload.pack).is_file()
-    {
-        payload.pack.clone()
-    } else if let Ok(deck_id) = payload.pack.parse::<i32>() {
-        // Uploaded deck: resolve to the persisted bare file name now so a
-        // typo'd/missing deck id fails at mint time, not on the visitor's
-        // first click (the resolver's checksum fallback covers rows that
-        // predate the package_file column).
-        super::decks::resolve_uploaded_package(&ctx, deck_id)
-            .await
-            .map_err(bad_request)?
-    } else {
-        return Err(bad_request(format!(
-            "pack '{}' not found in the seed library and not an uploaded deck id",
-            payload.pack
-        )));
-    };
+    let pack =
+        if valid_package_name(&payload.pack) && seed_packages_dir().join(&payload.pack).is_file() {
+            payload.pack.clone()
+        } else if let Ok(deck_id) = payload.pack.parse::<i32>() {
+            // Uploaded deck: resolve to the persisted bare file name now so a
+            // typo'd/missing deck id fails at mint time, not on the visitor's
+            // first click (the resolver's checksum fallback covers rows that
+            // predate the package_file column).
+            super::decks::resolve_uploaded_package(&ctx, deck_id)
+                .await
+                .map_err(bad_request)?
+        } else {
+            return Err(bad_request(format!(
+                "pack '{}' not found in the seed library and not an uploaded deck id",
+                payload.pack
+            )));
+        };
     let deck = payload.deck.trim().to_string();
     if deck.is_empty() || deck.len() > 128 {
         return Err(bad_request("deck must be 1-128 characters".to_string()));
@@ -177,7 +177,7 @@ pub async fn list(
     format::json(out)
 }
 
-/// DELETE /management/drill-links/:id — revoke (delete) a link.
+/// DELETE /management/drill-links/{id} — revoke (delete) a link.
 #[utoipa::path(
     delete,
     path = "/api/v1/management/drill-links/{id}",

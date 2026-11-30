@@ -166,23 +166,23 @@ impl ForensicReader {
             .unwrap_or(0);
 
         let note_count: u64 = conn
-            .query_row("SELECT COUNT(*) FROM notes", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM notes", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
             .unwrap_or(0);
 
         let card_count: u64 = conn
-            .query_row("SELECT COUNT(*) FROM cards", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM cards", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
             .unwrap_or(0);
 
         let review_count: u64 = conn
-            .query_row("SELECT COUNT(*) FROM revlog", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM revlog", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
             .unwrap_or(0);
 
         let deck_count: u64 = conn
-            .query_row("SELECT COUNT(*) FROM decks", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM decks", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
             .unwrap_or(0);
 
         let config_size_bytes: u64 = conn
-            .query_row("SELECT LENGTH(conf) FROM col LIMIT 1", [], |row| row.get(0))
+            .query_row("SELECT LENGTH(conf) FROM col LIMIT 1", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
             .unwrap_or(0);
 
         let cutoff = chrono::Utc::now().timestamp() * 1000 - 86_400_000;
@@ -199,7 +199,7 @@ impl ForensicReader {
                 "SELECT COUNT(DISTINCT c.nid) FROM cards c \
                  LEFT JOIN notes n ON c.nid = n.id WHERE n.id IS NULL",
                 [],
-                |row| row.get(0),
+                |row| row.get::<_, i64>(0).map(|v| v as u64),
             )
             .unwrap_or(0);
 
@@ -208,7 +208,7 @@ impl ForensicReader {
                 "SELECT COUNT(*) FROM cards c \
                  LEFT JOIN notes n ON c.nid = n.id WHERE n.id IS NULL",
                 [],
-                |row| row.get(0),
+                |row| row.get::<_, i64>(0).map(|v| v as u64),
             )
             .unwrap_or(0);
 
@@ -293,8 +293,8 @@ impl ForensicReader {
             .into_iter()
             .map(|(day_ts, (count, ret_sum, lapses))| {
                 let day_secs = day_ts * 86400;
-                let dt = chrono::DateTime::from_timestamp(day_secs, 0)
-                    .unwrap_or_else(|| chrono::Utc::now());
+                let dt =
+                    chrono::DateTime::from_timestamp(day_secs, 0).unwrap_or_else(chrono::Utc::now);
                 RetentionPoint {
                     date: dt.format("%Y-%m-%d").to_string(),
                     review_count: count,
@@ -362,7 +362,7 @@ impl ForensicReader {
                          WHERE c.did = {deck_id} AND r.id >= {cutoff_ts}"
                     ),
                     [],
-                    |row| row.get(0),
+                    |row| row.get::<_, i64>(0).map(|v| v as u64),
                 )
                 .unwrap_or(0);
 
@@ -374,7 +374,7 @@ impl ForensicReader {
                          WHERE c.did = {deck_id} AND r.ease = 1 AND r.id >= {cutoff_ts}"
                     ),
                     [],
-                    |row| row.get(0),
+                    |row| row.get::<_, i64>(0).map(|v| v as u64),
                 )
                 .unwrap_or(0);
 
@@ -386,7 +386,7 @@ impl ForensicReader {
                          WHERE c.did = {deck_id} AND r.ease = 1 AND r.id >= {cutoff_ts}"
                     ),
                     [],
-                    |row| row.get(0),
+                    |row| row.get::<_, f64>(0),
                 )
                 .unwrap_or(0.0);
 
@@ -430,7 +430,7 @@ impl ForensicReader {
                 .query_row(
                     &format!("SELECT COUNT(*) FROM cards WHERE did = {deck_id} AND ivl < 31"),
                     [],
-                    |row| row.get(0),
+                    |row| row.get::<_, i64>(0).map(|v| v as u64),
                 )
                 .unwrap_or(0);
 
@@ -440,7 +440,7 @@ impl ForensicReader {
                         "SELECT COUNT(*) FROM cards WHERE did = {deck_id} AND ivl BETWEEN 31 AND 90"
                     ),
                     [],
-                    |row| row.get(0),
+                    |row| row.get::<_, i64>(0).map(|v| v as u64),
                 )
                 .unwrap_or(0);
 
@@ -448,7 +448,7 @@ impl ForensicReader {
                 .query_row(
                     &format!("SELECT COUNT(*) FROM cards WHERE did = {deck_id} AND ivl > 90"),
                     [],
-                    |row| row.get(0),
+                    |row| row.get::<_, i64>(0).map(|v| v as u64),
                 )
                 .unwrap_or(0);
 
@@ -456,7 +456,7 @@ impl ForensicReader {
                 .query_row(
                     &format!("SELECT AVG(ivl) FROM cards WHERE did = {deck_id}"),
                     [],
-                    |row| row.get(0),
+                    |row| row.get::<_, f64>(0),
                 )
                 .unwrap_or(0.0);
 
@@ -464,7 +464,7 @@ impl ForensicReader {
                 .query_row(
                     &format!("SELECT AVG(factor / 1000.0) FROM cards WHERE did = {deck_id}"),
                     [],
-                    |row| row.get(0),
+                    |row| row.get::<_, f64>(0),
                 )
                 .unwrap_or(2.5);
 
@@ -511,7 +511,7 @@ impl ForensicReader {
                 .map_err(|e| ForensicError::QueryFailed("practice_adherence".into(), e))?;
             let rows = stmt
                 .query_map([deck_id, cutoff_ms], |row| {
-                    Ok((row.get::<_, i64>(0)?, row.get::<_, u64>(1)?))
+                    Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1).map(|v| v as u64)?))
                 })
                 .map_err(|e| ForensicError::QueryFailed("practice_adherence".into(), e))?;
             rows.collect::<std::result::Result<std::collections::HashMap<_, _>, _>>()
@@ -573,7 +573,7 @@ impl ForensicReader {
                 )
                 .map_err(|e| ForensicError::QueryFailed("sporadic_index".into(), e))?;
             let rows = stmt
-                .query_map([deck_id, cutoff_ms], |row| Ok(row.get::<_, u64>(1)?))
+                .query_map([deck_id, cutoff_ms], |row| row.get::<_, i64>(1).map(|v| v as u64))
                 .map_err(|e| ForensicError::QueryFailed("sporadic_index".into(), e))?;
             rows.collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(|e| ForensicError::QueryFailed("sporadic_index".into(), e))?
@@ -634,7 +634,7 @@ impl ForensicReader {
                 )
                 .map_err(|e| ForensicError::QueryFailed("gap_analysis".into(), e))?;
             let rows = stmt
-                .query_map([deck_id, cutoff_ms], |row| Ok(row.get::<_, i64>(0)?))
+                .query_map([deck_id, cutoff_ms], |row| row.get::<_, i64>(0))
                 .map_err(|e| ForensicError::QueryFailed("gap_analysis".into(), e))?;
             rows.collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(|e| ForensicError::QueryFailed("gap_analysis".into(), e))?
@@ -715,7 +715,7 @@ impl ForensicReader {
                     "SELECT COUNT(*) FROM revlog r JOIN cards c ON r.cid = c.id \
                      WHERE c.did = ?1 AND r.id >= ?2",
                     [deck_id, cutoff_ms],
-                    |row| row.get(0),
+                    |row| row.get::<_, i64>(0).map(|v| v as u64),
                 )
                 .unwrap_or(0);
             let lapses: u64 = conn
@@ -723,7 +723,7 @@ impl ForensicReader {
                     "SELECT COUNT(*) FROM revlog r JOIN cards c ON r.cid = c.id \
                      WHERE c.did = ?1 AND r.id >= ?2 AND r.ease = 1",
                     [deck_id, cutoff_ms],
-                    |row| row.get(0),
+                    |row| row.get::<_, i64>(0).map(|v| v as u64),
                 )
                 .unwrap_or(0);
             let lapse_rate = if total_reviews > 0 {
@@ -737,7 +737,7 @@ impl ForensicReader {
                 .query_row(
                     "SELECT AVG(factor / 1000.0) FROM cards WHERE did = ?1",
                     [deck_id],
-                    |row| row.get(0),
+                    |row| row.get::<_, f64>(0),
                 )
                 .unwrap_or(2.5);
 
@@ -746,14 +746,14 @@ impl ForensicReader {
                 .query_row(
                     "SELECT COUNT(*) FROM cards WHERE did = ?1",
                     [deck_id],
-                    |row| row.get(0),
+                    |row| row.get::<_, i64>(0).map(|v| v as u64),
                 )
                 .unwrap_or(0);
             let mature_cards: u64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM cards WHERE did = ?1 AND ivl >= 21",
                     [deck_id],
-                    |row| row.get(0),
+                    |row| row.get::<_, i64>(0).map(|v| v as u64),
                 )
                 .unwrap_or(0);
             let mature_rate = if total_cards > 0 {
@@ -768,7 +768,7 @@ impl ForensicReader {
                     "SELECT AVG(r.time) FROM revlog r JOIN cards c ON r.cid = c.id \
                      WHERE c.did = ?1 AND r.id >= ?2",
                     [deck_id, cutoff_ms],
-                    |row| row.get(0),
+                    |row| row.get::<_, f64>(0),
                 )
                 .unwrap_or(0.0);
             let time_per_card = avg_time_ms / 1000.0; // convert to seconds

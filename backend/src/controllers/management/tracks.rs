@@ -11,7 +11,7 @@ use crate::models::management::{ApiResponse, CreateTrackRequest, TrackInfo, Upda
 use crate::services::audit_logger;
 use axum::extract::{Extension, Json, Path, State};
 use loco_rs::{app::AppContext, prelude::*};
-use sea_orm::{entity::prelude::*, ActiveValue, QueryOrder};
+use sea_orm::{ActiveValue, QueryOrder};
 
 const TAG: &str = "Management Console";
 
@@ -20,9 +20,9 @@ pub fn routes() -> Routes {
         .prefix("/management/tracks")
         .add("/", get(list_tracks))
         .add("/", post(create_track))
-        .add("/:track_id", get(get_track))
-        .add("/:track_id", put(update_track))
-        .add("/:track_id", delete(delete_track))
+        .add("/{track_id}", get(get_track))
+        .add("/{track_id}", put(update_track))
+        .add("/{track_id}", delete(delete_track))
 }
 
 // ---------------------------------------------------------------------------
@@ -125,7 +125,7 @@ pub async fn create_track(
     State(ctx): State<AppContext>,
     Json(payload): Json<CreateTrackRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Creating track: {}", payload.name);
     let ts = now_ts();
     let id = uuid::Uuid::new_v4().to_string();
@@ -170,7 +170,7 @@ pub async fn update_track(
     Path(track_id): Path<String>,
     Json(payload): Json<UpdateTrackRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Updating track: {track_id}");
 
     // Fetch existing track
@@ -243,7 +243,7 @@ pub async fn delete_track(
     State(ctx): State<AppContext>,
     Path(track_id): Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Deleting track: {track_id}");
 
     // Guard: refuse deletion if track is still assigned to any profile

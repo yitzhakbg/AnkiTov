@@ -6,7 +6,6 @@ AnkiTov.
 | Concern | Model/component | Boundary |
 |---|---|---|
 | Goose development sessions | Configured Goose provider/model | Goose-side development |
-| DeepSeek code review | `hustcer/deepseek-review` local CLI | Goose-side quality gate |
 | Dashboard NLU | Rig + configured DeepSeek in `backend/src/services/rig_nlu.rs` | Optional AnkiTov product path |
 
 The factory-harness component and backend NLU adapter are separate AnkiTov code

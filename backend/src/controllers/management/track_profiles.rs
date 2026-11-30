@@ -16,7 +16,7 @@ use crate::models::management::{
 use crate::services::audit_logger;
 use axum::extract::{Extension, Json, Path, State};
 use loco_rs::{app::AppContext, prelude::*};
-use sea_orm::{entity::prelude::*, ActiveValue, QueryOrder};
+use sea_orm::{ActiveValue, QueryOrder};
 
 const TAG: &str = "Management Console";
 
@@ -25,11 +25,11 @@ pub fn routes() -> Routes {
         .prefix("/management/track-profiles")
         .add("/", get(list_profiles))
         .add("/", post(create_profile))
-        .add("/:profile_id", get(get_profile))
-        .add("/:profile_id", put(update_profile))
-        .add("/:profile_id", delete(delete_profile))
-        .add("/:profile_id/tracks", post(assign_track))
-        .add("/:profile_id/tracks/:track_id", delete(unassign_track))
+        .add("/{profile_id}", get(get_profile))
+        .add("/{profile_id}", put(update_profile))
+        .add("/{profile_id}", delete(delete_profile))
+        .add("/{profile_id}/tracks", post(assign_track))
+        .add("/{profile_id}/tracks/{track_id}", delete(unassign_track))
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +204,7 @@ pub async fn create_profile(
     State(ctx): State<AppContext>,
     Json(payload): Json<CreateTrackProfileRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Creating track profile: {}", payload.name);
     let ts = now_ts();
     let id = uuid::Uuid::new_v4().to_string();
@@ -259,7 +259,7 @@ pub async fn update_profile(
     Path(profile_id): Path<String>,
     Json(payload): Json<UpdateTrackProfileRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Updating profile: {profile_id}");
 
     let existing = tp_entity::Entity::find_by_id(&profile_id)
@@ -327,7 +327,7 @@ pub async fn delete_profile(
     State(ctx): State<AppContext>,
     Path(profile_id): Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Deleting profile: {profile_id}");
     let res = tp_entity::Entity::delete_by_id(&profile_id)
         .exec(&ctx.db)
@@ -368,7 +368,7 @@ pub async fn assign_track(
     Path(profile_id): Path<String>,
     Json(payload): Json<AssignTrackRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!(
         "Assigning track {} to profile {}",
         payload.track_id,
@@ -473,7 +473,7 @@ pub async fn unassign_track(
     State(ctx): State<AppContext>,
     Path((profile_id, track_id)): Path<(String, String)>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Unassigning track {} from profile {}", track_id, profile_id);
 
     let res = tpt_entity::Entity::delete_many()

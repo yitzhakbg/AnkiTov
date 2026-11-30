@@ -16,6 +16,12 @@ name = "backend"
 path = "src/main.rs"
 
 [features]
+default = ["with-db"]
+# Database-backed boot surface (loco's with-db): the startup banner prints
+# database config under cfg(feature = "with-db"). Declared 2026-11-30 so that
+# block is actually compiled/checked — same undeclared-cfg bug class as the
+# excel fix below (loco-rs itself is already built with with-db).
+with-db = []
 # Excel (.xlsx) student-import path — parse_xlsx in services/student_import.rs.
 # Declared 2026-10-28 so the calamine port is actually compiled/checked
 # (previously cfg(feature = "excel") referenced an undeclared feature and the
@@ -23,7 +29,9 @@ path = "src/main.rs"
 excel = []
 
 [dependencies]
-loco-rs = { version = "0.11.0", features = ["testing", "with-db"] }
+# loco-rs 1.4.0 (upgraded from 0.11.0/0.11.2, 2026-11-30): resolves RUSTSEC-2024-0421
+# (idna 0.5.0 via validator 0.18; loco 1.4 requires validator ^0.20 → idna 1.x).
+loco-rs = { version = "1.4", features = ["testing", "with-db"] }
 # Startup banner (src/banner.rs): colored renders the brand palette (auto-strips
 # ANSI when stdout is not a TTY); clap mirrors loco's `start` flags in main.rs so
 # the AnkiTov banner can replace loco's art. Versions match the lock via loco.
@@ -32,16 +40,24 @@ colored = "2"
 # main.rs init_stdout_logger (loco's logger module is private): same 0.3 line
 # the lock already resolves for loco; json feature for the format:json arm.
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
-axum = { version = "0.7", features = ["ws", "multipart"] }
+# axum 0.8 (path-param syntax `/{id}`), tower 0.5, tower-http 0.6.8 — the exact
+# chain loco-rs 1.4 requires (axum ^0.8.1, tower ^0.5, tower-http ^0.6.8).
+axum = { version = "0.8", features = ["ws", "multipart"] }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.5", features = ["cors"] }
+tower-http = { version = "0.6.8", features = ["cors"] }
 tokio = { version = "1.35", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 async-trait = "0.1"
-sea-orm = { version = "1.0", features = ["runtime-tokio-rustls", "sqlx-sqlite", "macros"] }
-sea-orm-migration = "1.0"
-rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+# sea-orm 2.0 — loco-rs 1.4's with-db chain (sea-orm ^2.0, sea-orm-migration ^2.0,
+# sqlx ^0.9 → sqlx-sqlite 0.9 → libsqlite3-sys >=0.30.1,<0.38.0).
+sea-orm = { version = "2.0", features = ["runtime-tokio-rustls", "sqlx-sqlite", "macros"] }
+sea-orm-migration = "2.0"
+# rusqlite 0.39 → libsqlite3-sys ^0.37.0, which UNIFIES with sqlx-sqlite 0.9's
+# <0.38.0 cap into a single libsqlite3-sys 0.37.x (vs the old 0.30.1 vulnerable
+# pin, RUSTSEC-2026-0459). rusqlite 0.40+ would need libsqlite3-sys ≥0.38 and
+# fork the bundled C library against sqlx's copy → duplicate-symbol link errors.
+rusqlite = { version = "0.39", features = ["bundled", "backup"] }
 regex = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # T-116 fsrs-rs production swap: fsrs-rs is the production scheduler
@@ -74,11 +90,14 @@ dotenvy = "0.15"
 rig = "0.38"
 
 [dev-dependencies]
-# axum-test is NOT used directly — it is pulled in by loco-rs 0.11's `testing`
-# feature (resolves 16.4.1), which backs loco_rs::testing. Pinned explicitly so
-# loco's harness cannot silently drift; do NOT move to 22.x (breaking major,
-# still a release candidate) — see specs/harness/2026-10-04-test-gates.md §10.
-axum-test = "16"
+# axum-test is NOT used directly — it is pulled in by loco-rs 1.4's `testing`
+# feature (testing-core requires axum-test ^17.0.1), which backs loco_rs::testing.
+# Pinned explicitly so loco's harness cannot silently drift. 17.x now MATCHES
+# loco 1.4's testing feature; the previous 16.x pin (and its "do NOT move to
+# 22.x" rule, which protected against a 22.0.0-rc against loco 0.11) is
+# SUPERSEDED by the loco-rs 1.4 upgrade — see
+# specs/harness/2026-10-04-test-gates.md §10 for the superseded decision.
+axum-test = "17"
 serial_test = "3"
 tempfile = "3"
 wiremock = "0.6"

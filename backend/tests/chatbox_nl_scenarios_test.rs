@@ -24,7 +24,7 @@ fn teacher_token() -> String {
 }
 #[tokio::test]
 async fn test_teacher_plain_language_scenarios() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

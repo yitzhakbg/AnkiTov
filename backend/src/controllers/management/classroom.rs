@@ -26,7 +26,6 @@ static CLASSROOM: Mutex<Option<ClassroomListener>> = Mutex::new(None);
 
 struct ClassroomListener {
     lan_ip: String,
-    port: u16,
     shutdown: tokio::sync::watch::Sender<bool>,
     handle: tokio::task::JoinHandle<()>,
 }
@@ -65,7 +64,7 @@ fn status_json(enabled: bool, lan_ip: Option<String>) -> serde_json::Value {
     tag = "Management Console"
 )]
 pub async fn enable(Extension(user): Extension<AuthUser>) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
 
     // T-237 Product Law gate: classroom mode hands students the seat flow,
     // and a rootfs-less install cannot spawn seats. Fail LOUD at enable time
@@ -114,7 +113,6 @@ pub async fn enable(Extension(user): Extension<AuthUser>) -> Result<Response> {
 
     *CLASSROOM.lock().unwrap() = Some(ClassroomListener {
         lan_ip: lan_ip.clone(),
-        port,
         shutdown: shutdown_tx,
         handle,
     });
@@ -132,7 +130,7 @@ pub async fn enable(Extension(user): Extension<AuthUser>) -> Result<Response> {
     tag = "Management Console"
 )]
 pub async fn disable(Extension(user): Extension<AuthUser>) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let listener = CLASSROOM.lock().unwrap().take();
     if let Some(l) = listener {
         let _ = l.shutdown.send(true);
@@ -150,7 +148,7 @@ pub async fn disable(Extension(user): Extension<AuthUser>) -> Result<Response> {
     tag = "Management Console"
 )]
 pub async fn status(Extension(user): Extension<AuthUser>) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let guard = CLASSROOM.lock().unwrap();
     match guard.as_ref() {
         Some(l) => format::json(status_json(true, Some(l.lan_ip.clone()))),

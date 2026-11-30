@@ -10,3 +10,6 @@ expected_census:
   basic: 11
   cloze: 9
   type_in: 0
+
+# T-236: English pronunciation TTS — term audio bundled into every package
+audio: english-pronunciation

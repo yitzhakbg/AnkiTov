@@ -13,16 +13,15 @@ fn json_body(text: &str) -> Value {
     }
 }
 
-/// Ingest a card-answer event without a session context.
-
 /// Mint a valid `teacher` JWT for the telemetry compliance harness (auth-gated).
 fn teacher_token() -> String {
     backend::services::auth::encode_token(999, "teacher", "teacher-morris@example.edu", 86400)
         .expect("mint teacher token")
 }
+/// Ingest a card-answer event without a session context.
 #[tokio::test]
 async fn ingest_card_answer_writes_audit_log() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .post("/api/v1/telemetry/card-answer")
             .json(&json!({
@@ -64,7 +63,7 @@ async fn ingest_card_answer_writes_audit_log() {
 /// Ingest multiple card-answer events and verify they're all recorded.
 #[tokio::test]
 async fn ingest_multiple_events_all_logged() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         for i in 0..5 {
             let resp = server
                 .post("/api/v1/telemetry/card-answer")
@@ -103,7 +102,7 @@ async fn ingest_multiple_events_all_logged() {
 /// Verify the compliance endpoint returns valid structure with seed data.
 #[tokio::test]
 async fn compliance_weekly_returns_structure() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/compliance/weekly?session_week=2026-W32")
             .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -120,7 +119,7 @@ async fn compliance_weekly_returns_structure() {
 /// Verify student compliance endpoint works.
 #[tokio::test]
 async fn student_compliance_works() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/compliance/student/test-student-1")
             .add_header("Authorization", format!("Bearer {}", teacher_token()))

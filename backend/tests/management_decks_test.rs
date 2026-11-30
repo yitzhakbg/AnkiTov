@@ -9,6 +9,7 @@
 
 use loco_rs::testing;
 use serde_json::Value;
+use serial_test::serial;
 
 /// Parses response text as JSON.
 fn json(text: &str) -> Value {
@@ -141,14 +142,26 @@ async fn post_upload(
         .await
 }
 
+/// T-255: extract the uploaded deck id, failing with the full status + body
+/// so a rare full-suite flake (seen once in ~27 runs, 2026-11-30) explains
+/// itself instead of panicking on a bare `unwrap()`.
+fn uploaded_deck_id(resp: &axum_test::TestResponse) -> String {
+    let text = resp.text();
+    json(&text)["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("upload failed: status={} body={text}", resp.status_code()))
+        .to_string()
+}
+
 // ---------------------------------------------------------------------------
 // list_decks tests
 // ---------------------------------------------------------------------------
 
 /// Empty database returns HTTP 200 with empty list.
+#[serial]
 #[tokio::test]
 async fn list_decks_empty_returns_200() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/decks")
             .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -165,9 +178,10 @@ async fn list_decks_empty_returns_200() {
 }
 
 /// Pagination params are accepted without crashing.
+#[serial]
 #[tokio::test]
 async fn list_decks_accepts_pagination_params() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let r = server
             .get("/api/v1/management/decks?page=5&per_page=50")
             .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -188,9 +202,10 @@ async fn list_decks_accepts_pagination_params() {
 }
 
 /// Filter by nonexistent target returns empty list.
+#[serial]
 #[tokio::test]
 async fn list_decks_filter_by_nonexistent_target() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/decks?target_type=class&target_id=00000000-0000-0000-0000-000000000000")
             .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -208,10 +223,11 @@ async fn list_decks_filter_by_nonexistent_target() {
 /// Valid .apkg upload routes through the Zone 2 import path: the deck name
 /// comes from the deckNames diff and the card count is the real collection
 /// count returned by the (mocked) AnkiConnect.
+#[serial]
 #[tokio::test]
 async fn upload_deck_accepts_valid_payload() {
     let mock = start_anki_mock().await;
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         set_anki_port(&mock);
         set_unique_upload_dir();
         let payload: Vec<u8> = (0u8..64).cycle().take(2048).collect();
@@ -246,9 +262,10 @@ async fn upload_deck_accepts_valid_payload() {
 }
 
 /// Empty payload returns a failure ApiResponse.
+#[serial]
 #[tokio::test]
 async fn upload_deck_rejects_empty_payload() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let (content_type, body_bytes) = multipart_upload_body("empty.apkg", &[]);
         let resp = server
             .post("/api/v1/management/decks")
@@ -271,9 +288,10 @@ async fn upload_deck_rejects_empty_payload() {
 /// Non-.apkg filenames are rejected up front — the Zone 2 import path only
 /// accepts Anki package archives (.zip was accepted by the old stub but
 /// never actually imported).
+#[serial]
 #[tokio::test]
 async fn upload_deck_rejects_non_apkg() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let payload: Vec<u8> = vec![7u8; 256];
         let resp = post_upload(&server, "test-deck.zip", &payload).await;
         assert_eq!(resp.status_code(), axum::http::StatusCode::OK);
@@ -293,9 +311,10 @@ async fn upload_deck_rejects_non_apkg() {
 
 /// Oversized uploads are rejected by the handler cap
 /// (`ANKITOV_UPLOAD_MAX_BYTES` override keeps the test payload small).
+#[serial]
 #[tokio::test]
 async fn upload_deck_rejects_oversized() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         std::env::set_var("ANKITOV_UPLOAD_MAX_BYTES", "1024");
         let payload: Vec<u8> = vec![9u8; 2048];
         let resp = post_upload(&server, "big-deck.apkg", &payload).await;
@@ -317,13 +336,14 @@ async fn upload_deck_rejects_oversized() {
 
 /// Duplicate upload (same bytes → same SHA-256) is idempotent: the second
 /// upload returns the existing deck record and never re-imports.
+#[serial]
 #[tokio::test]
 async fn upload_deck_duplicate_is_idempotent() {
     // Arc so the server survives the `async move` closure and can be
     // verified afterwards.
     let mock = std::sync::Arc::new(start_anki_mock().await);
     let mock_for_verify = mock.clone();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         set_anki_port(&mock);
         set_unique_upload_dir();
         let payload: Vec<u8> = vec![5u8; 512];
@@ -349,6 +369,7 @@ async fn upload_deck_duplicate_is_idempotent() {
 
 /// When Anki is unreachable the upload fails with a 503 carrying the
 /// actionable `anki_unreachable` error — not an opaque 500.
+#[serial]
 #[tokio::test]
 async fn upload_deck_anki_unreachable_returns_503() {
     // Bind-and-drop a listener to claim a port with nothing behind it.
@@ -358,7 +379,7 @@ async fn upload_deck_anki_unreachable_returns_503() {
     std::env::set_var("ANKICONNECT_PORT", dead_port.to_string());
     set_unique_upload_dir();
 
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let payload: Vec<u8> = vec![1u8; 256];
         let resp = post_upload(&server, "no-anki-deck.apkg", &payload).await;
         assert_eq!(
@@ -382,9 +403,10 @@ async fn upload_deck_anki_unreachable_returns_503() {
 // ---------------------------------------------------------------------------
 
 /// Non-existent UUID returns an error response.
+#[serial]
 #[tokio::test]
 async fn get_deck_returns_not_found() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/decks/00000000-0000-0000-0000-000000000001")
             .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -401,9 +423,10 @@ async fn get_deck_returns_not_found() {
 }
 
 /// Invalid (non-UUID) path segment is rejected with error.
+#[serial]
 #[tokio::test]
 async fn get_deck_rejects_invalid_uuid() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .get("/api/v1/management/decks/not-a-uuid")
             .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -419,10 +442,11 @@ async fn get_deck_rejects_invalid_uuid() {
 }
 
 /// After upload, get_deck returns matching metadata.
+#[serial]
 #[tokio::test]
 async fn get_deck_returns_uploaded_deck() {
     let mock = start_anki_mock().await;
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         set_anki_port(&mock);
         set_unique_upload_dir();
         // Upload
@@ -460,9 +484,10 @@ async fn get_deck_returns_uploaded_deck() {
 // ---------------------------------------------------------------------------
 
 /// Deleting a non-existent deck returns error response.
+#[serial]
 #[tokio::test]
 async fn delete_deck_returns_error_for_missing() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .delete("/api/v1/management/decks/00000000-0000-0000-0000-000000000002")
             .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -478,19 +503,17 @@ async fn delete_deck_returns_error_for_missing() {
 }
 
 /// Deleting a deck with no distributions succeeds and the deck is gone.
+#[serial]
 #[tokio::test]
 async fn delete_deck_succeeds_without_distributions() {
     let mock = start_anki_mock().await;
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         set_anki_port(&mock);
         set_unique_upload_dir();
         // Upload
         let payload: Vec<u8> = vec![42u8; 512];
         let upload_resp = post_upload(&server, "test-deck.apkg", &payload).await;
-        let deck_id = json(&upload_resp.text())["id"]
-            .as_str()
-            .unwrap()
-            .to_string();
+        let deck_id = uploaded_deck_id(&upload_resp);
 
         // Delete
         let delete_resp = server
@@ -526,19 +549,17 @@ async fn delete_deck_succeeds_without_distributions() {
 }
 
 /// Deleting a deck with active distributions fails with failure ApiResponse.
+#[serial]
 #[tokio::test]
 async fn delete_deck_fails_with_active_distributions() {
     let mock = start_anki_mock().await;
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         set_anki_port(&mock);
         set_unique_upload_dir();
         // Upload
         let payload: Vec<u8> = vec![99u8; 512];
         let upload_resp = post_upload(&server, "test-deck.apkg", &payload).await;
-        let deck_id = json(&upload_resp.text())["id"]
-            .as_str()
-            .unwrap()
-            .to_string();
+        let deck_id = uploaded_deck_id(&upload_resp);
 
         // Distribute
         let dist_payload = serde_json::json!({
@@ -580,19 +601,17 @@ async fn delete_deck_fails_with_active_distributions() {
 // ---------------------------------------------------------------------------
 
 /// Valid distribution to a user target succeeds.
+#[serial]
 #[tokio::test]
 async fn distribute_deck_to_user_succeeds() {
     let mock = start_anki_mock().await;
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         set_anki_port(&mock);
         set_unique_upload_dir();
         // Upload
         let payload: Vec<u8> = vec![1u8; 1024];
         let upload_resp = post_upload(&server, "test-deck.apkg", &payload).await;
-        let deck_id = json(&upload_resp.text())["id"]
-            .as_str()
-            .unwrap()
-            .to_string();
+        let deck_id = uploaded_deck_id(&upload_resp);
 
         // Distribute
         let dist_payload = serde_json::json!({
@@ -620,18 +639,16 @@ async fn distribute_deck_to_user_succeeds() {
 }
 
 /// Invalid target_type (not user/group/class) returns failure ApiResponse.
+#[serial]
 #[tokio::test]
 async fn distribute_deck_rejects_invalid_target_type() {
     let mock = start_anki_mock().await;
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         set_anki_port(&mock);
         set_unique_upload_dir();
         let payload: Vec<u8> = vec![2u8; 512];
         let upload_resp = post_upload(&server, "test-deck.apkg", &payload).await;
-        let deck_id = json(&upload_resp.text())["id"]
-            .as_str()
-            .unwrap()
-            .to_string();
+        let deck_id = uploaded_deck_id(&upload_resp);
 
         let dist_payload = serde_json::json!({
             "target_type": "invalid",
@@ -655,9 +672,10 @@ async fn distribute_deck_rejects_invalid_target_type() {
 }
 
 /// Distribution to a non-existent deck returns error response.
+#[serial]
 #[tokio::test]
 async fn distribute_deck_returns_error_for_missing_deck() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let dist_payload = serde_json::json!({
             "target_type": "user",
             "target_id": "00000000-0000-0000-0000-000000000006"
@@ -678,18 +696,16 @@ async fn distribute_deck_returns_error_for_missing_deck() {
 }
 
 /// Distribution with invalid target_id UUID returns error response.
+#[serial]
 #[tokio::test]
 async fn distribute_deck_returns_error_for_invalid_target_id() {
     let mock = start_anki_mock().await;
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         set_anki_port(&mock);
         set_unique_upload_dir();
         let payload: Vec<u8> = vec![3u8; 512];
         let upload_resp = post_upload(&server, "test-deck.apkg", &payload).await;
-        let deck_id = json(&upload_resp.text())["id"]
-            .as_str()
-            .unwrap()
-            .to_string();
+        let deck_id = uploaded_deck_id(&upload_resp);
 
         let dist_payload = serde_json::json!({
             "target_type": "user",
@@ -717,10 +733,11 @@ async fn distribute_deck_returns_error_for_invalid_target_id() {
 /// A successful upload records the persisted bare file name in
 /// decks.package_file so drill links (T-234) and seat staging can recover
 /// the on-disk package from the row alone.
+#[serial]
 #[tokio::test]
 async fn upload_deck_records_package_file() {
     let mock = start_anki_mock().await;
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         set_anki_port(&mock);
         set_unique_upload_dir();
         let payload: Vec<u8> = (0u8..64).cycle().take(2048).collect();

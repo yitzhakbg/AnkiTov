@@ -78,10 +78,7 @@ pub const DEV_SECRET: &str = "ankitov-dev-secret-change-in-production";
 /// `app.rs`) to refuse to boot in production with an unconfigured secret and
 /// to warn in development / test.
 pub fn is_default_secret() -> bool {
-    match std::env::var("ANKITOV_JWT_SECRET") {
-        Ok(v) if !v.trim().is_empty() && v != DEV_SECRET => false,
-        _ => true,
-    }
+    !matches!(std::env::var("ANKITOV_JWT_SECRET"), Ok(v) if !v.trim().is_empty() && v != DEV_SECRET)
 }
 
 /// Hash a password with bcrypt (cost factor 12).

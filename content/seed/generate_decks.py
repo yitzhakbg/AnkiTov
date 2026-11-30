@@ -40,6 +40,12 @@ SOURCES_DIR = SEED_DIR / "sources"
 PACKAGES_DIR = SEED_DIR / "packages"
 MANIFEST_PATH = SEED_DIR / "manifest.json"
 RULES_PATH = REPO_ROOT / "specs" / "qa" / "bar1-rules.yaml"
+MEDIA_DIR = SEED_DIR / "media"
+
+# T-236: English pronunciation TTS. The tool owns the term->filename mapping
+# and the cache; the compiler only consumes it (deterministic, network-free).
+sys.path.insert(0, str(SEED_DIR / "tools"))
+from tts_english import audio_filename, term_for_audio  # noqa: E402
 
 
 def _rules_version() -> int:
@@ -102,6 +108,8 @@ def _load_decks() -> dict:
             cfg["directions_by_locale"] = data["directions_by_locale"]
         if "directions" in data:
             cfg["directions"] = data["directions"]
+        if data.get("audio"):
+            cfg["audio"] = data["audio"]  # T-236: e.g. "english-pronunciation"
         decks[slug] = cfg
     if not decks:
         raise SourceError(f"no deck configs under {DECKS_DIR}")
@@ -131,17 +139,119 @@ MODEL_IDS = {
 RTL_LOCALES = ("he", "ar")
 NOTE_TYPE_NAMES = {"basic": "AnkiTovBasic", "cloze": "AnkiTovCloze", "type_in": "AnkiTovTypeIn"}
 
-# Shared CSS. The .ankitov-he rules are the plan section 3.6 RTL scope: inert
-# for en, required for he, so they ship in every package (R3 consistency).
+# Shared CSS (T-274 card styling, 2026-11-30). One stylesheet for every locale:
+# brand palette from the ankitov.org site, light + Anki night mode, a per-subject
+# accent keyed off the note's subject:: tag (data-tags="{{Tags}}" on .tov), and
+# phone tuning via Anki's .mobile class. The .ankitov-he/.ankitov-ar rules are the
+# plan section 3.6 RTL scope: inert for LTR locales, required for RTL ones, so they
+# ship in every package (R3 consistency).
 SHARED_CSS = """.card {
-  font-family: Arial, sans-serif;
-  font-size: 20px;
+  --tov-paper: #f6f5f0;
+  --tov-sheet: #ffffff;
+  --tov-ink: #1b231e;
+  --tov-muted: #5d6b62;
+  --tov-line: #e2e5de;
+  --tov-line-strong: #c9cfc6;
+  --tov-good: #1f7a4a;
+  --tov-good-soft: #dff2e6;
+  --tov-bad: #b3261e;
+  --tov-bad-soft: #fbe3e1;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Noto Sans Hebrew", "Noto Sans Arabic", "Geeza Pro", sans-serif;
+  font-size: 22px;
+  line-height: 1.55;
   text-align: center;
-  color: #1a1a1a;
-  background-color: #fcfcfc;
+  color: var(--tov-ink);
+  background-color: var(--tov-paper);
 }
-hr#answer { border: 0; border-top: 1px solid #c8c8c8; margin: 16px 0; }
-.cloze { font-weight: bold; color: #0b6bcb; }
+.card.nightMode, .card.night_mode, .nightMode .card, .night_mode .card {
+  --tov-paper: #0b100d;
+  --tov-sheet: #161d18;
+  --tov-ink: #eef3ee;
+  --tov-muted: #a3aea6;
+  --tov-line: #26302a;
+  --tov-line-strong: #3a463e;
+  --tov-good: #6fd69c;
+  --tov-good-soft: #163524;
+  --tov-bad: #f0a99f;
+  --tov-bad-soft: #3a1d1b;
+}
+.tov {
+  --tov-accent-l: #2e7d55;
+  --tov-accent-d: #4fc98a;
+  --tov-accent: var(--tov-accent-l);
+  box-sizing: border-box;
+  max-width: 34em;
+  margin: 1.25em auto;
+  padding: 1.4em 1.6em 1.5em;
+  background: var(--tov-sheet);
+  border: 1px solid var(--tov-line);
+  border-top: 4px solid var(--tov-accent);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 32px -20px rgba(0, 0, 0, 0.35);
+  overflow-wrap: break-word;
+}
+.nightMode .tov, .night_mode .tov { --tov-accent: var(--tov-accent-d); box-shadow: none; }
+/* Per-subject accent: languages teal, math indigo, science green (brand),
+   history amber, gemara gold, psychometric/GAT violet. All >= 4.5:1 on the sheet. */
+.tov[data-tags~="subject::english"], .tov[data-tags~="subject::german"],
+.tov[data-tags~="subject::italian"], .tov[data-tags~="subject::korean"],
+.tov[data-tags~="subject::portuguese"], .tov[data-tags~="subject::russian"],
+.tov[data-tags~="subject::french"], .tov[data-tags~="subject::spanish"],
+.tov[data-tags~="subject::arabic"], .tov[data-tags~="subject::hebrew"] {
+  --tov-accent-l: #0e7480; --tov-accent-d: #5cc8d4;
+}
+.tov[data-tags~="subject::math"] { --tov-accent-l: #4152c0; --tov-accent-d: #9aa5ff; }
+.tov[data-tags~="subject::history"] { --tov-accent-l: #9c5318; --tov-accent-d: #f0a660; }
+.tov[data-tags~="subject::gemara"] { --tov-accent-l: #7f6210; --tov-accent-d: #e2c463; }
+.tov[data-tags~="subject::psychometric"], .tov[data-tags~="subject::gat"] {
+  --tov-accent-l: #733cab; --tov-accent-d: #c7a2f2;
+}
+.tov-q { font-size: 1.18em; font-weight: 600; line-height: 1.45; }
+.tov-q--recall { font-size: 0.95em; font-weight: 500; color: var(--tov-muted); }
+.tov-a { font-size: 1.08em; font-weight: 500; }
+.tov-extra { font-size: 0.9em; color: var(--tov-muted); }
+hr#answer, .tov hr {
+  border: 0;
+  height: 1px;
+  background: var(--tov-line);
+  margin: 1em 0 1.1em;
+}
+.cloze {
+  font-weight: 700;
+  color: var(--tov-accent);
+  background: rgba(127, 127, 127, 0.12);
+  background: color-mix(in srgb, var(--tov-accent) 13%, transparent);
+  padding: 0 0.3em;
+  border-radius: 6px;
+}
+.tov-type { margin-top: 1em; }
+#typeans {
+  font-family: inherit;
+  font-size: 0.95em;
+  color: var(--tov-ink);
+}
+input#typeans {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 20em;
+  padding: 0.5em 0.75em;
+  background: var(--tov-paper);
+  border: 1.5px solid var(--tov-line-strong);
+  border-radius: 10px;
+  text-align: center;
+}
+input#typeans:focus { outline: none; border-color: var(--tov-accent); }
+code#typeans { display: inline-block; line-height: 1.8; }
+.typeGood { background: var(--tov-good-soft); color: var(--tov-good); }
+.typeBad { background: var(--tov-bad-soft); color: var(--tov-bad); }
+.typeMissed { background: var(--tov-line); color: var(--tov-muted); }
+.replay-button { vertical-align: middle; }
+.replay-button svg { width: 34px; height: 34px; }
+.replay-button svg circle { fill: var(--tov-accent); }
+.replay-button svg path { fill: var(--tov-sheet); stroke: none; }
+.mobile.card, .mobile .card { font-size: 20px; }
+.mobile .tov { margin: 0.4em auto; padding: 1em 1.05em 1.1em; border-radius: 14px; }
 /* AnkiTov RTL scope (plan section 3.6) */
 .card.ankitov-he { direction: rtl; text-align: right; }
 .ankitov-he { direction: rtl; text-align: right; }
@@ -152,20 +262,112 @@ hr#answer { border: 0; border-top: 1px solid #c8c8c8; margin: 16px 0; }
 """
 
 
+def _sheet(body: str) -> str:
+    """T-274: every card renders inside one .tov sheet; data-tags drives the subject accent."""
+    return '<div class="tov" data-tags="{{Tags}}">' + body + "</div>"
+
+
+TYPEIN_QFMT = _sheet('<div class="tov-q">{{Front}}</div><div class="tov-type">{{type:Back}}</div>')
+
+
 def _wrap(fmt: str, locale: str) -> str:
     """Per-locale template wrapper (plan section 3.6).
 
     RTL locales (he, ar): ``dir="rtl"`` + ``class="ankitov-<locale>"`` so the
     CSS scope applies even before the .card class is attached; formula spans
-    stay LTR-isolated. The he output string is unchanged from the pre-ar
-    compiler, so the he rebuild stays byte-identical apart from genanki
-    timestamps.
-    en (and other LTR locales): no wrapper — byte-identical to the existing
-    committed model, so the en rebuild stays bit-for-bit reproducible.
+    stay LTR-isolated. LTR locales get no outer wrapper; every locale's
+    card body sits in the T-274 .tov sheet (see _sheet).
     """
     if locale not in RTL_LOCALES:
         return fmt
     return f'<div dir="rtl" class="ankitov-{locale}">' + fmt + "</div>"
+
+
+RTL_FIELD_LOCALES = {"he"}   # owner 2026-11-29: Hebrew deck fields are RTL
+
+# Owner 2026-11-29: inside RTL decks, English reads LTR. A line (a field, or one
+# <br>-separated segment of it) with Latin letters and no Hebrew/Arabic letters
+# becomes its own left-aligned LTR block. In a mixed line, each stretch without
+# Hebrew that holds Latin letters ("use (v)", "y = mx + b", an English example
+# sentence) becomes ONE LTR isolate, trimmed of the surrounding guillemets,
+# spaces and Hebrew-side punctuation; so brackets, formulas and the final "?"
+# stay in place. Build time only: the source CSVs keep the plain text and
+# strip_ltr_lines() is the exact inverse (used by the QA review merge).
+LTR_OPEN = '<div dir="ltr" style="text-align: left;">'
+ISO_OPEN = '<span dir="ltr">'
+_BR_RE = re.compile(r"<br\s*/?>", re.I)
+_LTR_BLOCK_RE = re.compile(re.escape(LTR_OPEN) + r"(.*?)</div>", re.S)
+_ISO_RE = re.compile(re.escape(ISO_OPEN) + r"([^<]*)</span>")
+_RTL_CHAR = r"֐-ۿ"
+# tokens kept whole: entities (&gt;), cloze syntax, and T-236 sound refs — an
+# isolated Latin stretch inside "[sound:file.mp3]" would break the literal
+# [sound:...] syntax Anki requires, so refs must survive bidi isolation verbatim
+_ATOM_RE = re.compile(r"&#?\w+;|\{\{c\d+::|::|\}\}|\[[^\]]*\]")
+_TAG_RE = re.compile(r"(<[^>]+>)")
+_PUA = 0xE000
+
+
+def _is_ltr_line(seg: str) -> bool:
+    text = _ATOM_RE.sub("", re.sub(r"<[^>]+>", "", seg))
+    return bool(re.search(r"[A-Za-z]", text)) and not re.search(f"[{_RTL_CHAR}]", text)
+
+
+def _isolate_text(text: str) -> str:
+    atoms: list[str] = []
+    def keep(m):
+        atoms.append(m.group(0))
+        return chr(_PUA + len(atoms) - 1)
+    t = _ATOM_RE.sub(keep, text)
+    is_open = lambda c: _PUA <= ord(c) < _PUA + len(atoms) and atoms[ord(c) - _PUA].startswith("{{")
+    is_close = lambda c: _PUA <= ord(c) < _PUA + len(atoms) and atoms[ord(c) - _PUA] == "}}"
+    out, pos = [], 0
+    for m in re.finditer(f"[^{_RTL_CHAR}]+", t):
+        st, en = m.start(), m.end()
+        while st < en and not re.match(r"[A-Za-z0-9(\-−]", t[st]):
+            st += 1
+        while en > st and not re.match(r"[A-Za-z0-9)%]", t[en - 1]):
+            en -= 1
+        core = t[st:en]
+        if not re.search(r"[A-Za-z]", core):
+            continue
+        if len(re.findall(r"[A-Za-z]{2,}", core)) >= 3 and en < m.end() and t[en] in ".!?":
+            en += 1   # an English sentence keeps its own full stop
+        while sum(map(is_open, t[st:en])) > sum(map(is_close, t[st:en])) and en < m.end() and is_close(t[en]):
+            en += 1
+        span = t[st:en]
+        if sum(map(is_open, span)) != sum(map(is_close, span)):
+            continue   # would cut through cloze syntax: leave to the bidi algorithm
+        out += [t[pos:st], ISO_OPEN, span, "</span>"]
+        pos = en
+    out.append(t[pos:])
+    return re.sub("[-]", lambda m: atoms[ord(m.group(0)) - _PUA], "".join(out))
+
+
+def _isolate_runs(seg: str) -> str:
+    parts = _TAG_RE.split(seg)
+    return "".join(x if i % 2 else _isolate_text(x) for i, x in enumerate(parts))
+
+
+def ltr_lines(field: str) -> str:
+    if not re.search(r"[A-Za-z]", _ATOM_RE.sub("", re.sub(r"<[^>]+>", "", field))):
+        return field
+    out, prev_block = "", None
+    for seg in _BR_RE.split(field):
+        block = _is_ltr_line(seg)
+        if prev_block is not None and not block and not prev_block:
+            out += "<br>"
+        out += f"{LTR_OPEN}{seg}</div>" if block else _isolate_runs(seg)
+        prev_block = block
+    return out
+
+
+def strip_ltr_lines(field: str) -> str:
+    """Inverse of ltr_lines() for fields whose only <br> spelling is '<br>'."""
+    s = _ISO_RE.sub(r"\1", field)
+    if LTR_OPEN not in s:
+        return s
+    s = _LTR_BLOCK_RE.sub(lambda m: "\x00" + m.group(1) + "\x00", s)
+    return s.strip("\x00").replace("\x00\x00", "<br>").replace("\x00", "<br>")
 
 
 def build_models(locale: str) -> dict:
@@ -176,26 +378,32 @@ def build_models(locale: str) -> dict:
     """
     ids = MODEL_IDS[locale]
     wrap = lambda fmt: _wrap(fmt, locale)
+    # Hebrew decks: the content fields are right-to-left in the Anki editor too (the
+    # templates already render dir="rtl"); genanki defaults every field to rtl=False.
+    rtl = locale in RTL_FIELD_LOCALES
+    fld = lambda name: {"name": name, "rtl": True} if rtl else {"name": name}
     basic = genanki.Model(
         ids["basic"],
         NOTE_TYPE_NAMES["basic"],
-        fields=[{"name": "Front"}, {"name": "Back"}],
+        fields=[fld("Front"), fld("Back")],
         templates=[{
             "name": "AnkiTov Basic",
-            "qfmt": wrap("{{Front}}"),
+            "qfmt": wrap(_sheet('<div class="tov-q">{{Front}}</div>')),
             # Plan section 3.4: the rendered back repeats the full front question first.
-            "afmt": wrap("{{Front}}<hr id=answer>{{Back}}"),
+            "afmt": wrap(_sheet('<div class="tov-q tov-q--recall">{{Front}}</div>'
+                                '<hr id=answer><div class="tov-a">{{Back}}</div>')),
         }],
         css=SHARED_CSS,
     )
     cloze = genanki.Model(
         ids["cloze"],
         NOTE_TYPE_NAMES["cloze"],
-        fields=[{"name": "Text"}, {"name": "Back Extra"}],
+        fields=[fld("Text"), fld("Back Extra")],
         templates=[{
             "name": "AnkiTov Cloze",
-            "qfmt": wrap("{{cloze:Text}}"),
-            "afmt": wrap("{{cloze:Text}}<hr id=answer>{{Back Extra}}"),
+            "qfmt": wrap(_sheet('<div class="tov-q">{{cloze:Text}}</div>')),
+            "afmt": wrap(_sheet('<div class="tov-q">{{cloze:Text}}</div>'
+                                '{{#Back Extra}}<hr id=answer><div class="tov-extra">{{Back Extra}}</div>{{/Back Extra}}')),
         }],
         css=SHARED_CSS,
         model_type=genanki.Model.CLOZE,
@@ -203,12 +411,13 @@ def build_models(locale: str) -> dict:
     typein = genanki.Model(
         ids["type_in"],
         NOTE_TYPE_NAMES["type_in"],
-        fields=[{"name": "Front"}, {"name": "Back"}],
+        fields=[fld("Front"), fld("Back")],
         templates=[{
             # Plan section 3.8: typed-answer input + inline diff grading.
             "name": "AnkiTov TypeIn",
-            "qfmt": wrap("{{Front}}<br>{{type:Back}}"),
-            "afmt": wrap("{{Front}}<hr id=answer>{{type:Back}}"),
+            "qfmt": wrap(TYPEIN_QFMT),
+            "afmt": wrap(_sheet('<div class="tov-q tov-q--recall">{{Front}}</div>'
+                                '<hr id=answer><div class="tov-a">{{type:Back}}</div>')),
         }],
         css=SHARED_CSS,
     )
@@ -313,21 +522,38 @@ def read_rows(csv_path: Path, directions: bool = False) -> list:
         return [dict(r) for r in reader]
 
 
-def verify_apkg(path: Path, expected_cards: int, expected_models: list, locale: str = "en") -> dict:
-    """Independent check: reopen the .apkg and count what Anki would see."""
+def verify_apkg(path: Path, expected_cards: int, expected_models: list, locale: str = "en",
+                expect_audio: bool = False) -> dict:
+    """Independent check: reopen the .apkg and count what Anki would see.
+
+    T-236: when expect_audio is set, every basic/cloze note must carry a
+    [sound:] ref, type_in notes must carry none, and every referenced file
+    must exist inside the package media with non-empty bytes. When unset,
+    NO note may carry a sound ref (catches accidental scope leaks).
+    """
     with zipfile.ZipFile(path) as zf:
         db_bytes = zf.read("collection.anki2")
+        media_names: dict[str, str] = {}
+        if expect_audio:
+            media_doc = json.loads(zf.read("media"))
+            # genanki writes {"0": "file.mp3", ...}; member "0" holds the bytes.
+            media_names = {name: idx for idx, name in media_doc.items()}
+            media_sizes = {name: len(zf.read(idx)) for name, idx in media_names.items()}
     tmp = Path(tempfile.mkdtemp()) / "collection.anki2"
     tmp.write_bytes(db_bytes)
     con = sqlite3.connect(str(tmp))
     notes = con.execute("SELECT count(*) FROM notes").fetchone()[0]
     cards = con.execute("SELECT count(*) FROM cards").fetchone()[0]
+    note_rows = con.execute("SELECT mid, flds FROM notes").fetchall()
     (models_json,) = con.execute("SELECT models FROM col").fetchone()
     models_raw = json.loads(models_json)
     # genanki writes models as a JSON object keyed by model id (Anki schema);
     # accept a plain list too for safety.
     models_iter = models_raw.values() if isinstance(models_raw, dict) else models_raw
     model_names = sorted(m["name"] for m in models_iter)
+    mid_to_name = {int(mid): m["name"] for mid, m in
+                   ((k, v) for k, v in models_raw.items())} if isinstance(models_raw, dict) else {
+        i["id"]: i["name"] for i in models_raw}
     typein_qfmt = None
     for m in models_iter:
         if m["name"] == NOTE_TYPE_NAMES["type_in"]:
@@ -337,7 +563,7 @@ def verify_apkg(path: Path, expected_cards: int, expected_models: list, locale: 
     if model_names != sorted(expected_models):
         raise RuntimeError(f"{path.name}: models in apkg are {model_names}, expected {expected_models}")
     if NOTE_TYPE_NAMES["type_in"] in expected_models:
-        expected_typein = _wrap("{{Front}}<br>{{type:Back}}", locale)
+        expected_typein = _wrap(TYPEIN_QFMT, locale)
         if typein_qfmt != expected_typein:
             raise RuntimeError(f"{path.name}: AnkiTovTypeIn qfmt is {typein_qfmt!r}, expected {expected_typein!r} (plan sections 3.8/3.6)")
     if locale in RTL_LOCALES:
@@ -349,6 +575,26 @@ def verify_apkg(path: Path, expected_cards: int, expected_models: list, locale: 
             raise RuntimeError(f"{path.name}: no .ankitov-{locale} CSS scope in models (plan section 3.6)")
     if cards != expected_cards or notes != expected_cards:
         raise RuntimeError(f"{path.name}: apkg has notes={notes} cards={cards}, expected {expected_cards}")
+    # T-236 audio contract: basic/cloze notes speak the term, type_in notes
+    # never do (their term is the typed answer), and every referenced file
+    # must ship inside the package.
+    for mid, flds in note_rows:
+        name = mid_to_name.get(int(mid), "")
+        has_sound = "[sound:" in flds
+        if expect_audio:
+            if name == NOTE_TYPE_NAMES["type_in"] and has_sound:
+                raise RuntimeError(f"{path.name}: type_in note carries a [sound:] ref (would corrupt {{type:Back}})")
+            if name in (NOTE_TYPE_NAMES["basic"], NOTE_TYPE_NAMES["cloze"]) and not has_sound:
+                raise RuntimeError(f"{path.name}: {name} note missing [sound:] ref (audio deck)")
+        elif has_sound:
+            raise RuntimeError(f"{path.name}: [sound:] ref in non-audio deck note")
+    if expect_audio:
+        for mid, flds in note_rows:
+            for ref in re.findall(r"\[sound:([^\]]+)\]", flds):
+                if ref not in media_names:
+                    raise RuntimeError(f"{path.name}: [sound:{ref}] not in package media")
+                if media_sizes.get(ref, 0) == 0:
+                    raise RuntimeError(f"{path.name}: package media {ref} is empty")
     return {"notes": notes, "cards": cards}
 
 
@@ -387,20 +633,43 @@ def build_deck(csv_path: Path, slug: str, locale: str, cfg: dict) -> tuple:
     directions = cfg.get("directions_by_locale", {}).get(locale, cfg.get("directions", False))
     rows = read_rows(csv_path, directions)
     seen: set = set()
+    audio = cfg.get("audio")  # T-236: e.g. "english-pronunciation"
     deck = genanki.Deck(
         cfg["deck_id"][locale], cfg["title"][locale], description=cfg["description"][locale]
     )
     census: Counter = Counter()
     samples = {}
+    media: set[str] = set()
     for row in rows:
         nt = row["note_type"]
         validate_row(row, seen, locale, directions)
+        if audio and nt != "type_in":
+            # T-236: speak the English term. basic fronts show the term, so the
+            # ref rides the question side; cloze deletions HIDE the term, so
+            # the ref rides the answer side (Back Extra) — a question-side ref
+            # would leak the answer. type_in cards get none (their term is the
+            # typed answer; a ref there would also corrupt {{type:Back}}).
+            try:
+                term = term_for_audio(row)
+            except ValueError as exc:
+                raise SourceError(str(exc)) from exc
+            fname = audio_filename(term)
+            media.add(fname)
+            ref = f" [sound:{fname}]"
+            if nt == "cloze":
+                row = {**row, "extra": (row["extra"] + ref).strip()}
+            else:
+                row = {**row, "front": (row["front"] + ref).strip()}
         direction = row.get("direction", "") if directions else ""
         if direction:
             direction = f"direction::{direction}"
         tags = build_tags(row["concept_id"], row["unit"], row["grades"].split(),
                           cfg["subject_tag"], direction)
         fields = [row["front"], row["extra"]] if nt == "cloze" else [row["front"], row["back"]]
+        if locale in RTL_FIELD_LOCALES:
+            # type_in Back is the typed answer ({{type:Back}}): it must stay plain text.
+            fields = [ltr_lines(f) if not (nt == "type_in" and i == 1) else f
+                      for i, f in enumerate(fields)]
         note = genanki.Note(
             model=models[nt],
             fields=fields,
@@ -423,10 +692,21 @@ def build_deck(csv_path: Path, slug: str, locale: str, cfg: dict) -> tuple:
 
     out = PACKAGES_DIR / f"{slug}-{locale}.apkg"
     out.parent.mkdir(parents=True, exist_ok=True)
-    genanki.Package(deck).write_to_file(str(out))
+    pkg = genanki.Package(deck)
+    if audio:
+        paths = []
+        for name in sorted(media):
+            p = MEDIA_DIR / name
+            if not p.is_file() or p.stat().st_size == 0:
+                raise SourceError(
+                    f"{slug}/{locale}: audio cache missing {name} — run "
+                    "content/seed/tools/tts_english.py first")
+            paths.append(str(p))
+        pkg.media_files = paths
+    pkg.write_to_file(str(out))
 
     expected_models = [NOTE_TYPE_NAMES[nt] for nt, count in actual.items() if count > 0]
-    v = verify_apkg(out, len(rows), expected_models, locale)
+    v = verify_apkg(out, len(rows), expected_models, locale, expect_audio=bool(audio))
     sha = hashlib.sha256(out.read_bytes()).hexdigest()
     entry = {
         "locale": locale,
@@ -439,6 +719,8 @@ def build_deck(csv_path: Path, slug: str, locale: str, cfg: dict) -> tuple:
         "rtl": locale in RTL_LOCALES,
         "rules_version": _rules_version(),
     }
+    if audio:
+        entry["audio"] = audio
     return out, actual, v, entry, samples
 
 

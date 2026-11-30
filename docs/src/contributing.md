@@ -35,10 +35,7 @@ All commits use `jj` (Jujutsu), not `git`. Atomic commits with descriptive messa
 
 ```bash
 # Normal commit flow
-scripts/review-jj-commit.sh    # DeepSeek review + commit
-
-# Or skip review for minor changes
-jj commit -m "message"
+jj commit -m "message"   # after the cargo check / cargo nextest gates
 
 # Rollback by describing the issue (no need to remember bookmark names)
 scripts/jj-rollback-by-log.sh "the i18n changes broke the dashboard"
@@ -108,7 +105,9 @@ Where things live:
 
 1. Understand the task. Read relevant specs in `specs/`.
 2. Implement with atomic `jj` commits.
-3. Each commit: `cargo check --workspace` + `cargo nextest run` + `scripts/review-jj-commit.sh`.
+3. Each commit: `cargo check --workspace` + `cargo nextest run` (+ the
+   `code-review` skill checklist; implementation tasks also get the
+   `verify-loop` two-axis review).
 4. Push the `jj` stack for review.
 
 ## Reference

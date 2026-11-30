@@ -129,7 +129,7 @@ mod imp15_capsule_slicing {
 
     #[tokio::test]
     async fn generate_returns_error_without_tracks() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let resp = server
                 .post("/api/v1/management/capsule-sessions/generate")
                 .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -151,7 +151,6 @@ mod imp15_capsule_slicing {
 // =============================================================================
 
 mod imp16_fsrs_cross_domain {
-    use super::*;
 
     /// TrackHealthResponse serializes correctly with per-track isolation.
     #[test]
@@ -290,7 +289,7 @@ mod imp17_n_lever_adjustment {
     /// API: Update profile N-value via API and verify the response.
     #[tokio::test]
     async fn update_profile_n_value_via_api() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let profile = create_profile!(&server, "N-Lever Test", Some(5), 10);
             let pid = profile["id"].as_str().unwrap();
             assert_eq!(profile["n_value"], 5);
@@ -354,7 +353,7 @@ mod imp18_per_track_presence {
                 .unwrap();
             *track_seen.entry(tag).or_insert(0) += 1;
         }
-        for (_tag, count) in &track_seen {
+        for count in track_seen.values() {
             assert!(*count >= 1, "Each track must have at least 1 card selected");
         }
     }
@@ -378,7 +377,7 @@ mod imp18_per_track_presence {
     /// Create profile with 3 tracks via API, verify track count.
     #[tokio::test]
     async fn profile_shows_correct_track_count() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let math = create_track!(&server, "Math Fractions", "math::fractions", "Math");
             let vocab = create_track!(&server, "Grade 7 Vocab", "vocab::grade7", "Literacy");
             let science = create_track!(&server, "Biology Basics", "science::biology", "Science");
@@ -455,7 +454,7 @@ mod imp19_session_duration_sizing {
     /// API: Create profile with custom session_duration, verify it's stored.
     #[tokio::test]
     async fn profile_stores_session_duration() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let profile = create_profile!(&server, "Duration Test", Some(3), 15);
             let pid = profile["id"].as_str().unwrap();
             assert_eq!(profile["session_duration_minutes"], 15);
@@ -482,7 +481,7 @@ mod imp34_full_suite {
     /// Complete profile lifecycle: create track, create profile, assign, fetch.
     #[tokio::test]
     async fn full_profile_lifecycle() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let math = create_track!(&server, "IMP Math", "imp::math", "Math");
             let literacy = create_track!(&server, "IMP Literacy", "imp::lit", "Literacy");
             let profile = create_profile!(&server, "IMP Test Profile", Some(3), 10);
@@ -508,7 +507,7 @@ mod imp34_full_suite {
                 .add_header("Authorization", format!("Bearer {}", teacher_token()))
                 .await;
             assert_eq!(list.status_code(), 200);
-            assert!(json_body(&list.text()).as_array().unwrap().len() >= 1);
+            assert!(!json_body(&list.text()).as_array().unwrap().is_empty());
 
             // Unassign a track
             let unassign = server
@@ -546,7 +545,7 @@ mod imp34_full_suite {
     /// Compliance endpoint returns valid response even with no data.
     #[tokio::test]
     async fn compliance_weekly_returns_valid_response() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let resp = server
                 .get("/api/v1/management/compliance/weekly?session_week=2026-W27")
                 .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -562,7 +561,7 @@ mod imp34_full_suite {
     /// Student compliance history returns valid response.
     #[tokio::test]
     async fn student_compliance_returns_valid_response() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let resp = server
                 .get("/api/v1/management/compliance/student/test-student-1")
                 .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -576,7 +575,7 @@ mod imp34_full_suite {
     /// Track listing endpoint returns all created tracks.
     #[tokio::test]
     async fn track_listing_includes_created_tracks() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let _track = create_track!(&server, "List Test Track", "list::test", "Test");
             let resp = server
                 .get("/api/v1/management/tracks")
@@ -598,7 +597,7 @@ mod imp34_full_suite {
     /// Capsule session listing endpoint works.
     #[tokio::test]
     async fn capsule_sessions_listing_works() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let resp = server
                 .get("/api/v1/management/capsule-sessions?page=1&per_page=10")
                 .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -612,7 +611,7 @@ mod imp34_full_suite {
     /// N-change via API is reflected in profile detail.
     #[tokio::test]
     async fn n_lever_cycle_via_api() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             let profile = create_profile!(&server, "N Cycle Profile", Some(3), 10);
             let pid = profile["id"].as_str().unwrap();
 
@@ -660,7 +659,7 @@ mod imp34_full_suite {
     /// N-value change via API produces audit_log entry (Invariant Y).
     #[tokio::test]
     async fn n_change_writes_audit_log() {
-        testing::request::<backend::App, _, _>(|server, ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
             use backend::models::entities::audit_log;
             use sea_orm::ColumnTrait;
             use sea_orm::EntityTrait;
@@ -708,7 +707,7 @@ mod imp34_full_suite {
     /// Profile assignment writes audit_log entry (Invariant Z).
     #[tokio::test]
     async fn profile_assign_writes_audit_log() {
-        testing::request::<backend::App, _, _>(|server, ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
             use backend::models::entities::audit_log;
             use sea_orm::ColumnTrait;
             use sea_orm::EntityTrait;
@@ -764,14 +763,14 @@ mod imp34_full_suite {
         let _actor_id = audit_log::Column::ActorId;
         let _target_id = audit_log::Column::TargetId;
         let _created_at = audit_log::Column::CreatedAt;
-        // If this compiles, all 6 columns exist
-        assert!(true);
+        // If this compiles, all 6 columns exist (the `_` bindings force
+        // each column variant to be constructed).
     }
 
     /// Rate limiting: verify generate_capsule endpoint rejects rapid retries.
     #[tokio::test]
     async fn generate_capsule_endpoint_exists_and_responds() {
-        testing::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
             // Verify the endpoint is wired and returns structured error/message
             let resp = server
                 .post("/api/v1/management/capsule-sessions/generate")
@@ -794,7 +793,7 @@ mod imp34_full_suite {
     /// Profile revocation writes audit_log entry (Invariant Z).
     #[tokio::test]
     async fn profile_revoke_writes_audit_log() {
-        testing::request::<backend::App, _, _>(|server, ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
             use backend::models::entities::audit_log;
             use sea_orm::ColumnTrait;
             use sea_orm::EntityTrait;

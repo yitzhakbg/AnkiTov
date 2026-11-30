@@ -100,7 +100,7 @@ fn enroll_body(full_name: &str, email: &str, school: &str, locale: &str) -> Valu
 /// POST enroll with a valid admin token → 201 with user + invite + audit.
 #[tokio::test]
 async fn enroll_valid_admin_creates_user_and_invite() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .post(API)
             .add_header(
@@ -131,7 +131,7 @@ async fn enroll_valid_admin_creates_user_and_invite() {
         assert!(
             body["invite"]["token"]
                 .as_str()
-                .map_or(false, |t| !t.is_empty()),
+                .is_some_and(|t| !t.is_empty()),
             "invite token must be non-empty"
         );
         assert_eq!(body["audit"]["event_type"], "teacher_enrolled");
@@ -142,7 +142,7 @@ async fn enroll_valid_admin_creates_user_and_invite() {
 /// Student role on the enroll endpoint → 403 (not an admin).
 #[tokio::test]
 async fn enroll_student_forbidden() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .post(API)
             .add_header(
@@ -170,7 +170,7 @@ async fn enroll_student_forbidden() {
 /// Missing required fields → 400.
 #[tokio::test]
 async fn enroll_missing_fields_bad_request() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .post(API)
             .add_header(
@@ -193,7 +193,7 @@ async fn enroll_missing_fields_bad_request() {
 /// Unsupported locale → 400.
 #[tokio::test]
 async fn enroll_unsupported_locale_bad_request() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .post(API)
             .add_header(
@@ -221,7 +221,7 @@ async fn enroll_unsupported_locale_bad_request() {
 /// Email already present in `users` → 409.
 #[tokio::test]
 async fn enroll_duplicate_email_conflict() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         seed_user(&ctx, 910, "dup.user", "teacher").await;
         let resp = server
             .post(API)
@@ -254,7 +254,7 @@ async fn enroll_duplicate_email_conflict() {
 /// Admin can read any teacher's detail.
 #[tokio::test]
 async fn detail_admin_sees_any_teacher() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 920, "det.teacher", "teacher").await;
         let (inv, _tok) = seed_invite(&ctx, uid, false, false, false).await;
         let resp = server
@@ -284,7 +284,7 @@ async fn detail_admin_sees_any_teacher() {
 /// A non-owner, non-admin teacher → 403 on another teacher's detail.
 #[tokio::test]
 async fn detail_foreign_teacher_forbidden() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let target = seed_user(&ctx, 930, "target.teacher", "teacher").await;
         seed_invite(&ctx, target, false, false, false).await;
         let resp = server
@@ -308,7 +308,7 @@ async fn detail_foreign_teacher_forbidden() {
 /// Teacher can read their OWN detail (self-read).
 #[tokio::test]
 async fn detail_self_read_allowed() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 940, "self.teacher", "teacher").await;
         seed_invite(&ctx, uid, false, false, false).await;
         let resp = server
@@ -332,7 +332,7 @@ async fn detail_self_read_allowed() {
 /// Admin can rotate (resend) the invite token.
 #[tokio::test]
 async fn resend_admin_rotates_token() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 950, "rsnd.teacher", "teacher").await;
         let (inv, _tok) = seed_invite(&ctx, uid, false, false, false).await;
         let resp = server
@@ -351,7 +351,7 @@ async fn resend_admin_rotates_token() {
         );
         let body = js(&resp.text());
         assert_eq!(body["id"], inv);
-        assert!(body["token"].as_str().map_or(false, |t| !t.is_empty()));
+        assert!(body["token"].as_str().is_some_and(|t| !t.is_empty()));
     })
     .await;
 }
@@ -359,7 +359,7 @@ async fn resend_admin_rotates_token() {
 /// Non-admin cannot resend.
 #[tokio::test]
 async fn resend_non_admin_forbidden() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 960, "rsnd2.teacher", "teacher").await;
         seed_invite(&ctx, uid, false, false, false).await;
         let resp = server
@@ -383,7 +383,7 @@ async fn resend_non_admin_forbidden() {
 /// Admin list returns a JSON array (of pending invites).
 #[tokio::test]
 async fn list_admin_returns_array() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         // Seed a couple of pending invites so the list is non-trivial.
         let a = seed_user(&ctx, 970, "list.a", "teacher").await;
         seed_invite(&ctx, a, false, false, false).await;
@@ -417,7 +417,7 @@ async fn list_admin_returns_array() {
 /// Public wizard GET `/d/{invite_id}/{token}` serves the HTML (200, text/html).
 #[tokio::test]
 async fn wizard_get_serves_html() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 980, "wiz.teacher", "teacher").await;
         let (inv, tok) = seed_invite(&ctx, uid, false, false, false).await;
         let resp = server.get(&format!("/d/{inv}/{tok}")).await;
@@ -432,7 +432,7 @@ async fn wizard_get_serves_html() {
             resp.header("content-type")
                 .to_str()
                 .ok()
-                .map_or(false, |ct| ct.contains("html")),
+                .is_some_and(|ct| ct.contains("html")),
             "wizard must be served as text/html, got content-type: {}",
             resp.header("content-type").to_str().ok().unwrap_or("?")
         );
@@ -443,7 +443,7 @@ async fn wizard_get_serves_html() {
 /// Public `first-login-status` with a valid id+token → 200 with the teacher's name/school/email.
 #[tokio::test]
 async fn first_login_status_valid_returns_summary() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 990, "status.name", "teacher").await;
         let (inv, tok) = seed_invite(&ctx, uid, false, false, false).await;
         let _ = uid;
@@ -470,7 +470,7 @@ async fn first_login_status_valid_returns_summary() {
 /// Public `first-login-status` with a wrong token → 404 (pair must match).
 #[tokio::test]
 async fn first_login_status_bad_token_not_found() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 1000, "badtok", "teacher").await;
         let (inv, _tok) = seed_invite(&ctx, uid, false, false, false).await;
         let resp = server
@@ -490,7 +490,7 @@ async fn first_login_status_bad_token_not_found() {
 /// Public first-login POST: valid pending invite + good password + consent → 200 and a 24 h JWT.
 #[tokio::test]
 async fn first_login_valid_200_with_token() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 1010, "fl.ok", "teacher").await;
         let (inv, tok) = seed_invite(&ctx, uid, false, false, false).await;
         let _ = uid;
@@ -506,7 +506,7 @@ async fn first_login_valid_200_with_token() {
             resp.text()
         );
         let body = js(&resp.text());
-        assert!(body["token"].as_str().map_or(false, |t| !t.is_empty()));
+        assert!(body["token"].as_str().is_some_and(|t| !t.is_empty()));
         assert_eq!(body["user_id"], json!(1010));
     })
     .await;
@@ -515,7 +515,7 @@ async fn first_login_valid_200_with_token() {
 /// Public first-login POST: consent not given → 400.
 #[tokio::test]
 async fn first_login_missing_consent_bad_request() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 1020, "fl.consent", "teacher").await;
         let (inv, tok) = seed_invite(&ctx, uid, false, false, false).await;
         let resp = server
@@ -536,7 +536,7 @@ async fn first_login_missing_consent_bad_request() {
 /// Public first-login POST: password violates the policy → 422.
 #[tokio::test]
 async fn first_login_weak_password_422() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 1030, "fl.weak", "teacher").await;
         let (inv, tok) = seed_invite(&ctx, uid, false, false, false).await;
         let resp = server
@@ -557,7 +557,7 @@ async fn first_login_weak_password_422() {
 /// Public first-login POST: the invite is already used/revoked/expired → 410.
 #[tokio::test]
 async fn first_login_expired_invite_410() {
-    testing::request::<backend::App, _, _>(|server, ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         let uid = seed_user(&ctx, 1040, "fl.expired", "teacher").await;
         let (inv, tok) = seed_invite(&ctx, uid, true, false, false).await; // already used
         let resp = server

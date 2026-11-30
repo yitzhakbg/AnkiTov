@@ -24,6 +24,7 @@
 
 use loco_rs::testing;
 use serde_json::{json, Value};
+use serial_test::serial;
 
 /// Parse a response body as JSON, panicking with the raw body on failure.
 fn json_body(text: &str) -> Value {
@@ -95,10 +96,11 @@ fn isolate_anki() {
     std::env::set_var("ANKICONNECT_PORT", dead_port.to_string());
 }
 
+#[serial]
 #[tokio::test]
 async fn test_anki_ops_full_endpoint_surface() {
     isolate_anki();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         // Health probe is informational (AnkiConnect may be absent in CI).
@@ -161,10 +163,11 @@ async fn test_anki_ops_full_endpoint_surface() {
 // 2. probe — deck-insert / deck-insert-minimal write paths
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[serial]
 #[tokio::test]
 async fn test_probe_deck_insert_endpoints() {
     isolate_anki();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         // Full insert (payload defaults apply for omitted fields)
@@ -226,10 +229,11 @@ async fn test_probe_deck_insert_endpoints() {
 // 3. sync — status / users / users/{id} / trigger / full
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[serial]
 #[tokio::test]
 async fn test_sync_endpoint_surface() {
     isolate_anki();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         let status = server
@@ -279,10 +283,11 @@ async fn test_sync_endpoint_surface() {
 // 4. locale — public i18n surface incl. RTL invariant
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[serial]
 #[tokio::test]
 async fn test_locale_endpoint_surface() {
     isolate_anki();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Full translation map for the current locale
         let map = server.get("/api/v1/locale").await;
         assert_eq!(map.status_code(), 200);
@@ -334,10 +339,11 @@ async fn test_locale_endpoint_surface() {
 // 5. capsule-sessions — inspect / deliver / generate-all / generation-jobs
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[serial]
 #[tokio::test]
 async fn test_capsule_sessions_inspect_deliver_and_generation_jobs() {
     isolate_anki();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         // List sessions (may be empty)
@@ -431,10 +437,11 @@ async fn test_capsule_sessions_inspect_deliver_and_generation_jobs() {
 // 6. students — bulk-enroll / populate-decks / import-file
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[serial]
 #[tokio::test]
 async fn test_students_bulk_enroll_populate_decks_and_import_file() {
     isolate_anki();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let auth = format!("Bearer {}", teacher_token());
 
         // Create a class to enroll into
@@ -541,10 +548,11 @@ async fn test_students_bulk_enroll_populate_decks_and_import_file() {
 //    All four are ADMIN-gated; a plain `teacher` token must be rejected with 403.
 // ─────────────────────────────────────────────────────────────────────────────
 
+#[serial]
 #[tokio::test]
 async fn test_teachers_management_surface() {
     isolate_anki();
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let admin = format!("Bearer {}", admin_token());
         let teacher = format!("Bearer {}", teacher_token());
 

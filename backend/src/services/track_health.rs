@@ -17,7 +17,6 @@
 //! | `retention_7d` | `revlog` 7-day window | Recent correct-answer rate |
 //! | `avg_time_secs` | `revlog.time` 30-day window | Seconds per card |
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags};
@@ -169,10 +168,10 @@ fn compute_single_track_health(
     let (cards_total, avg_ivl, avg_factor, cards_mature): (u64, Option<f64>, Option<f64>, u64) =
         conn.query_row(&stmt, [], |row| {
             Ok((
-                row.get::<_, u64>(0)?,
+                row.get::<_, i64>(0).map(|v| v as u64)?,
                 row.get::<_, Option<f64>>(1)?,
                 row.get::<_, Option<f64>>(2)?,
-                row.get::<_, u64>(3)?,
+                row.get::<_, i64>(3).map(|v| v as u64)?,
             ))
         })
         .map_err(|e| TrackHealthError::QueryFailed("cards stats".into(), e))?;
@@ -183,7 +182,7 @@ fn compute_single_track_health(
             "SELECT COUNT(*) FROM cards c JOIN notes n ON c.nid = n.id \
              WHERE {tag_filter} AND c.type = 2 AND c.due <= {today_day} AND c.queue != 0"
         );
-        conn.query_row(&stmt, [], |row| row.get(0)).unwrap_or(0)
+        conn.query_row(&stmt, [], |row| row.get::<_, i64>(0).map(|v| v as u64)).unwrap_or(0)
     };
 
     // 7-day retention from revlog (ease 3 or 4 = correct)
@@ -196,7 +195,7 @@ fn compute_single_track_health(
              WHERE {tag_filter} AND r.id >= {seven_days_ago_ms}"
         );
         conn.query_row(&stmt, [], |row| {
-            Ok((row.get::<_, u64>(0)?, row.get::<_, u64>(1)?))
+            Ok((row.get::<_, i64>(0).map(|v| v as u64)?, row.get::<_, i64>(1).map(|v| v as u64)?))
         })
         .unwrap_or((0, 0))
     };

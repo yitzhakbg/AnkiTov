@@ -56,7 +56,7 @@ fn setup_payload() -> Value {
 /// auth middleware (no teacher/admin role → 403).
 #[tokio::test]
 async fn settings_get_without_token_is_403() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get(API).await;
         assert_eq!(
             resp.status_code(),
@@ -72,7 +72,7 @@ async fn settings_get_without_token_is_403() {
 /// Teachers may read the school settings but must not write them.
 #[tokio::test]
 async fn settings_teacher_can_read_but_not_write() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let read = server
             .get(API)
             .add_header(
@@ -124,7 +124,7 @@ async fn settings_teacher_can_read_but_not_write() {
 /// written values persist on `GET`.
 #[tokio::test]
 async fn settings_admin_roundtrip_via_setup_token() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Create the admin through the real setup endpoint.
         let created = server.post("/api/v1/setup").json(&setup_payload()).await;
         assert_eq!(
@@ -182,7 +182,7 @@ async fn settings_admin_roundtrip_via_setup_token() {
 /// An unsupported locale is `400` and writes nothing.
 #[tokio::test]
 async fn settings_invalid_locale_rejected_writes_nothing() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let token = mint(710, "admin", "a@example.edu");
 
         let put = server
@@ -215,7 +215,7 @@ async fn settings_invalid_locale_rejected_writes_nothing() {
 /// A sync URL without an http(s) scheme is `400`.
 #[tokio::test]
 async fn settings_invalid_sync_url_rejected() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let put = server
             .put(API)
             .add_header(
@@ -238,7 +238,7 @@ async fn settings_invalid_sync_url_rejected() {
 /// A school name over the 200-char limit is `400`.
 #[tokio::test]
 async fn settings_school_name_too_long_rejected() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let long_name = "a".repeat(201);
         let put = server
             .put(API)
@@ -266,7 +266,7 @@ async fn settings_school_name_too_long_rejected() {
 /// A `PUT` with one field leaves the other keys untouched.
 #[tokio::test]
 async fn settings_partial_update_keeps_other_fields() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let token = mint(720, "admin", "a@example.edu");
 
         let first = server
@@ -301,7 +301,7 @@ async fn settings_partial_update_keeps_other_fields() {
 /// An empty `PUT` body is a no-op success (nothing validated, nothing written).
 #[tokio::test]
 async fn settings_empty_put_is_noop() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let token = mint(730, "admin", "a@example.edu");
         let put = server
             .put(API)

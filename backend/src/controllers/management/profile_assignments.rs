@@ -65,7 +65,7 @@ pub fn routes() -> Routes {
         .prefix("/management")
         .add("/profile-assignments", get(list_assignments))
         .add("/profile-assignments", post(create_assignment))
-        .add("/profile-assignments/:id", delete(delete_assignment))
+        .add("/profile-assignments/{id}", delete(delete_assignment))
         .add(
             "/capsule-sessions/generate-all",
             post(generate_all_sessions),
@@ -123,7 +123,7 @@ pub async fn create_assignment(
     State(ctx): State<AppContext>,
     Json(payload): Json<CreateAssignmentRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     // Determine priority
     let priority = if payload.target_type == "student" {
         1
@@ -208,7 +208,7 @@ pub async fn delete_assignment(
     State(ctx): State<AppContext>,
     Path(id): Path<i32>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     // Fetch assignment before deleting for audit trail
     if let Some(assignment) = pa_entity::Entity::find_by_id(id).one(&ctx.db).await? {
         let student_id = if assignment.target_type == "student" {
@@ -243,7 +243,7 @@ pub async fn generate_all_sessions(
     Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let job_id = Uuid::new_v4().to_string();
 
     // Persist a pending job

@@ -200,20 +200,20 @@ mod zone1_forensic {
 
         let revlog_entries: Vec<(i64, i64, i32)> = vec![
             // Today (day 1) — 5 reviews in deck 1
-            (now_ms - 3600_000, 1001i64, 3i32), // Good
-            (now_ms - 3600_001, 1002, 4),       // Easy
-            (now_ms - 3600_002, 1001, 1),       // Again (lapse)
-            (now_ms - 3600_003, 1002, 2),       // Hard
-            (now_ms - 3600_004, 1003, 3),       // Good
+            (now_ms - 3_600_000, 1001i64, 3i32), // Good
+            (now_ms - 3_600_001, 1002, 4),       // Easy
+            (now_ms - 3_600_002, 1001, 1),       // Again (lapse)
+            (now_ms - 3_600_003, 1002, 2),       // Hard
+            (now_ms - 3_600_004, 1003, 3),       // Good
             // Yesterday (day 2) — 5 reviews in deck 1
-            (now_ms - day_ms - 3600_000, 1001, 3), // Good
-            (now_ms - day_ms - 3600_001, 1002, 3), // Good
-            (now_ms - day_ms - 3600_002, 1001, 1), // Again (lapse)
-            (now_ms - day_ms - 3600_003, 1002, 2), // Hard
-            (now_ms - day_ms - 3600_004, 1003, 3), // Good
+            (now_ms - day_ms - 3_600_000, 1001, 3), // Good
+            (now_ms - day_ms - 3_600_001, 1002, 3), // Good
+            (now_ms - day_ms - 3_600_002, 1001, 1), // Again (lapse)
+            (now_ms - day_ms - 3_600_003, 1002, 2), // Hard
+            (now_ms - day_ms - 3_600_004, 1003, 3), // Good
         ];
 
-        for (_i, (ts, cid, ease)) in revlog_entries.iter().enumerate() {
+        for (ts, cid, ease) in revlog_entries.iter() {
             // Use the timestamp as the revlog ID (matching real Anki behavior)
             conn.execute(
                 "INSERT INTO revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type)
@@ -265,7 +265,7 @@ mod zone1_forensic {
         // We seeded reviews across 2 days, so we expect 1-2 data points
         // (both days fall within the 7-day window).
         assert!(
-            curve.len() >= 1,
+            !curve.is_empty(),
             "should have at least 1 data point, got {}",
             curve.len()
         );
@@ -485,7 +485,7 @@ mod zone2_ankiconnect {
         // Send a request matching AnkiConnect's JSON-RPC format
         let client = reqwest::Client::new();
         let resp = client
-            .post(&server.uri())
+            .post(server.uri())
             .json(&serde_json::json!({"action": "version", "version": 6, "params": {}}))
             .send()
             .await

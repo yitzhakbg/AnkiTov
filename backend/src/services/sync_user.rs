@@ -37,7 +37,7 @@
 // `ColumnTrait` supplies `user::Column::Username.eq(..)`. Without it the
 // compiler resolves `.eq` against the enclosing `Iterator` impl and reports
 // the misleading "`user::Column` is not an iterator" (E0599).
-use sea_orm::{ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 use thiserror::Error;
 
 use crate::models::entities::user;
@@ -79,7 +79,6 @@ pub fn sync_user_file() -> std::path::PathBuf {
 /// ```
 pub fn base_profile_name(full_name: &str) -> String {
     let parts: Vec<&str> = full_name
-        .trim()
         .split_whitespace()
         .filter(|p| !p.is_empty())
         .collect();

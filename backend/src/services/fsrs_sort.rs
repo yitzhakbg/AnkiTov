@@ -110,8 +110,6 @@ pub(crate) struct CardFacts {
     pub card_type: i64,
     /// Due marker: day number (review), Unix seconds (learning), 0 (new).
     pub due: i64,
-    /// SM-2 ease factor in permille (Anki default 2500; 0 for new cards).
-    pub factor: i64,
 }
 
 /// Snapshot clock context for recall computation.
@@ -377,7 +375,7 @@ fn query_due_cards(
     let tag_filter = escaped_tags.join(" OR ");
 
     let sql = format!(
-        "SELECT c.id, c.nid, n.tags, c.ivl, c.type, c.due, c.factor \
+        "SELECT c.id, c.nid, n.tags, c.ivl, c.type, c.due \
          FROM cards c \
          JOIN notes n ON c.nid = n.id \
          WHERE c.queue >= 0 \
@@ -405,14 +403,13 @@ fn query_due_cards(
                 row.get::<_, i64>(3)?,    // c.ivl
                 row.get::<_, i64>(4)?,    // c.type
                 row.get::<_, i64>(5)?,    // c.due
-                row.get::<_, i64>(6)?,    // c.factor
             ))
         })
         .map_err(|e| FsrsSortError::QueryFailed("cards query exec".into(), e))?;
 
     let mut cards = Vec::new();
     for row in rows {
-        let (card_id, note_id, note_tags, ivl, card_type, due, factor) =
+        let (card_id, note_id, note_tags, ivl, card_type, due) =
             row.map_err(|e| FsrsSortError::QueryFailed("row read".into(), e))?;
         cards.push(CardFacts {
             card_id,
@@ -421,7 +418,6 @@ fn query_due_cards(
             ivl,
             card_type,
             due,
-            factor,
         });
     }
     Ok(cards)
@@ -757,6 +753,7 @@ fn unix_now_millis() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serial_test::serial;
 
     #[test]
     fn test_compute_approximate_recall_at_due() {
@@ -821,6 +818,7 @@ mod tests {
     }
 
     #[test]
+    #[serial]
     fn test_scheduler_mode_default_and_rollback() {
         // Default (unset/garbage) → fsrs-rs
         std::env::remove_var("ANKITOV_SCHEDULER");

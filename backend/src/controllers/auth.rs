@@ -7,11 +7,7 @@
 //! | POST | `/api/v1/auth/register` | No | Create user account, return JWT |
 //! | POST | `/api/v1/auth/login` | No | Authenticate, return JWT |
 
-use axum::{
-    extract::{Extension, State},
-    routing::post,
-    Json,
-};
+use axum::{extract::State, routing::post, Json};
 use loco_rs::prelude::*;
 use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
 use serde::{Deserialize, Serialize};
@@ -62,9 +58,24 @@ pub struct AuthResponse {
     pub role: String,
 }
 
-#[derive(Debug, Serialize)]
-pub struct ErrorResponse {
-    pub error: String,
+/// T-247 S1 operator switch: is public self-registration closed?
+///
+/// `ANKITOV_ALLOW_SELF_SIGNUP` defaults to **on** (students keep the
+/// self-serve door — T-243 builds on it). Setting it to a falsy value
+/// (`0`, `false`, `off`, `no`, case-insensitive) closes public register
+/// entirely; every attempt then returns 403. Any other value (including
+/// unset, or a set-but-unrecognised value) keeps it open — failing open for
+/// *the student door* is deliberate: the endpoint itself never mints
+/// privileged roles, so the worst case of a typo is a temporarily-open
+/// signup, not an escalation.
+pub fn self_signup_closed() -> bool {
+    match std::env::var("ANKITOV_ALLOW_SELF_SIGNUP") {
+        Ok(v) => matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "false" | "off" | "no"
+        ),
+        Err(_) => false,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -77,14 +88,35 @@ pub struct ErrorResponse {
 /// Rejects duplicate emails and usernames.
 ///
 /// **Role is restricted on the public endpoint:** self-registration may only
-/// create `student` or `teacher` accounts. The `admin` role is deliberately
-/// **not** assignable here — administrators are provisioned out-of-band
-/// (inserted into the database by the operator), never via this public API.
+/// create `student` (individual-learner) accounts. `teacher`, `admin`, or any
+/// other role is rejected with 400 — teacher accounts are created only by the
+/// setup first-admin (`controllers/setup.rs`), the teacher-invite first-login
+/// flow (`teacher_invites`), or the admin-only management endpoint
+/// (`controllers/management/teachers.rs`). Never via this public API.
+///
+/// Public self-registration can additionally be closed entirely by setting
+/// `ANKITOV_ALLOW_SELF_SIGNUP` to a falsy value (`0`, `false`, `off`, `no`)
+/// — all register attempts then return 403 (T-247 S1).
 pub async fn register(
     State(ctx): State<AppContext>,
     Json(payload): Json<RegisterRequest>,
 ) -> Result<Json<AuthResponse>> {
     let db = &ctx.db;
+
+    // T-247 S1: the operator switch can close public self-registration
+    // entirely (default: open for student self-signup — T-243's door).
+    if self_signup_closed() {
+        return Err(loco_rs::Error::CustomError(
+            axum::http::StatusCode::FORBIDDEN,
+            loco_rs::controller::ErrorDetail {
+                error: Some("forbidden".into()),
+                description: Some(
+                    "public self-registration is disabled (ANKITOV_ALLOW_SELF_SIGNUP)".into(),
+                ),
+            errors: None,
+            },
+        ));
+    }
 
     // Validate required fields
     if payload.username.trim().is_empty()
@@ -107,7 +139,10 @@ pub async fn register(
         .filter(user::Column::Email.eq(&payload.email))
         .one(db)
         .await
-        .map_err(|e| loco_rs::Error::InternalServerError)?;
+        .map_err(|e| {
+            tracing::error!("register: user lookup failed: {e:?}");
+            loco_rs::Error::InternalServerError
+        })?;
 
     if existing.is_some() {
         return Err(loco_rs::Error::BadRequest(
@@ -116,21 +151,24 @@ pub async fn register(
     }
 
     // Hash password
-    let password_hash =
-        auth::hash_password(&payload.password).map_err(|e| loco_rs::Error::InternalServerError)?;
+    let password_hash = auth::hash_password(&payload.password).map_err(|e| {
+        tracing::error!("register: password hash failed: {e:?}");
+        loco_rs::Error::InternalServerError
+    })?;
 
     let now = chrono::Utc::now().timestamp();
 
-    // Public self-registration may only mint student or teacher accounts.
-    // `admin` is intentionally excluded (see the handler doc) — it must be
-    // provisioned out-of-band by the operator. Unknown roles fall back to
-    // `student` rather than being honored.
+    // Public self-registration may only mint student (individual-learner)
+    // accounts — every other role is rejected with 400 (explicit, never
+    // silently downgraded; see the handler doc for the sanctioned
+    // teacher-minting paths).
     let role = match payload.role.as_deref() {
         Some("student") | None => "student",
-        Some("teacher") => "teacher",
         _ => {
             return Err(loco_rs::Error::BadRequest(
-                "role must be \"student\" or \"teacher\" for self-registration".into(),
+                "self-registration may only create student accounts; teachers are \
+                 enrolled via invite or by an administrator"
+                    .into(),
             ))
         }
     }
@@ -149,14 +187,16 @@ pub async fn register(
         ..Default::default()
     };
 
-    let inserted = user_model
-        .insert(db)
-        .await
-        .map_err(|e| loco_rs::Error::InternalServerError)?;
+    let inserted = user_model.insert(db).await.map_err(|e| {
+        tracing::error!("register: user insert failed: {e:?}");
+        loco_rs::Error::InternalServerError
+    })?;
 
     // Issue JWT (24h expiry)
-    let token = auth::encode_token(inserted.id, &role, &payload.email, 86400)
-        .map_err(|e| loco_rs::Error::InternalServerError)?;
+    let token = auth::encode_token(inserted.id, &role, &payload.email, 86400).map_err(|e| {
+        tracing::error!("register: token mint failed: {e:?}");
+        loco_rs::Error::InternalServerError
+    })?;
 
     Ok(Json(AuthResponse {
         token,
@@ -184,14 +224,20 @@ pub async fn login(
         .filter(user::Column::Email.eq(&payload.email))
         .one(db)
         .await
-        .map_err(|e| loco_rs::Error::InternalServerError)?;
+        .map_err(|e| {
+            tracing::error!("login: user lookup by email failed: {e:?}");
+            loco_rs::Error::InternalServerError
+        })?;
     let user_model = match by_email {
         Some(u) => u,
         None => user::Entity::find()
             .filter(user::Column::Username.eq(&payload.email))
             .one(db)
             .await
-            .map_err(|e| loco_rs::Error::InternalServerError)?
+            .map_err(|e| {
+                tracing::error!("login: user lookup by username failed: {e:?}");
+                loco_rs::Error::InternalServerError
+            })?
             .ok_or_else(|| loco_rs::Error::Unauthorized("invalid email or password".into()))?,
     };
 
@@ -201,8 +247,10 @@ pub async fn login(
         .as_deref()
         .ok_or_else(|| loco_rs::Error::Unauthorized("account has no password set".into()))?;
 
-    let valid = auth::verify_password(&payload.password, hash)
-        .map_err(|e| loco_rs::Error::InternalServerError)?;
+    let valid = auth::verify_password(&payload.password, hash).map_err(|e| {
+        tracing::error!("login: password verify failed: {e:?}");
+        loco_rs::Error::InternalServerError
+    })?;
 
     if !valid {
         return Err(loco_rs::Error::Unauthorized(
@@ -212,7 +260,10 @@ pub async fn login(
 
     // Issue JWT
     let token = auth::encode_token(user_model.id, &user_model.role, &user_model.email, 86400)
-        .map_err(|e| loco_rs::Error::InternalServerError)?;
+        .map_err(|e| {
+            tracing::error!("login: token mint failed: {e:?}");
+            loco_rs::Error::InternalServerError
+        })?;
 
     Ok(Json(AuthResponse {
         token,

@@ -14,13 +14,11 @@
 use axum::extract::State;
 use axum::Json;
 use loco_rs::prelude::*;
-use sea_orm::{ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, QueryFilter};
+use sea_orm::{ActiveModelTrait, ActiveValue, EntityTrait};
 use serde::Deserialize;
 
 use crate::models::entities::capsule_session as cs_entity;
 use crate::services::audit_logger;
-
-const TAG: &str = "Telemetry";
 
 pub fn routes() -> Routes {
     Routes::new()

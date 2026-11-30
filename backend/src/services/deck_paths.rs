@@ -63,6 +63,7 @@ pub fn valid_package_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serial_test::serial;
 
     #[test]
     fn valid_package_name_accepts_sane_names() {
@@ -80,6 +81,7 @@ mod tests {
     }
 
     #[test]
+    #[serial]
     fn upload_dir_honors_env_override() {
         // nextest runs each test in its own process — env mutation is safe.
         std::env::set_var("ANKITOV_UPLOAD_DIR", "/tmp/ankitov-deck-paths-test");

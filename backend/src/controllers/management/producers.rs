@@ -4,10 +4,10 @@
 //! Routes (prefix `/management/producers`):
 //! - `POST /`                — create producer (admin)
 //! - `GET /`                 — list producers + deck catalog (admin/teacher)
-//! - `GET /:producer_id/decks` — catalog status per producer (admin/teacher)
-//! - `POST /:producer_id/decks` — multipart `.apkg` upload → verify → write
-//!     `deck` + `producer_deck` (admin; producer uploads proxied by admin in
-//!     v1 — self-service producer login is post-v1)
+//! - `GET /{producer_id}/decks` — catalog status per producer (admin/teacher)
+//! - `POST /{producer_id}/decks` — multipart `.apkg` upload → verify → write
+//!   `deck` + `producer_deck` (admin; producer uploads proxied by admin in
+//!   v1 — self-service producer login is post-v1)
 //!
 //! Verification is consumed via the injectable
 //! [`crate::services::deck_verification::Verifier`] with env-driven
@@ -28,7 +28,6 @@ use sea_orm::{
     entity::prelude::{ColumnTrait, EntityTrait, QueryFilter},
     ActiveModelTrait, ActiveValue, Set,
 };
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 const TAG: &str = "Management Console";
@@ -39,8 +38,8 @@ pub fn routes() -> Routes {
         .prefix("/management/producers")
         .add("/", post(create_producer))
         .add("/", get(list_producers))
-        .add("/:producer_id/decks", get(list_producer_decks))
-        .add("/:producer_id/decks", post(upload_producer_deck))
+        .add("/{producer_id}/decks", get(list_producer_decks))
+        .add("/{producer_id}/decks", post(upload_producer_deck))
 }
 
 // ---------------------------------------------------------------------------
@@ -375,6 +374,7 @@ pub async fn upload_producer_deck(
             loco_rs::controller::ErrorDetail {
                 error: Some("verification_unavailable".into()),
                 description: Some(e.to_string()),
+            errors: None,
             },
         )
     })?;

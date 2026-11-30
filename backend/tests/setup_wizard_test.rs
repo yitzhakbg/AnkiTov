@@ -49,7 +49,7 @@ fn setup_payload(username: &str, email: &str, password: &str) -> Value {
 /// A fresh (zero-user) DB is in setup mode.
 #[tokio::test]
 async fn setup_status_true_when_no_admins() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get("/api/v1/setup/status").await;
         assert_eq!(
             resp.status_code(),
@@ -77,7 +77,7 @@ async fn setup_status_true_when_no_admins() {
 /// the status flips to `setup_required: false`.
 #[tokio::test]
 async fn setup_creates_admin_and_flips_status() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Create the admin.
         let resp = server
             .post("/api/v1/setup")
@@ -147,7 +147,7 @@ async fn setup_creates_admin_and_flips_status() {
 /// a second admin.
 #[tokio::test]
 async fn setup_second_post_is_409() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let first = server
             .post("/api/v1/setup")
             .json(&setup_payload(
@@ -182,7 +182,7 @@ async fn setup_second_post_is_409() {
 /// transaction, so the loser is rejected rather than double-creating.
 #[tokio::test]
 async fn setup_concurrent_double_post_creates_exactly_one_admin() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Same payload on both — the loser must fail on the guard or the
         // unique constraint, never succeed.
         let payload = setup_payload(
@@ -228,7 +228,7 @@ async fn setup_concurrent_double_post_creates_exactly_one_admin() {
 /// fields (same two-layer behavior as `/auth/login` — canary friction F6).
 #[tokio::test]
 async fn setup_rejects_missing_fields() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         // Absent fields → 422 at the extractor.
         let resp = server
             .post("/api/v1/setup")
@@ -265,7 +265,7 @@ async fn setup_rejects_missing_fields() {
 /// A short password is rejected with 400 (same rule as registration).
 #[tokio::test]
 async fn setup_rejects_short_password() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server
             .post("/api/v1/setup")
             .json(&setup_payload(
@@ -286,19 +286,21 @@ async fn setup_rejects_short_password() {
 }
 
 /// A duplicate email is rejected with 409 — even when no admin exists yet
-/// (e.g. a teacher self-registered first, then someone tries setup with the
+/// (e.g. a student self-registered first, then someone tries setup with the
 /// same email). No admin is created.
 #[tokio::test]
 async fn setup_rejects_duplicate_email() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
-        // Seed a teacher via public self-registration.
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        // Seed a student via public self-registration (post T-247 the public
+        // endpoint only mints students; the email being taken is all that
+        // matters for the duplicate-409 path).
         let resp = server
             .post("/api/v1/auth/register")
             .json(&serde_json::json!({
                 "username": "seedteacher",
                 "email": "taken@example.com",
                 "password": "Sup3r-Secret-Passw0rd!",
-                "role": "teacher"
+                "role": "student"
             }))
             .await;
         assert_eq!(resp.status_code(), axum::http::StatusCode::OK);

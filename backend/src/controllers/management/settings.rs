@@ -59,7 +59,7 @@ pub async fn get_settings(
     Extension(actor): Extension<AuthUser>,
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
-    let _ = ensure_role(&actor, &["admin", "teacher"])?;
+    ensure_role(&actor, &["admin", "teacher"])?;
     let loaded = settings::load(&ctx.db).await?;
     format::json(SchoolSettingsResponse::from(loaded))
 }
@@ -75,7 +75,7 @@ pub async fn update_settings(
     State(ctx): State<AppContext>,
     Json(payload): Json<UpdateSettingsRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&actor, &["admin"])?;
+    ensure_role(&actor, &["admin"])?;
     let db = &ctx.db;
 
     // Validate everything first — a bad payload must write nothing.
@@ -126,6 +126,7 @@ fn bad_request(msg: String) -> loco_rs::Error {
         loco_rs::controller::ErrorDetail {
             error: Some("bad_request".into()),
             description: Some(msg),
+        errors: None,
         },
     )
 }

@@ -4,7 +4,7 @@ use loco_rs::testing;
 
 #[tokio::test]
 async fn dashboard_index_returns_html() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get("/dashboard/").await;
         assert_eq!(resp.status_code(), 200, "dashboard index should return 200");
 
@@ -31,7 +31,7 @@ async fn dashboard_index_returns_html() {
 
 #[tokio::test]
 async fn dashboard_health_returns_ok() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get("/dashboard/health").await;
         assert_eq!(
             resp.status_code(),
@@ -48,7 +48,7 @@ async fn dashboard_health_returns_ok() {
 
 #[tokio::test]
 async fn api_health_returns_json() {
-    testing::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
         let resp = server.get("/api/v1/health").await;
         assert_eq!(resp.status_code(), 200, "API health should return 200");
 

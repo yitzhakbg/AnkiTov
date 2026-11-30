@@ -153,7 +153,7 @@ pub async fn ensure_anki_running(port: u16) -> LaunchResult {
         Some(b) => b,
         None => {
             return LaunchResult::NotConfigured {
-                reason: format!("unsupported OS for headless Anki launch"),
+                reason: "unsupported OS for headless Anki launch".to_string(),
             }
         }
     };
@@ -177,7 +177,9 @@ pub async fn ensure_anki_running(port: u16) -> LaunchResult {
         c
     } else {
         let mut c = std::process::Command::new(binary);
-        c.env("QT_QPA_PLATFORM", "offscreen").arg("-b").arg(&base_dir);
+        c.env("QT_QPA_PLATFORM", "offscreen")
+            .arg("-b")
+            .arg(&base_dir);
         c
     };
     cmd.stdin(std::process::Stdio::null())

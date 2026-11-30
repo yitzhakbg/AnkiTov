@@ -625,12 +625,12 @@ fn revlog_heads(conn: &Connection, card_ids: &[i64]) -> Result<HashMap<i64, i64>
         let mut stmt = conn
             .prepare(&sql)
             .map_err(|e| FsrsStateError::Snapshot("revlog heads prep".into(), e))?;
-        let mut rows = stmt
+        let rows = stmt
             .query_map(rusqlite::params_from_iter(chunk.iter()), |row| {
                 Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
             })
             .map_err(|e| FsrsStateError::Snapshot("revlog heads exec".into(), e))?;
-        while let Some(row) = rows.next() {
+        for row in rows {
             let (cid, head) =
                 row.map_err(|e| FsrsStateError::Snapshot("revlog heads row".into(), e))?;
             out.insert(cid, head);
@@ -640,11 +640,11 @@ fn revlog_heads(conn: &Connection, card_ids: &[i64]) -> Result<HashMap<i64, i64>
 }
 
 /// Per-card revlog rows `(id, ease, type)` ordered by `id` ascending.
-fn revlog_rows_for(
-    conn: &Connection,
-    card_ids: &[i64],
-) -> Result<HashMap<i64, Vec<(i64, i64, i64)>>, FsrsStateError> {
-    let mut out: HashMap<i64, Vec<(i64, i64, i64)>> = HashMap::new();
+/// Per-card revlog rows `(id, ease, type)` ordered by `id` ascending.
+type RevlogRows = HashMap<i64, Vec<(i64, i64, i64)>>;
+
+fn revlog_rows_for(conn: &Connection, card_ids: &[i64]) -> Result<RevlogRows, FsrsStateError> {
+    let mut out: RevlogRows = HashMap::new();
     for chunk in card_ids.chunks(SQL_CHUNK) {
         let sql = format!(
             "SELECT id, cid, ease, type FROM revlog WHERE cid IN ({}) ORDER BY cid, id",
@@ -653,7 +653,7 @@ fn revlog_rows_for(
         let mut stmt = conn
             .prepare(&sql)
             .map_err(|e| FsrsStateError::Snapshot("revlog rows prep".into(), e))?;
-        let mut rows = stmt
+        let rows = stmt
             .query_map(rusqlite::params_from_iter(chunk.iter()), |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
@@ -663,7 +663,7 @@ fn revlog_rows_for(
                 ))
             })
             .map_err(|e| FsrsStateError::Snapshot("revlog rows exec".into(), e))?;
-        while let Some(row) = rows.next() {
+        for row in rows {
             let (id, cid, ease, rtype) =
                 row.map_err(|e| FsrsStateError::Snapshot("revlog rows row".into(), e))?;
             out.entry(cid).or_default().push((id, ease, rtype));
@@ -687,7 +687,7 @@ fn card_scheduling_facts(
         let mut stmt = conn
             .prepare(&sql)
             .map_err(|e| FsrsStateError::Snapshot("cards facts prep".into(), e))?;
-        let mut rows = stmt
+        let rows = stmt
             .query_map(rusqlite::params_from_iter(chunk.iter()), |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
@@ -697,7 +697,7 @@ fn card_scheduling_facts(
                 ))
             })
             .map_err(|e| FsrsStateError::Snapshot("cards facts exec".into(), e))?;
-        while let Some(row) = rows.next() {
+        for row in rows {
             let (id, card_type, ivl, factor) =
                 row.map_err(|e| FsrsStateError::Snapshot("cards facts row".into(), e))?;
             out.insert(

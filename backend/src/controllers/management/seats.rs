@@ -32,7 +32,7 @@ fn seat_json(info: &crate::services::seat_manager::SeatInfo) -> serde_json::Valu
     })
 }
 
-/// POST /management/seats/:student/start — spawn (or report) a student seat.
+/// POST /management/seats/{student}/start — spawn (or report) a student seat.
 #[utoipa::path(
     post,
     path = "/management/seats/{student}/start",
@@ -45,7 +45,7 @@ pub async fn start(
     State(ctx): State<AppContext>,
     axum::extract::Path(student): axum::extract::Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     // Per-student seat profile (owner decision 2026-11-23): kiosk level
     // lives on users.kiosk_level; the email feeds telemetry attribution.
     // SeatManager itself stays DB-free — the controller resolves and passes.
@@ -57,7 +57,9 @@ pub async fn start(
         ..SeatLaunch::default()
     };
     match SeatManager::global().start_seat(&student, &launch).await {
-        Ok(info) => format::json(serde_json::json!({ "status": "running", "seat": seat_json(&info) })),
+        Ok(info) => {
+            format::json(serde_json::json!({ "status": "running", "seat": seat_json(&info) }))
+        }
         Err(crate::services::seat_manager::SeatError::AlreadyRunning) => {
             // Idempotent: report the existing seat.
             let existing = SeatManager::global()
@@ -65,9 +67,9 @@ pub async fn start(
                 .into_iter()
                 .find(|s| s.student_id == student);
             match existing {
-                Some(info) => {
-                    format::json(serde_json::json!({ "status": "running", "seat": seat_json(&info) }))
-                }
+                Some(info) => format::json(
+                    serde_json::json!({ "status": "running", "seat": seat_json(&info) }),
+                ),
                 None => format::json(serde_json::json!({ "status": "running" })),
             }
         }
@@ -75,7 +77,7 @@ pub async fn start(
     }
 }
 
-/// DELETE /management/seats/:student — stop a student's seat.
+/// DELETE /management/seats/{student} — stop a student's seat.
 #[utoipa::path(
     delete,
     path = "/management/seats/{student}",
@@ -87,7 +89,7 @@ pub async fn stop(
     Extension(user): Extension<AuthUser>,
     axum::extract::Path(student): axum::extract::Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     match SeatManager::global().stop_seat(&student) {
         Ok(stopped) => format::json(serde_json::json!({ "status": "stopped", "stopped": stopped })),
         Err(e) => Err(loco_rs::Error::BadRequest(e.to_string())),
@@ -102,12 +104,9 @@ pub async fn stop(
     tag = "Management Console"
 )]
 pub async fn list(Extension(user): Extension<AuthUser>) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
-    let seats: Vec<serde_json::Value> = SeatManager::global()
-        .list()
-        .iter()
-        .map(seat_json)
-        .collect();
+    ensure_role(&user, &["teacher", "admin"])?;
+    let seats: Vec<serde_json::Value> =
+        SeatManager::global().list().iter().map(seat_json).collect();
     format::json(serde_json::json!({ "seats": seats, "count": seats.len() }))
 }
 
@@ -115,8 +114,8 @@ pub fn routes() -> Routes {
     Routes::new()
         .prefix("/management/seats")
         .add("/", get(list))
-        .add("/:student/start", post(start))
-        .add("/:student", delete(stop))
+        .add("/{student}/start", post(start))
+        .add("/{student}", delete(stop))
 }
 
 /// Resolve a student's seat settings from the DB: `(kiosk_level, email)`.

@@ -35,7 +35,6 @@ use rig::completion::Prompt;
 use rig::providers::deepseek;
 use rig::providers::openai;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use utoipa::ToSchema;
 
 /// Default TypeSafe System One (Jev) evaluation endpoint.
@@ -67,8 +66,10 @@ pub struct JevQuestion {
 /// Discriminator for the three Jev primitives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum JevQuestionType {
     /// Probability of a condition holding (0.0..=1.0).
+    #[default]
     Noul,
     /// Pick one label from a fixed set of options.
     Choice,
@@ -84,12 +85,6 @@ impl JevQuestionType {
             JevQuestionType::Choice => "choice",
             JevQuestionType::Score => "score",
         }
-    }
-}
-
-impl Default for JevQuestionType {
-    fn default() -> Self {
-        JevQuestionType::Noul
     }
 }
 
@@ -215,7 +210,7 @@ pub async fn translate_human_to_jev(prompt: &str, state: &serde_json::Value) -> 
     let user_content = if state.is_null() {
         format!("PROMPT: {prompt}\n\nSTATE: (none)")
     } else {
-        format!("PROMPT: {prompt}\n\nSTATE: {}", state.to_string())
+        format!("PROMPT: {prompt}\n\nSTATE: {}", state)
     };
 
     let llm_request = match call_llm_for_request(HUMAN_TO_JEV_PREAMBLE, &user_content).await {
@@ -446,6 +441,7 @@ pub fn build_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn noul_request_roundtrips() {

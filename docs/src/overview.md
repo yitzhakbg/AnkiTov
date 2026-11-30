@@ -19,7 +19,7 @@ Anki integration assets.
 
 Goose is the separate development operator, not an AnkiTov runtime component.
 Terax, Jujutsu, Goose recipes/extensions, TaskLite, codebase-memory-mcp,
-LanceDB/Librarian, and DeepSeek Code Review are Goose-side development tools.
+and LanceDB/Librarian are Goose-side development tools.
 
 Rig belongs to AnkiTov, not Goose:
 

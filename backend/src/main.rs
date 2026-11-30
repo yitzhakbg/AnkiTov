@@ -46,49 +46,6 @@ fn is_start_invocation() -> bool {
 /// Mirror of `loco_rs::cli::main`'s `Start` branch (same flags, same boot flow),
 /// printing the AnkiTov banner instead of loco's art. Loco's own banner is
 /// suppressed by passing `no_banner = true` to `boot::start`.
-/// Minimal stand-in for loco's private `logger::init` (loco-rs 0.11 keeps the
-/// `logger` module private, so `cli::main`'s fallback is unreachable from the
-/// app crate). Mirrors loco's stdout path exactly for our configs: a stdout fmt
-/// layer + the same env-filter rules (RUST_LOG → `override_filter` → module
-/// whitelist + app level). Neither development.yaml nor production.yaml sets
-/// `logger.file_appender` (loco 0.11 schema), so stdout-only is faithful; if a
-/// file appender is ever configured, extend this or route `start` back through
-/// `loco_rs::cli::main`.
-fn init_stdout_logger(config: &loco_rs::config::Logger) {
-    use loco_rs::app::Hooks;
-    use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Layer};
-
-    /// Mirrors loco-rs 0.11.2 `logger::MODULE_WHITELIST`.
-    const MODULE_WHITELIST: &[&str] =
-        &["loco_rs", "sea_orm_migration", "tower_http", "sqlx::query", "sidekiq"];
-
-    let level = config.level.to_string();
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        // loco's Format/LogLevel enums live in its private `logger` module and
-        // cannot be named or matched from here — route on the Debug spelling.
-        let resolved = match config.override_filter.as_ref() {
-            Some(f) => EnvFilter::try_new(f.clone()),
-            None => EnvFilter::try_new(
-                MODULE_WHITELIST
-                    .iter()
-                    .map(|m| format!("{m}={level}"))
-                    .chain(std::iter::once(format!("{}={}", App::app_name(), level)))
-                    .collect::<Vec<_>>()
-                    .join(","),
-            ),
-        };
-        resolved.expect("logger initialization failed")
-    });
-
-    let fmt_layer = match format!("{:?}", config.format).as_str() {
-        "Pretty" => tracing_subscriber::fmt::layer().pretty().with_ansi(true).boxed(),
-        "Json" => tracing_subscriber::fmt::layer().json().with_ansi(true).boxed(),
-        _ => tracing_subscriber::fmt::layer().compact().with_ansi(true).boxed(),
-    };
-
-    tracing_subscriber::registry().with(fmt_layer).with(filter).init();
-}
-
 async fn start_with_ankitov_banner() -> loco_rs::Result<()> {
     use clap::Parser;
     use loco_rs::app::Hooks;
@@ -130,15 +87,17 @@ async fn start_with_ankitov_banner() -> loco_rs::Result<()> {
     }
 
     let cli = StartCli::parse();
-    let environment: Environment = cli
-        .environment
-        .unwrap_or_else(resolve_from_env)
-        .into();
+    let environment: Environment = cli.environment.unwrap_or_else(resolve_from_env).into();
 
+    // loco-rs 1.4: mirror `loco_rs::cli::main` — load the config, build an
+    // AppContext (loco's logger init hook now takes the context), then pass
+    // the config into `create_app`. Loco's `logger` module is public in 1.x,
+    // so the fallback uses upstream's own init instead of the hand-rolled
+    // stdout logger the 0.11 build needed.
     let config = environment.load()?;
-
-    if !App::init_logger(&config, &environment)? {
-        init_stdout_logger(&config.logger);
+    let app_context = loco_rs::boot::create_context::<App>(&environment, config).await?;
+    if !App::init_logger(&app_context)? {
+        loco_rs::logger::init::<App>(&app_context.config.logger)?;
     }
 
     let (worker, server_and_worker, binding, port, no_banner) = match cli.command {
@@ -152,16 +111,17 @@ async fn start_with_ankitov_banner() -> loco_rs::Result<()> {
     };
 
     let start_mode = if worker {
-        StartMode::WorkerOnly
+        // loco-rs 1.4: WorkerOnly carries worker-tag filters.
+        StartMode::WorkerOnly { tags: vec![] }
     } else if server_and_worker {
         StartMode::ServerAndWorker
     } else {
         StartMode::ServerOnly
     };
 
-    let boot_result = create_app::<App, Migrator>(start_mode, &environment).await?;
+    let boot_result = create_app::<App, Migrator>(start_mode, &environment, app_context.config).await?;
     let serve_params = ServeParams {
-        port: port.map_or(boot_result.app_context.config.server.port, |p| p),
+        port: port.unwrap_or(boot_result.app_context.config.server.port),
         binding: binding
             .unwrap_or_else(|| boot_result.app_context.config.server.binding.to_string()),
     };

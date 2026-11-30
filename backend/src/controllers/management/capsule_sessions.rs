@@ -26,8 +26,8 @@ pub fn routes() -> Routes {
         .prefix("/management/capsule-sessions")
         .add("/generate", post(generate_session))
         .add("/", get(list_sessions))
-        .add("/:session_id", get(get_session))
-        .add("/:session_id/deliver", post(deliver_session))
+        .add("/{session_id}", get(get_session))
+        .add("/{session_id}/deliver", post(deliver_session))
 }
 
 // ---------------------------------------------------------------------------
@@ -166,7 +166,7 @@ pub async fn generate_session(
     State(ctx): State<AppContext>,
     Json(payload): Json<GenerateCapsuleRequest>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!(
         "Generating capsule for student {} (week: {})",
         payload.student_id,
@@ -238,7 +238,7 @@ pub async fn deliver_session(
     State(ctx): State<AppContext>,
     Path(session_id): Path<String>,
 ) -> Result<Response> {
-    let _ = ensure_role(&user, &["teacher", "admin"])?;
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
 
     // Find the capsule session
