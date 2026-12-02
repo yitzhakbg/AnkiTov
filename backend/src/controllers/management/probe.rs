@@ -3,13 +3,16 @@
 //! These are internal tooling endpoints used during development to diagnose
 //! database and routing issues. They are NOT part of the public API.
 
+use axum::Extension;
 use loco_rs::{app::AppContext, prelude::*};
 use sea_orm::entity::ActiveModelTrait;
 use sea_orm::ActiveValue;
 use serde::Deserialize;
 use utoipa::ToSchema;
 
+use crate::middleware::auth::AuthUser;
 use crate::models::entities::deck as deck_entity;
+use crate::services::scope;
 
 /// Routes for probe endpoints.
 pub fn routes() -> Routes {
@@ -32,7 +35,6 @@ pub fn routes() -> Routes {
     "card_count": 42,
     "file_size_bytes": 1024,
     "checksum_sha256": "a".repeat(64),
-    "uploaded_by": "00000000-0000-0000-0000-000000000000",
     "created_at": 1751078400,
     "updated_at": 1751078400
 }))]
@@ -41,7 +43,6 @@ pub(crate) struct DeckProbeRequest {
     card_count: Option<i32>,
     file_size_bytes: Option<i64>,
     checksum_sha256: Option<String>,
-    uploaded_by: Option<String>,
     created_at: Option<i64>,
     updated_at: Option<i64>,
 }
@@ -63,6 +64,7 @@ pub(crate) struct DeckProbeRequest {
     tag = "PROBE"
 )]
 pub(crate) async fn deck_insert(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Json(payload): Json<DeckProbeRequest>,
 ) -> Result<Response> {
@@ -79,9 +81,11 @@ pub(crate) async fn deck_insert(
         card_count: Set(payload.card_count.unwrap_or(0)),
         file_size_bytes: Set(payload.file_size_bytes.unwrap_or(0)),
         checksum_sha256: Set(payload.checksum_sha256.unwrap_or_else(|| "x".repeat(64))),
-        uploaded_by: Set(payload
-            .uploaded_by
-            .unwrap_or_else(|| uuid::Uuid::nil().to_string())),
+        // Ownership is always the authenticated caller: an unowned row would
+        // be invisible to every teacher under S2d scoping (T-248), and a
+        // caller-supplied owner would let one teacher plant rows in another
+        // teacher's catalogue.
+        uploaded_by: Set(scope::owner_id(&user)),
         created_at: Set(payload.created_at.unwrap_or(now)),
         updated_at: Set(payload.updated_at.unwrap_or(now)),
         package_file: ActiveValue::NotSet,
@@ -110,6 +114,7 @@ pub(crate) async fn deck_insert(
     tag = "PROBE"
 )]
 pub(crate) async fn deck_insert_minimal(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Json(payload): Json<DeckProbeRequest>,
 ) -> Result<Response> {
@@ -123,7 +128,7 @@ pub(crate) async fn deck_insert_minimal(
         card_count: Set(0),
         file_size_bytes: Set(0),
         checksum_sha256: Set("x".repeat(64)),
-        uploaded_by: Set(uuid::Uuid::nil().to_string()),
+        uploaded_by: Set(scope::owner_id(&user)),
         created_at: Set(0),
         updated_at: Set(0),
         package_file: ActiveValue::NotSet,

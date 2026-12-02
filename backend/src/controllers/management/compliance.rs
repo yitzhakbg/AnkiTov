@@ -6,9 +6,21 @@
 //! - Identifying students falling behind
 //! - Verifying institutional adoption compliance
 //! - Triggering instructor interventions
+//!
+//! # Ownership scoping (T-248 S2c)
+//!
+//! Every route here aggregates student data, so every route is scoped through
+//! [`crate::services::scope`]: the weekly rollup and the student list cover
+//! only students actively enrolled in the caller's own classes (admins
+//! unscoped), and `GET /student/{id}` resolves the key and then requires
+//! visibility, answering `404` for a foreign student exactly as for an
+//! unknown one (no existence oracle).
 
+use crate::middleware::auth::{ensure_role, AuthUser};
 use crate::models::entities::capsule_session as cs_entity;
+use crate::services::scope;
 use axum::extract::{Path, Query, State};
+use axum::Extension;
 use loco_rs::{app::AppContext, prelude::*};
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 use serde::{Deserialize, Serialize};
@@ -86,8 +98,11 @@ fn default_per_page() -> u32 {
 )]
 pub async fn weekly_compliance(
     State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     Query(params): Query<ComplianceQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
+    let visible = scope::student_scope(&ctx.db, &user).await?;
     let week = params.session_week.unwrap_or_else(|| {
         use chrono::Datelike;
         let now = chrono::Utc::now();
@@ -97,14 +112,19 @@ pub async fn weekly_compliance(
 
     tracing::info!("Computing weekly compliance for {}", week);
 
-    // Query all completed sessions for this week, grouped by student
-    let sessions = cs_entity::Entity::find()
+    // Query all completed sessions for this week, grouped by student, scoped to
+    // the students the caller may aggregate over (empty set matches nothing).
+    let mut sessions_query = cs_entity::Entity::find()
         .filter(cs_entity::Column::SessionWeek.eq(&week))
         .filter(
             sea_orm::Condition::any()
                 .add(cs_entity::Column::Status.eq("completed"))
                 .add(cs_entity::Column::Status.eq("in_progress")),
-        )
+        );
+    if let Some(owned) = visible.student_id_filter(cs_entity::Column::StudentId) {
+        sessions_query = sessions_query.filter(owned);
+    }
+    let sessions = sessions_query
         .order_by_asc(cs_entity::Column::StudentId)
         .all(&ctx.db)
         .await
@@ -186,8 +206,11 @@ pub async fn weekly_compliance(
 )]
 pub async fn list_students(
     State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     Query(params): Query<StudentSearchQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
+    let visible = scope::student_scope(&ctx.db, &user).await?;
     tracing::info!("Listing students (search: {:?})", params.q);
 
     use sea_orm::QuerySelect;
@@ -197,6 +220,11 @@ pub async fn list_students(
         .column(cs_entity::Column::StudentId)
         .distinct()
         .order_by_asc(cs_entity::Column::StudentId);
+
+    // Scope first: `q` may narrow within the caller's students, never widen.
+    if let Some(owned) = visible.student_id_filter(cs_entity::Column::StudentId) {
+        query = query.filter(owned);
+    }
 
     if let Some(ref q) = params.q {
         let pattern = format!("%{}%", q);
@@ -219,23 +247,37 @@ pub struct StudentSearchQuery {
 }
 
 /// Get compliance history for a specific student across all weeks.
+///
+/// `{student_id}` accepts a numeric user id or a username. A student the
+/// caller cannot see answers `404` — the same response an unknown id
+/// produces (no existence oracle; see `services::scope` module docs).
 #[utoipa::path(
     get,
     path = "/management/compliance/student/{student_id}",
-    params(("student_id" = String, Path, description = "Student ID")),
+    params(("student_id" = String, Path, description = "Student ID or username")),
     responses(
-        (status = 200, description = "Student compliance history")
+        (status = 200, description = "Student compliance history"),
+        (status = 404, description = "Unknown or out-of-scope student")
     ),
     tag = TAG
 )]
 pub async fn student_compliance(
     State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     Path(student_id): Path<String>,
 ) -> Result<Response> {
-    tracing::info!("Fetching compliance history for student {}", student_id);
+    ensure_role(&user, &["teacher", "admin"])?;
+
+    // Resolve the reference (numeric id or username) to a real student, then
+    // require visibility: foreign and unknown keys both fail as 404.
+    let student = scope::resolve_student_key(&ctx.db, &student_id).await?;
+    scope::require_student_visible(&ctx.db, &user, student.id).await?;
+    let student_key = student.id.to_string();
+
+    tracing::info!("Fetching compliance history for student {}", student_key);
 
     let sessions = cs_entity::Entity::find()
-        .filter(cs_entity::Column::StudentId.eq(&student_id))
+        .filter(cs_entity::Column::StudentId.eq(&student_key))
         .order_by_desc(cs_entity::Column::SessionWeek)
         .all(&ctx.db)
         .await
@@ -253,7 +295,7 @@ pub async fn student_compliance(
             week_map
                 .entry(s.session_week.clone())
                 .or_insert_with(|| StudentComplianceRecord {
-                    student_id: student_id.clone(),
+                    student_id: student_key.clone(),
                     session_week: s.session_week.clone(),
                     sessions_completed: 0,
                     sessions_target: s.n_value,

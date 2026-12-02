@@ -182,7 +182,8 @@ fn compute_single_track_health(
             "SELECT COUNT(*) FROM cards c JOIN notes n ON c.nid = n.id \
              WHERE {tag_filter} AND c.type = 2 AND c.due <= {today_day} AND c.queue != 0"
         );
-        conn.query_row(&stmt, [], |row| row.get::<_, i64>(0).map(|v| v as u64)).unwrap_or(0)
+        conn.query_row(&stmt, [], |row| row.get::<_, i64>(0).map(|v| v as u64))
+            .unwrap_or(0)
     };
 
     // 7-day retention from revlog (ease 3 or 4 = correct)
@@ -195,7 +196,10 @@ fn compute_single_track_health(
              WHERE {tag_filter} AND r.id >= {seven_days_ago_ms}"
         );
         conn.query_row(&stmt, [], |row| {
-            Ok((row.get::<_, i64>(0).map(|v| v as u64)?, row.get::<_, i64>(1).map(|v| v as u64)?))
+            Ok((
+                row.get::<_, i64>(0).map(|v| v as u64)?,
+                row.get::<_, i64>(1).map(|v| v as u64)?,
+            ))
         })
         .unwrap_or((0, 0))
     };

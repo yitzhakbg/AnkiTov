@@ -17,6 +17,8 @@
 //! LEAK does not fail the gate.
 
 use loco_rs::testing;
+
+mod auth_seed;
 use serde_json::{json, Value};
 
 /// Parse a response body as JSON, panicking with the raw body on failure.
@@ -28,12 +30,12 @@ fn json_body(text: &str) -> Value {
 }
 
 fn teacher_token() -> String {
-    backend::services::auth::encode_token(881, "teacher", "gap-teacher@example.edu", 86400)
+    backend::services::auth::encode_token(881, "teacher", "gap-teacher@example.edu", 0, 86400)
         .expect("mint teacher token")
 }
 
 fn student_token() -> String {
-    backend::services::auth::encode_token(883, "student", "gap-student@example.edu", 86400)
+    backend::services::auth::encode_token(883, "student", "gap-student@example.edu", 0, 86400)
         .expect("mint student token")
 }
 
@@ -43,7 +45,15 @@ fn student_token() -> String {
 
 #[tokio::test]
 async fn auth_login_and_change_password_flow() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         // Register a fresh user.
         let reg = server
             .post("/api/v1/auth/register")
@@ -130,7 +140,15 @@ async fn auth_login_and_change_password_flow() {
 
 #[tokio::test]
 async fn probe_diagnostic_routes() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
         for route in [
             "/api/v1/management/probe/health",
@@ -163,10 +181,18 @@ async fn probe_diagnostic_routes() {
 
 #[tokio::test]
 async fn students_scan_playground_and_create_profiles() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
-        // scan-playground against the real playground (query-param path).
+        // scan-playground against the real playground (default root).
         let scan = server
             .get("/api/v1/management/students/scan-playground")
             .add_header("Authorization", auth.clone())
@@ -179,14 +205,17 @@ async fn students_scan_playground_and_create_profiles() {
             scan.text()
         );
 
-        // create-profiles into an isolated temp base (never the real playground).
-        let tmp = tempfile::TempDir::new().expect("tempdir");
+        // create-profiles into an isolated in-root base. T-248 S2b clamps
+        // `base_path`/`?path=` to the student-profiles root (absolute and
+        // escaping paths are 400 now), so the isolated base is a relative
+        // path inside it; it is removed again below.
+        let base = "gap-test-students";
         let create = server
             .post("/api/v1/management/students/create-profiles")
             .add_header("Authorization", auth.clone())
             .json(&json!({
                 "names": ["Gap Test Student"],
-                "base_path": tmp.path().display().to_string(),
+                "base_path": base,
                 "copy_demo_collection": false
             }))
             .await;
@@ -206,7 +235,7 @@ async fn students_scan_playground_and_create_profiles() {
         let scan2 = server
             .get(&format!(
                 "/api/v1/management/students/scan-playground?path={}",
-                urlencoding_escape(tmp.path().display().to_string())
+                urlencoding_escape(base.to_string())
             ))
             .add_header("Authorization", auth)
             .await;
@@ -216,6 +245,9 @@ async fn students_scan_playground_and_create_profiles() {
             scan2_text.contains("Gap Test Student"),
             "scan after create-profiles must list the new profile, got: {scan2_text}"
         );
+
+        // Best-effort cleanup of the in-root test base (gitignored anyway).
+        let _ = std::fs::remove_dir_all(std::path::Path::new("AnkiPlayGround").join(base));
     })
     .await;
 }
@@ -232,7 +264,15 @@ fn urlencoding_escape(s: String) -> String {
 
 #[tokio::test]
 async fn tracks_id_crud_lifecycle() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         let create = server
@@ -321,7 +361,15 @@ async fn tracks_id_crud_lifecycle() {
 
 #[tokio::test]
 async fn decks_track_bind_unbind_contract() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         // Create a real track so the bind target exists.
@@ -377,7 +425,15 @@ async fn decks_track_bind_unbind_contract() {
 
 #[tokio::test]
 async fn classes_generate_sessions_and_code_enroll() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         // Create a class to obtain a real class_code.
@@ -466,7 +522,15 @@ async fn classes_generate_sessions_and_code_enroll() {
 
 #[tokio::test]
 async fn compliance_weekly_and_students_list() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         let weekly = server
@@ -499,7 +563,15 @@ async fn compliance_weekly_and_students_list() {
 
 #[tokio::test]
 async fn addons_surface() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         // GET list
@@ -572,7 +644,15 @@ async fn addons_surface() {
 
 #[tokio::test]
 async fn jev_translator_routes() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         // human-to-jev — local translation, no API key required.
@@ -656,7 +736,15 @@ async fn jev_translator_routes() {
 
 #[tokio::test]
 async fn stats_routes() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         let stats = server
@@ -689,7 +777,15 @@ async fn stats_routes() {
 
 #[tokio::test]
 async fn sync_stream_route_registered() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         // `/sync/stream` is a WebSocket upgrade fed by a broadcast sender that
         // is installed by the live-server bootstrap (not the test harness).
         // Contract here: the route is REGISTERED — a plain GET must not 404.
@@ -711,7 +807,15 @@ async fn sync_stream_route_registered() {
 
 #[tokio::test]
 async fn dashboard_static_assets_served() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (881, "gap-teacher@example.edu", "teacher"),
+                (883, "gap-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let assets = [
             ("/dashboard/i18n.js", "javascript"),
             ("/dashboard/rtl.css", "css"),

@@ -403,11 +403,28 @@ pub async fn enroll_students(
     // T-248: enrolling writes into a class — owner or admin only.
     crate::services::scope::require_class_owner(db, &user, &id).await?;
 
-    for student_id in &payload.student_ids {
+    // T-248 S2b: fail closed — every student key must resolve to a real
+    // student (numeric id or username slug) BEFORE any enrollment row is
+    // written, so a batch containing an unknown or non-student key is
+    // rejected whole (404) with no partial state. The stored key is the
+    // canonical numeric user id, consistent with the student-visibility
+    // guard used by the students routes.
+    let mut resolved = Vec::with_capacity(payload.student_ids.len());
+    for key in &payload.student_ids {
+        let student = crate::services::scope::resolve_student_key(db, key).await?;
+        // B-0060: enrollment takeover rule — a teacher may enroll only a
+        // student already actively enrolled in one of their own classes, or
+        // one not actively enrolled anywhere; a student held by another
+        // teacher is 404 (same as unknown). Admins are unscoped.
+        crate::services::scope::require_student_enrollable(db, &user, &student).await?;
+        resolved.push(student);
+    }
+
+    for student in &resolved {
         let active_model = class_enrollment::ActiveModel {
             id: sea_orm::ActiveValue::NotSet,
             class_id: sea_orm::ActiveValue::Set(id.clone()),
-            student_id: sea_orm::ActiveValue::Set(student_id.clone()),
+            student_id: sea_orm::ActiveValue::Set(student.id.to_string()),
             enrolled_at: sea_orm::ActiveValue::Set(now),
             active: sea_orm::ActiveValue::Set(true),
             display_name: sea_orm::ActiveValue::Set(None),
@@ -419,7 +436,7 @@ pub async fn enroll_students(
             .await
         {
             Ok(_) => count += 1,
-            Err(e) => tracing::warn!("Failed to enroll student {}: {:?}", student_id, e),
+            Err(e) => tracing::warn!("Failed to enroll student {}: {:?}", student.id, e),
         }
     }
 

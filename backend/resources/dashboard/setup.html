@@ -376,10 +376,9 @@
       'use strict';
 
       var STEPS = ['welcome', 'admin', 'essentials', 'done'];
-      // The JWT minted by POST /api/v1/setup lives in memory only (same
-      // posture as the dashboard Session module) — it authorizes the
-      // essential-settings PUT below and is dropped when the page unloads.
-      var adminToken = null;
+      // POST /api/v1/setup answers with the HttpOnly session cookie (T-251
+      // S5), and same-origin fetch sends it automatically — the wizard holds
+      // no token at all, so a refresh mid-wizard simply reads the cookie.
 
       function $(id) { return document.getElementById(id); }
 
@@ -509,9 +508,8 @@
             })
           });
           if (resp.ok) {
-            var body = await resp.json().catch(function () { return {}; });
-            adminToken = body.token || null;
-            // Admin created — the setup endpoint is now atomically disabled.
+            // Admin created — the setup endpoint is now atomically disabled
+            // and the response set the session cookie for the settings step.
             showStep('essentials');
             return;
           }
@@ -557,7 +555,7 @@
         if (syncUrl) patch.sync_url = syncUrl;
 
         var headers = { 'Content-Type': 'application/json' };
-        if (adminToken) headers['Authorization'] = 'Bearer ' + adminToken;
+        // No Authorization header: the session cookie carries the identity.
 
         var btn = $('btn-essentials');
         var btnLabel = btn.textContent;
@@ -574,8 +572,9 @@
             return;
           }
           if (resp.status === 401) {
-            // The in-memory JWT is gone (tab slept or refreshed) — the
-            // friendly way out is Skip; settings stay editable later.
+            // The session cookie is gone or stale (expired, revoked, or the
+            // tab slept) — the friendly way out is Skip; settings stay
+            // editable later once the admin signs in again.
             showError('essentials-error', tr('setup.essentials.errorGeneric', 'Something went wrong — you can skip this step and change it later in Settings.'));
             return;
           }

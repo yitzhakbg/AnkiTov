@@ -24,6 +24,7 @@
 
 use axum::{
     extract::State,
+    http::StatusCode,
     routing::{get, post},
     Json,
 };
@@ -34,8 +35,11 @@ use sea_orm::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::controllers::auth::{
+    client_ip, cookie_is_secure, json_body_with_cookie, rate_limited_response,
+};
 use crate::models::entities::user;
-use crate::services::auth;
+use crate::services::{auth, rate_limit};
 
 // ---------------------------------------------------------------------------
 // Request / Response types
@@ -63,7 +67,7 @@ fn setup_completed_conflict() -> loco_rs::Error {
             description: Some(
                 "setup is already complete: an admin account exists; log in instead".into(),
             ),
-        errors: None,
+            errors: None,
         },
     )
 }
@@ -75,7 +79,7 @@ fn duplicate_conflict() -> loco_rs::Error {
         loco_rs::controller::ErrorDetail {
             error: Some("conflict".into()),
             description: Some("a user with this email or username already exists".into()),
-        errors: None,
+            errors: None,
         },
     )
 }
@@ -127,16 +131,39 @@ pub async fn status(State(ctx): State<AppContext>) -> Result<Json<SetupStatusRes
     }))
 }
 
+/// Attempts allowed per client IP inside [`SETUP_RATE_WINDOW`]. The endpoint
+/// is one-shot (it 409s once an admin exists), so a tight per-IP budget only
+/// costs a legitimate operator a retry after a typo.
+const SETUP_IP_LIMIT: u32 = 10;
+/// Sliding window for the setup limiter.
+const SETUP_RATE_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Create the first (and only) admin account.
 ///
 /// Validation mirrors `/api/v1/auth/register`, but the role is forced to
 /// `admin` — this is the one public endpoint allowed to mint an admin, and
-/// only while zero admins exist. Returns a JWT (auto-login after setup).
+/// only while zero admins exist. Returns a JWT (auto-login after setup) and
+/// sets the session cookie, so the wizard needs no localStorage token.
 pub async fn create_admin(
     State(ctx): State<AppContext>,
-    Json(payload): Json<SetupRequest>,
-) -> Result<Json<crate::controllers::auth::AuthResponse>> {
+    req: axum::extract::Request,
+) -> Result<axum::http::Response<axum::body::Body>> {
     let db = &ctx.db;
+    let ip = client_ip(&req);
+    let secure_cookie = cookie_is_secure(req.headers());
+    let ip_key = format!("setup:ip:{ip}");
+
+    // Every attempt counts: the endpoint mints an admin, so it must not be
+    // hammered even though the transaction guard prevents a second admin.
+    if let Some(retry_after) = rate_limit::peek(&ip_key, SETUP_IP_LIMIT, SETUP_RATE_WINDOW) {
+        return Ok(rate_limited_response(retry_after));
+    }
+    rate_limit::record(&ip_key, SETUP_IP_LIMIT, SETUP_RATE_WINDOW);
+
+    let payload: SetupRequest = match crate::controllers::auth::parse_json_body(req).await {
+        Ok(p) => p,
+        Err(resp) => return Ok(*resp),
+    };
 
     // Validate required fields (same rules as public registration).
     if payload.username.trim().is_empty()
@@ -153,10 +180,14 @@ pub async fn create_admin(
         ));
     }
 
-    let password_hash = auth::hash_password(&payload.password).map_err(|e| {
-        tracing::error!("Password hashing failed during setup: {e:?}");
-        loco_rs::Error::InternalServerError
-    })?;
+    // bcrypt is CPU-bound: run it off the async runtime so a slow hash cannot
+    // stall concurrent requests (T-251 S5).
+    let password_hash = auth::hash_password_async(payload.password.clone())
+        .await
+        .map_err(|e| {
+            tracing::error!("Password hashing failed during setup: {e}");
+            loco_rs::Error::InternalServerError
+        })?;
     let now = chrono::Utc::now().timestamp();
 
     // Race-safe guard: the empty-admins check and the insert run inside ONE
@@ -188,19 +219,30 @@ pub async fn create_admin(
         .await
         .map_err(map_txn_error)?;
 
-    // Issue JWT (24h expiry), same contract as register/login.
-    let token = auth::encode_token(inserted.id, "admin", &inserted.email, 86400).map_err(|e| {
+    // Issue JWT (24h expiry), same contract as register/login, stamped with
+    // the row's token_version so the generic middleware can revoke it.
+    let token = auth::encode_token(
+        inserted.id,
+        "admin",
+        &inserted.email,
+        inserted.token_version,
+        auth::SESSION_TTL_SECS,
+    )
+    .map_err(|e| {
         tracing::error!("JWT issuance failed during setup: {e:?}");
         loco_rs::Error::InternalServerError
     })?;
 
-    Ok(Json(crate::controllers::auth::AuthResponse {
-        token,
+    let response = crate::controllers::auth::AuthResponse {
         user_id: inserted.id,
         username: inserted.username,
         email: inserted.email,
         role: "admin".to_string(),
-    }))
+        token: token.clone(),
+    };
+    let body = serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string());
+    let cookie = auth::session_cookie(&token, secure_cookie);
+    Ok(json_body_with_cookie(StatusCode::OK, body, cookie))
 }
 
 /// Route table for the setup API (registered in `app.rs` beside `auth`).

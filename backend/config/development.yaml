@@ -32,3 +32,18 @@ database:
 
 workers:
   mode: BackgroundAsync
+
+# Content-Security-Policy mode for the served dashboard (T-249b).
+#
+# The policy itself is built by `backend/src/middleware/csp.rs`: `script-src`
+# carries a sha256 for every inline <script> and inline handler the dashboards
+# ship, computed from the embedded HTML at startup, so editing
+# `backend/resources/dashboard/*.html` needs only a restart — no build step.
+#
+# `enforce: true` (the default, also used when this block or key is absent)
+# sends the enforcing `Content-Security-Policy` header. Set it to `false` to
+# send the SAME policy as `Content-Security-Policy-Report-Only` for one release,
+# which reports violations without blocking anything.
+settings:
+  csp:
+    enforce: true

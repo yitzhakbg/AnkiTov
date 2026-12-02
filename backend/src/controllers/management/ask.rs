@@ -10,13 +10,40 @@
 //! - `retention_drop` — "practice dropped off", "retention fell"
 //! - `deck_health` — "how are my decks doing", "deck health"
 //! - `recent_exceptions` — "show exceptions", "problems detected"
+//!
+//! # Ownership scoping (T-248 S2f)
+//!
+//! The chatbox is an authenticated management surface: every intent reads, but
+//! none writes, so there is no action an answer can take on another tenant's
+//! data. Reads are scoped through [`crate::services::scope`]:
+//!
+//! - The four exception-driven intents (`struggling_students`,
+//!   `retention_drop`, `deck_health`, `recent_exceptions`) and
+//!   `missed_practice` filter their rows by
+//!   [`crate::services::scope::StudentScope::student_id_filter`], so a teacher
+//!   only ever sees the students actively enrolled in their own classes. A
+//!   teacher asking about a foreign class or student gets the same answer as
+//!   for one that does not exist (empty), never a 403 — no existence oracle.
+//! - `count_question` counts students and classes inside the caller's scope and
+//!   reports "teachers" as the caller themselves for a teacher. The shared deck
+//!   library stays school-wide (S2d deliberately keeps deck reads unscoped —
+//!   decks are a shared resource, and the counts must match what the Decks tab
+//!   shows).
+//! - Admins stay unscoped (`StudentScope::All`, `class_scope` = all).
+//!
+//! Scoping is a SQL filter applied *after* intent parsing. The prompt only ever
+//! contains the teacher's own free text: roster nicknames and class names never
+//! reach the NLU, and an instruction embedded in either cannot widen the query
+//! (pinned by `ask_prompt_injection_does_not_widen_scope`).
 
+use crate::middleware::auth::{ensure_role, AuthUser};
 use crate::models::entities::retention_exception as ret_exception_entity;
 use crate::models::entities::sync_status as sync_entity;
 use crate::models::entities::{class, deck, user};
 use crate::models::management::{AskQuery, AskResponse, AskRow};
-use crate::services::rig_nlu;
+use crate::services::{rig_nlu, scope};
 use axum::extract::State;
+use axum::Extension;
 use axum::Json;
 use loco_rs::{app::AppContext, prelude::*};
 use sea_orm::{ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect};
@@ -38,21 +65,34 @@ pub fn routes() -> Routes {
     ),
     tag = TAG
 )]
-pub async fn ask(State(ctx): State<AppContext>, Json(payload): Json<AskQuery>) -> Result<Response> {
+pub async fn ask(
+    State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
+    Json(payload): Json<AskQuery>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
+
     tracing::info!("Rig chatbox query: {}", payload.query);
 
     // ── Intent Detection (Rig NLU → Keyword Fallback) ──────────────
     let nlu = rig_nlu::parse_query(&payload.query).await;
     let q_lower = payload.query.to_lowercase();
 
+    // Ownership scope, computed once and applied to every read below. For an
+    // admin this is `StudentScope::All` (no filter); for a teacher it is the
+    // set of students actively enrolled in that teacher's own classes.
+    let visible = scope::student_scope(&ctx.db, &user).await?;
+
     // ── Query Execution ────────────────────────────────────────────
     let mut response = match nlu.intent.as_str() {
-        "struggling_students" => struggling_students(&ctx, &q_lower).await?,
-        "missed_practice" => missed_practice(&ctx, nlu.time_window_days.unwrap_or(2)).await?,
-        "retention_drop" => retention_drop(&ctx, &q_lower).await?,
-        "deck_health" => deck_health(&ctx).await?,
-        "recent_exceptions" => recent_exceptions(&ctx).await?,
-        "count_question" => count_question(&ctx, &q_lower).await?,
+        "struggling_students" => struggling_students(&ctx, &q_lower, &visible).await?,
+        "missed_practice" => {
+            missed_practice(&ctx, nlu.time_window_days.unwrap_or(2), &visible).await?
+        }
+        "retention_drop" => retention_drop(&ctx, &q_lower, &visible).await?,
+        "deck_health" => deck_health(&ctx, &visible).await?,
+        "recent_exceptions" => recent_exceptions(&ctx, &visible).await?,
+        "count_question" => count_question(&ctx, &q_lower, &user, &visible).await?,
         "decks" => unknown_intent(&payload.query),
         _ => unknown_intent(&payload.query),
     };
@@ -68,15 +108,21 @@ pub async fn ask(State(ctx): State<AppContext>, Json(payload): Json<AskQuery>) -
 // ── Intent Handlers ─────────────────────────────────────────────────
 
 /// Students with active retention exceptions — "who's having trouble?"
-async fn struggling_students(ctx: &AppContext, q: &str) -> Result<AskResponse> {
+async fn struggling_students(
+    ctx: &AppContext,
+    q: &str,
+    visible: &scope::StudentScope,
+) -> Result<AskResponse> {
     // Extract optional subject filter from query
     let subject_filter = extract_subject(q);
 
-    let mut query = ret_exception_entity::Entity::find()
+    let mut find = ret_exception_entity::Entity::find()
         .filter(ret_exception_entity::Column::ResolvedAt.is_null())
-        .order_by_asc(ret_exception_entity::Column::RetentionRate)
-        .all(&ctx.db)
-        .await?;
+        .order_by_asc(ret_exception_entity::Column::RetentionRate);
+    if let Some(cond) = visible.student_id_filter(ret_exception_entity::Column::UserId) {
+        find = find.filter(cond);
+    }
+    let mut query = find.all(&ctx.db).await?;
 
     // Filter by subject if mentioned
     if let Some(ref subject) = subject_filter {
@@ -131,20 +177,25 @@ async fn struggling_students(ctx: &AppContext, q: &str) -> Result<AskResponse> {
 }
 
 /// Students who have missed practice for at least N consecutive days.
-async fn missed_practice(ctx: &AppContext, time_days: i64) -> Result<AskResponse> {
+async fn missed_practice(
+    ctx: &AppContext,
+    time_days: i64,
+    visible: &scope::StudentScope,
+) -> Result<AskResponse> {
     tracing::info!(
         "Querying students who missed practice for >= {} days",
         time_days
     );
 
-    // Query all sync statuses
-    let syncs = sync_entity::Entity::find()
-        .all(&ctx.db)
-        .await
-        .map_err(|e| {
-            tracing::error!("Failed to query sync statuses: {:?}", e);
-            loco_rs::Error::InternalServerError
-        })?;
+    // Query the sync statuses of students in scope
+    let mut find = sync_entity::Entity::find();
+    if let Some(cond) = visible.student_id_filter(sync_entity::Column::UserId) {
+        find = find.filter(cond);
+    }
+    let syncs = find.all(&ctx.db).await.map_err(|e| {
+        tracing::error!("Failed to query sync statuses: {:?}", e);
+        loco_rs::Error::InternalServerError
+    })?;
 
     let now = chrono::Utc::now().timestamp();
     let threshold_seconds = time_days * 24 * 3600;
@@ -223,16 +274,22 @@ async fn missed_practice(ctx: &AppContext, time_days: i64) -> Result<AskResponse
 }
 
 /// Students whose retention dropped significantly — "practice fell off"
-async fn retention_drop(ctx: &AppContext, q: &str) -> Result<AskResponse> {
+async fn retention_drop(
+    ctx: &AppContext,
+    q: &str,
+    visible: &scope::StudentScope,
+) -> Result<AskResponse> {
     let subject_filter = extract_subject(q);
     let time_filter = extract_time_window(q); // days
 
-    // Query all unresolved exceptions, sorted by most recent
-    let mut exceptions = ret_exception_entity::Entity::find()
+    // Query the caller's unresolved exceptions, sorted by most recent
+    let mut find = ret_exception_entity::Entity::find()
         .filter(ret_exception_entity::Column::ResolvedAt.is_null())
-        .order_by_desc(ret_exception_entity::Column::DetectedAt)
-        .all(&ctx.db)
-        .await?;
+        .order_by_desc(ret_exception_entity::Column::DetectedAt);
+    if let Some(cond) = visible.student_id_filter(ret_exception_entity::Column::UserId) {
+        find = find.filter(cond);
+    }
+    let mut exceptions = find.all(&ctx.db).await?;
 
     // Subject filter
     if let Some(ref subject) = subject_filter {
@@ -290,12 +347,14 @@ async fn retention_drop(ctx: &AppContext, q: &str) -> Result<AskResponse> {
     })
 }
 
-/// Deck-level health summary.
-async fn deck_health(ctx: &AppContext) -> Result<AskResponse> {
-    let exceptions = ret_exception_entity::Entity::find()
-        .filter(ret_exception_entity::Column::ResolvedAt.is_null())
-        .all(&ctx.db)
-        .await?;
+/// Deck-level health summary, limited to the caller's own students.
+async fn deck_health(ctx: &AppContext, visible: &scope::StudentScope) -> Result<AskResponse> {
+    let mut find = ret_exception_entity::Entity::find()
+        .filter(ret_exception_entity::Column::ResolvedAt.is_null());
+    if let Some(cond) = visible.student_id_filter(ret_exception_entity::Column::UserId) {
+        find = find.filter(cond);
+    }
+    let exceptions = find.all(&ctx.db).await?;
 
     // Group by deck_id
     let mut deck_counts: std::collections::HashMap<String, usize> =
@@ -346,10 +405,14 @@ async fn deck_health(ctx: &AppContext) -> Result<AskResponse> {
     })
 }
 
-/// Recent unresolved exceptions.
-async fn recent_exceptions(ctx: &AppContext) -> Result<AskResponse> {
-    let exceptions = ret_exception_entity::Entity::find()
-        .filter(ret_exception_entity::Column::ResolvedAt.is_null())
+/// Recent unresolved exceptions for the caller's own students.
+async fn recent_exceptions(ctx: &AppContext, visible: &scope::StudentScope) -> Result<AskResponse> {
+    let mut find = ret_exception_entity::Entity::find()
+        .filter(ret_exception_entity::Column::ResolvedAt.is_null());
+    if let Some(cond) = visible.student_id_filter(ret_exception_entity::Column::UserId) {
+        find = find.filter(cond);
+    }
+    let exceptions = find
         .order_by_desc(ret_exception_entity::Column::DetectedAt)
         .limit(20)
         .all(&ctx.db)
@@ -395,20 +458,44 @@ async fn recent_exceptions(ctx: &AppContext) -> Result<AskResponse> {
 
 /// Answer counting/enumeration questions with live DB totals:
 /// "how many students?", "how many classes?", "how many decks/cards?", etc.
-async fn count_question(ctx: &AppContext, q: &str) -> Result<AskResponse> {
+async fn count_question(
+    ctx: &AppContext,
+    q: &str,
+    user: &AuthUser,
+    visible: &scope::StudentScope,
+) -> Result<AskResponse> {
     let now = chrono::Utc::now().timestamp();
     let month_ago = now - 30 * 24 * 3600;
+    let is_admin = user.role == "admin";
 
-    // Live counts from the database
-    let students_total = user::Entity::find()
-        .filter(user::Column::Role.eq("student"))
+    // Live counts from the database. Students, teachers and classes are scoped
+    // to the caller: a teacher's overview must never move when a foreign
+    // teacher's workspace grows. Decks and cards are the shared library and
+    // stay school-wide (S2d keeps deck reads unscoped).
+    let mut students_find = user::Entity::find().filter(user::Column::Role.eq("student"));
+    if let Some(cond) = visible.student_id_filter(user::Column::Id) {
+        students_find = students_find.filter(cond);
+    }
+    let students_total = students_find.count(&ctx.db).await? as u64;
+
+    // A teacher is their own single "teacher" row; an admin sees the school.
+    let teachers_self = if is_admin {
+        None
+    } else {
+        user::Entity::find_by_id(user.id).one(&ctx.db).await?
+    };
+    let teachers_total = if is_admin {
+        user::Entity::find()
+            .filter(user::Column::Role.eq("teacher"))
+            .count(&ctx.db)
+            .await? as u64
+    } else {
+        u64::from(teachers_self.is_some())
+    };
+    let classes_total = class::Entity::find()
+        .filter(scope::class_scope(user))
         .count(&ctx.db)
         .await? as u64;
-    let teachers_total = user::Entity::find()
-        .filter(user::Column::Role.eq("teacher"))
-        .count(&ctx.db)
-        .await? as u64;
-    let classes_total = class::Entity::find().count(&ctx.db).await? as u64;
     let decks_total = deck::Entity::find().count(&ctx.db).await? as u64;
 
     let cards_total = deck::Entity::find()
@@ -419,17 +506,27 @@ async fn count_question(ctx: &AppContext, q: &str) -> Result<AskResponse> {
         .sum::<u64>();
 
     // "this month" approximations — created within last 30 days
-    let students_new = user::Entity::find()
+    let mut students_new_find = user::Entity::find()
         .filter(user::Column::Role.eq("student"))
-        .filter(user::Column::CreatedAt.gte(month_ago))
-        .count(&ctx.db)
-        .await? as u64;
-    let teachers_new = user::Entity::find()
-        .filter(user::Column::Role.eq("teacher"))
-        .filter(user::Column::CreatedAt.gte(month_ago))
-        .count(&ctx.db)
-        .await? as u64;
+        .filter(user::Column::CreatedAt.gte(month_ago));
+    if let Some(cond) = visible.student_id_filter(user::Column::Id) {
+        students_new_find = students_new_find.filter(cond);
+    }
+    let students_new = students_new_find.count(&ctx.db).await? as u64;
+    let teachers_new = if is_admin {
+        user::Entity::find()
+            .filter(user::Column::Role.eq("teacher"))
+            .filter(user::Column::CreatedAt.gte(month_ago))
+            .count(&ctx.db)
+            .await? as u64
+    } else {
+        teachers_self
+            .as_ref()
+            .map(|t| u64::from(t.created_at >= month_ago))
+            .unwrap_or(0)
+    };
     let classes_new = class::Entity::find()
+        .filter(scope::class_scope(user))
         .filter(class::Column::CreatedAt.gte(month_ago))
         .count(&ctx.db)
         .await? as u64;

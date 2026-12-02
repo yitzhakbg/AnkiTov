@@ -18,9 +18,7 @@
 //! idle reap, hard preview cap) and the Selkies surface is still gated by
 //! the per-seat token cookie (`seats_stream`).
 
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -52,8 +50,6 @@ const BUSY_RETRY_HINT_SECS: u64 = 30;
 /// is slow).
 const SEAT_READY_WAIT: Duration = Duration::from_secs(15);
 const SEAT_READY_POLL: Duration = Duration::from_millis(250);
-
-static RATE_LIMITER: OnceLock<Mutex<HashMap<String, (Instant, u32)>>> = OnceLock::new();
 
 // NOTE: this controller has no `routes()` — the public door is mounted at the
 // ROOT (`/drill/{id}`) in `app.rs::after_routes`, NOT under the `/api/v1`
@@ -153,20 +149,15 @@ fn valid_link_token(id: &str) -> bool {
 
 /// Soft per-link rate limit (in-process; single-process backend).
 /// Returns true when THIS hit should be shed.
+///
+/// T-251: the counter itself lives in [`crate::services::rate_limit`] so the
+/// credential endpoints share one tested implementation. Keys are prefixed
+/// with `drill:` so a link token can never collide with an account or IP key.
 fn rate_limited(id: &str) -> bool {
-    let map = RATE_LIMITER.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut guard = map.lock().unwrap_or_else(|p| p.into_inner());
-    let now = Instant::now();
-    // Bound memory: prune stale windows once the map grows past a page.
-    if guard.len() > 512 {
-        guard.retain(|_, (start, _)| now.duration_since(*start) < 2 * RATE_WINDOW);
-    }
-    let entry = guard.entry(id.to_string()).or_insert((now, 0));
-    if now.duration_since(entry.0) >= RATE_WINDOW {
-        *entry = (now, 0);
-    }
-    entry.1 += 1;
-    entry.1 > RATE_MAX_HITS
+    matches!(
+        crate::services::rate_limit::hit(&format!("drill:{id}"), RATE_MAX_HITS, RATE_WINDOW),
+        crate::services::rate_limit::Decision::Limited { .. }
+    )
 }
 
 /// Random alphanumeric suffix for the per-click seat id.

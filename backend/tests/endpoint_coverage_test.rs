@@ -23,8 +23,13 @@
 //! Run with: `cargo nextest run -p backend --test endpoint_coverage_test`
 
 use loco_rs::testing;
+
+mod auth_seed;
 use serde_json::{json, Value};
 use serial_test::serial;
+
+use backend::models::entities;
+use sea_orm::{ActiveModelTrait, ActiveValue};
 
 /// Parse a response body as JSON, panicking with the raw body on failure.
 fn json_body(text: &str) -> Value {
@@ -36,7 +41,7 @@ fn json_body(text: &str) -> Value {
 
 /// Mint a valid `teacher` JWT — the management surface is auth-gated.
 fn teacher_token() -> String {
-    backend::services::auth::encode_token(997, "teacher", "endpoint-coverage@example.edu", 86400)
+    backend::services::auth::encode_token(997, "teacher", "endpoint-coverage@example.edu", 0, 86400)
         .expect("minting teacher token for endpoint coverage test must succeed")
 }
 
@@ -47,6 +52,7 @@ fn admin_token() -> String {
         998,
         "admin",
         "admin@endpoint-coverage.example.edu",
+        0,
         86400,
     )
     .expect("minting admin token for endpoint coverage test must succeed")
@@ -100,7 +106,15 @@ fn isolate_anki() {
 #[tokio::test]
 async fn test_anki_ops_full_endpoint_surface() {
     isolate_anki();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (997, "endpoint-coverage@example.edu", "teacher"),
+                (998, "admin@endpoint-coverage.example.edu", "admin"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         // Health probe is informational (AnkiConnect may be absent in CI).
@@ -167,7 +181,15 @@ async fn test_anki_ops_full_endpoint_surface() {
 #[tokio::test]
 async fn test_probe_deck_insert_endpoints() {
     isolate_anki();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (997, "endpoint-coverage@example.edu", "teacher"),
+                (998, "admin@endpoint-coverage.example.edu", "admin"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         // Full insert (payload defaults apply for omitted fields)
@@ -233,7 +255,15 @@ async fn test_probe_deck_insert_endpoints() {
 #[tokio::test]
 async fn test_sync_endpoint_surface() {
     isolate_anki();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (997, "endpoint-coverage@example.edu", "teacher"),
+                (998, "admin@endpoint-coverage.example.edu", "admin"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         let status = server
@@ -287,7 +317,15 @@ async fn test_sync_endpoint_surface() {
 #[tokio::test]
 async fn test_locale_endpoint_surface() {
     isolate_anki();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (997, "endpoint-coverage@example.edu", "teacher"),
+                (998, "admin@endpoint-coverage.example.edu", "admin"),
+            ],
+        )
+        .await;
         // Full translation map for the current locale
         let map = server.get("/api/v1/locale").await;
         assert_eq!(map.status_code(), 200);
@@ -343,7 +381,15 @@ async fn test_locale_endpoint_surface() {
 #[tokio::test]
 async fn test_capsule_sessions_inspect_deliver_and_generation_jobs() {
     isolate_anki();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (997, "endpoint-coverage@example.edu", "teacher"),
+                (998, "admin@endpoint-coverage.example.edu", "admin"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         // List sessions (may be empty)
@@ -441,7 +487,15 @@ async fn test_capsule_sessions_inspect_deliver_and_generation_jobs() {
 #[tokio::test]
 async fn test_students_bulk_enroll_populate_decks_and_import_file() {
     isolate_anki();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (997, "endpoint-coverage@example.edu", "teacher"),
+                (998, "admin@endpoint-coverage.example.edu", "admin"),
+            ],
+        )
+        .await;
         let auth = format!("Bearer {}", teacher_token());
 
         // Create a class to enroll into
@@ -461,6 +515,30 @@ async fn test_students_bulk_enroll_populate_decks_and_import_file() {
             .as_str()
             .expect("class create must return id")
             .to_string();
+
+        // Seed the two students the bulk-enroll call references.
+        // T-248 S2b made bulk-enroll fail closed: every key must resolve to
+        // a real `role = student` user or the whole request 404s.
+        for (sid, uname) in [(971, "endpoint-cov-stu-a"), (972, "endpoint-cov-stu-b")] {
+            let student = entities::user::ActiveModel {
+                id: ActiveValue::Set(sid),
+                username: ActiveValue::Set(uname.to_string()),
+                email: ActiveValue::Set(format!("{uname}@class.local")),
+                full_name: ActiveValue::Set(Some(uname.to_string())),
+                role: ActiveValue::Set("student".to_string()),
+                kiosk_level: ActiveValue::Set(0),
+                token_version: ActiveValue::Set(0),
+                is_active: ActiveValue::Set(true),
+                subsection_id: ActiveValue::Set(None),
+                password_hash: ActiveValue::Set(None),
+                created_at: ActiveValue::Set(chrono::Utc::now().timestamp()),
+                updated_at: ActiveValue::Set(chrono::Utc::now().timestamp()),
+            };
+            student
+                .insert(&ctx.db)
+                .await
+                .expect("seeding student user for endpoint coverage test");
+        }
 
         // bulk-enroll → 200 {enrolled: 2, total: 2}
         let bulk = server
@@ -552,7 +630,15 @@ async fn test_students_bulk_enroll_populate_decks_and_import_file() {
 #[tokio::test]
 async fn test_teachers_management_surface() {
     isolate_anki();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (997, "endpoint-coverage@example.edu", "teacher"),
+                (998, "admin@endpoint-coverage.example.edu", "admin"),
+            ],
+        )
+        .await;
         let admin = format!("Bearer {}", admin_token());
         let teacher = format!("Bearer {}", teacher_token());
 

@@ -20,8 +20,11 @@
 //!    the `decks` table under the deck's actual name (AnkiConnect takes
 //!    only the package path; the deck name comes from inside the package,
 //!    so it is resolved by diffing `deckNames` across the import).
-//!    Idempotent: re-importing an already-imported package is a no-op that
-//!    returns the existing record.
+//!    Idempotent **per caller**: re-importing a package you already own
+//!    returns your record. The Anki collection is shared, so a package
+//!    imported by another teacher is adopted — a caller-owned metadata row
+//!    is registered without re-running `importPackage`, and the caller never
+//!    sees the other owner's deck id.
 //!
 //! ## Safety
 //!
@@ -47,6 +50,18 @@ const TAG: &str = "Management Console";
 // Package-library resolvers are shared with the seat manager (T-234) and
 // live in the service layer.
 use crate::services::deck_paths::{seed_packages_dir, valid_package_name};
+use crate::services::scope;
+
+/// Does this deck row already cover the given library package? Rows written
+/// by the library carry the package name in their description; older manual
+/// imports fall back to the expected title match.
+fn covers_package(deck: &deck_entity::Model, name: &str, expected_name: &str) -> bool {
+    deck.description
+        .as_deref()
+        .map(|desc| desc.contains(name))
+        .unwrap_or(false)
+        || deck.name == expected_name
+}
 
 /// Human-friendly deck name from a package filename stem:
 /// `english-vocabulary-en.apkg` → `English Vocabulary (en)`.
@@ -288,8 +303,8 @@ pub async fn import_available_deck(
         .and_then(|m| m.title.clone())
         .unwrap_or_else(|| friendly_deck_name(&stem));
 
-    // Idempotency: a registered deck carries this package's marker in its
-    // description, or its name matches the expected deck title.
+    // A registered deck carries this package's marker in its description, or
+    // its name matches the expected deck title.
     let all_decks = deck_entity::Entity::find()
         .all(&ctx.db)
         .await
@@ -297,21 +312,70 @@ pub async fn import_available_deck(
             tracing::error!("deck library idempotency lookup failed: {:?}", e);
             loco_rs::Error::InternalServerError
         })?;
-    if let Some(existing) = all_decks.iter().find(|d| {
-        d.description
-            .as_deref()
-            .map(|desc| desc.contains(&name))
-            .unwrap_or(false)
-            || d.name == expected_name
-    }) {
+    let owner = scope::owner_id(&user);
+
+    // Per-caller idempotency: re-importing a package you already own returns
+    // your own record (never another owner's id).
+    if let Some(own) = all_decks
+        .iter()
+        .find(|d| d.uploaded_by == owner && covers_package(d, &name, &expected_name))
+    {
         return format::json(DeckInfo {
-            id: existing.id.to_string(),
-            name: existing.name.clone(),
-            card_count: existing.card_count as u32,
-            created_at: existing.created_at,
-            updated_at: existing.updated_at,
+            id: own.id.to_string(),
+            name: own.name.clone(),
+            card_count: own.card_count as u32,
+            created_at: own.created_at,
+            updated_at: own.updated_at,
             distribution_count: 0,
-            track_id: existing.track_id.clone(),
+            track_id: own.track_id.clone(),
+        });
+    }
+
+    // The collection is shared (one Anki instance serves every teacher), so
+    // the package may already be imported under another owner. Adopt it:
+    // register a caller-owned metadata row from the existing record's facts
+    // and leave AnkiConnect alone — no second `importPackage`, no duplicate
+    // cards, and no leakage of the other owner's row id.
+    if let Some(source) = all_decks
+        .iter()
+        .find(|d| covers_package(d, &name, &expected_name))
+    {
+        let now_ts = chrono::Utc::now().timestamp();
+        let adopted = deck_entity::ActiveModel {
+            id: ActiveValue::NotSet,
+            name: Set(source.name.clone()),
+            description: Set(Some(format!("Imported from deck library ({name})"))),
+            card_count: Set(source.card_count),
+            file_size_bytes: Set(source.file_size_bytes),
+            checksum_sha256: Set(source.checksum_sha256.clone()),
+            uploaded_by: Set(owner.clone()),
+            created_at: Set(now_ts),
+            updated_at: Set(now_ts),
+            // A new row starts unbound: `track_id` is per-owner state (S2e).
+            track_id: ActiveValue::NotSet,
+            package_file: ActiveValue::NotSet,
+        }
+        .insert(&ctx.db)
+        .await
+        .map_err(|e| {
+            tracing::error!("deck library adoption of {name} failed: {:?}", e);
+            loco_rs::Error::InternalServerError
+        })?;
+
+        tracing::info!(
+            "Deck library package {name} adopted for caller {owner}: id={} (source id={})",
+            adopted.id,
+            source.id
+        );
+
+        return format::json(DeckInfo {
+            id: adopted.id.to_string(),
+            name: adopted.name,
+            card_count: adopted.card_count as u32,
+            created_at: adopted.created_at,
+            updated_at: adopted.updated_at,
+            distribution_count: 0,
+            track_id: adopted.track_id.clone(),
         });
     }
 

@@ -15,6 +15,8 @@
 //! Run with: `cargo nextest run imp_` or `cargo test --test imp_pipeline_test`
 
 use loco_rs::testing;
+
+mod auth_seed;
 use serde_json::{json, Value};
 
 // ---------------------------------------------------------------------------
@@ -30,8 +32,68 @@ fn json_body(text: &str) -> Value {
 
 /// Mint a valid `teacher` JWT for the IMP pipeline harness (management auth-gated).
 fn teacher_token() -> String {
-    backend::services::auth::encode_token(999, "teacher", "teacher-morris@example.edu", 86400)
+    backend::services::auth::encode_token(999, "teacher", "teacher-morris@example.edu", 0, 86400)
         .expect("mint teacher token")
+}
+
+/// Seed a student account reachable by the harness teacher (user id 999):
+/// the student row, one class owned by that teacher, and an active enrollment.
+///
+/// T-248 S2c: `/management/compliance/student/{key}` is `404` for any student
+/// the caller cannot reach — unknown and foreign keys are indistinguishable —
+/// so the 200-path test needs a real visible student, not an arbitrary key.
+async fn seed_visible_student(ctx: &loco_rs::app::AppContext, id: i64, username: &str) {
+    use backend::models::entities::{class, class_enrollment, user};
+    use sea_orm::{ActiveValue, EntityTrait};
+
+    let now = chrono::Utc::now().timestamp();
+    let class_id = format!("imp-class-{id}");
+
+    user::Entity::insert(user::ActiveModel {
+        id: ActiveValue::Set(id),
+        username: ActiveValue::Set(username.to_string()),
+        email: ActiveValue::Set(format!("{username}@test.edu")),
+        full_name: ActiveValue::Set(Some(username.to_string())),
+        role: ActiveValue::Set("student".to_string()),
+        kiosk_level: ActiveValue::Set(0),
+        token_version: ActiveValue::Set(0),
+        is_active: ActiveValue::Set(true),
+        subsection_id: ActiveValue::Set(None),
+        password_hash: ActiveValue::Set(None),
+        created_at: ActiveValue::Set(now),
+        updated_at: ActiveValue::Set(now),
+    })
+    .exec(&ctx.db)
+    .await
+    .expect("inserting the seeded student must succeed");
+
+    class::Entity::insert(class::ActiveModel {
+        id: ActiveValue::Set(class_id.clone()),
+        name: ActiveValue::Set(format!("IMP Harness Class {id}")),
+        subject_area: ActiveValue::Set(Some("imp".to_string())),
+        teacher_id: ActiveValue::Set("999".to_string()),
+        period: ActiveValue::Set(None),
+        academic_year: ActiveValue::Set(None),
+        class_code: ActiveValue::Set(None),
+        created_at: ActiveValue::Set(now),
+        updated_at: ActiveValue::Set(now),
+    })
+    .exec(&ctx.db)
+    .await
+    .expect("inserting the seeded class must succeed");
+
+    class_enrollment::Entity::insert(class_enrollment::ActiveModel {
+        id: ActiveValue::NotSet,
+        class_id: ActiveValue::Set(class_id),
+        student_id: ActiveValue::Set(id.to_string()),
+        enrolled_at: ActiveValue::Set(now),
+        active: ActiveValue::Set(true),
+        display_name: ActiveValue::Set(Some(username.to_string())),
+        metadata_json: ActiveValue::Set(None),
+    })
+    .exec(&ctx.db)
+    .await
+    .expect("inserting the seeded enrollment must succeed");
 }
 
 macro_rules! create_track {
@@ -129,7 +191,8 @@ mod imp15_capsule_slicing {
 
     #[tokio::test]
     async fn generate_returns_error_without_tracks() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             let resp = server
                 .post("/api/v1/management/capsule-sessions/generate")
                 .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -289,7 +352,8 @@ mod imp17_n_lever_adjustment {
     /// API: Update profile N-value via API and verify the response.
     #[tokio::test]
     async fn update_profile_n_value_via_api() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             let profile = create_profile!(&server, "N-Lever Test", Some(5), 10);
             let pid = profile["id"].as_str().unwrap();
             assert_eq!(profile["n_value"], 5);
@@ -377,7 +441,8 @@ mod imp18_per_track_presence {
     /// Create profile with 3 tracks via API, verify track count.
     #[tokio::test]
     async fn profile_shows_correct_track_count() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             let math = create_track!(&server, "Math Fractions", "math::fractions", "Math");
             let vocab = create_track!(&server, "Grade 7 Vocab", "vocab::grade7", "Literacy");
             let science = create_track!(&server, "Biology Basics", "science::biology", "Science");
@@ -454,7 +519,8 @@ mod imp19_session_duration_sizing {
     /// API: Create profile with custom session_duration, verify it's stored.
     #[tokio::test]
     async fn profile_stores_session_duration() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             let profile = create_profile!(&server, "Duration Test", Some(3), 15);
             let pid = profile["id"].as_str().unwrap();
             assert_eq!(profile["session_duration_minutes"], 15);
@@ -481,7 +547,8 @@ mod imp34_full_suite {
     /// Complete profile lifecycle: create track, create profile, assign, fetch.
     #[tokio::test]
     async fn full_profile_lifecycle() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             let math = create_track!(&server, "IMP Math", "imp::math", "Math");
             let literacy = create_track!(&server, "IMP Literacy", "imp::lit", "Literacy");
             let profile = create_profile!(&server, "IMP Test Profile", Some(3), 10);
@@ -545,7 +612,8 @@ mod imp34_full_suite {
     /// Compliance endpoint returns valid response even with no data.
     #[tokio::test]
     async fn compliance_weekly_returns_valid_response() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             let resp = server
                 .get("/api/v1/management/compliance/weekly?session_week=2026-W27")
                 .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -558,16 +626,32 @@ mod imp34_full_suite {
         .await;
     }
 
-    /// Student compliance history returns valid response.
+    /// Student compliance history returns a valid response for a student the
+    /// caller can see, and a 404 (not 403) for one it cannot.
     #[tokio::test]
     async fn student_compliance_returns_valid_response() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
+            seed_visible_student(&ctx, 9991, "imp-student-1").await;
+
             let resp = server
-                .get("/api/v1/management/compliance/student/test-student-1")
+                .get("/api/v1/management/compliance/student/imp-student-1")
                 .add_header("Authorization", format!("Bearer {}", teacher_token()))
                 .await;
-            assert_eq!(resp.status_code(), 200);
+            assert_eq!(
+                resp.status_code(),
+                200,
+                "visible student must resolve: {}",
+                resp.text()
+            );
             assert!(json_body(&resp.text()).as_array().is_some());
+
+            // T-248 S2c: unknown and foreign keys are indistinguishable — 404.
+            let unknown = server
+                .get("/api/v1/management/compliance/student/imp-student-unknown")
+                .add_header("Authorization", format!("Bearer {}", teacher_token()))
+                .await;
+            assert_eq!(unknown.status_code(), 404);
         })
         .await;
     }
@@ -575,7 +659,8 @@ mod imp34_full_suite {
     /// Track listing endpoint returns all created tracks.
     #[tokio::test]
     async fn track_listing_includes_created_tracks() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             let _track = create_track!(&server, "List Test Track", "list::test", "Test");
             let resp = server
                 .get("/api/v1/management/tracks")
@@ -597,7 +682,8 @@ mod imp34_full_suite {
     /// Capsule session listing endpoint works.
     #[tokio::test]
     async fn capsule_sessions_listing_works() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             let resp = server
                 .get("/api/v1/management/capsule-sessions?page=1&per_page=10")
                 .add_header("Authorization", format!("Bearer {}", teacher_token()))
@@ -611,7 +697,8 @@ mod imp34_full_suite {
     /// N-change via API is reflected in profile detail.
     #[tokio::test]
     async fn n_lever_cycle_via_api() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             let profile = create_profile!(&server, "N Cycle Profile", Some(3), 10);
             let pid = profile["id"].as_str().unwrap();
 
@@ -660,6 +747,7 @@ mod imp34_full_suite {
     #[tokio::test]
     async fn n_change_writes_audit_log() {
         testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             use backend::models::entities::audit_log;
             use sea_orm::ColumnTrait;
             use sea_orm::EntityTrait;
@@ -708,6 +796,7 @@ mod imp34_full_suite {
     #[tokio::test]
     async fn profile_assign_writes_audit_log() {
         testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             use backend::models::entities::audit_log;
             use sea_orm::ColumnTrait;
             use sea_orm::EntityTrait;
@@ -770,7 +859,8 @@ mod imp34_full_suite {
     /// Rate limiting: verify generate_capsule endpoint rejects rapid retries.
     #[tokio::test]
     async fn generate_capsule_endpoint_exists_and_responds() {
-        testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             // Verify the endpoint is wired and returns structured error/message
             let resp = server
                 .post("/api/v1/management/capsule-sessions/generate")
@@ -794,6 +884,7 @@ mod imp34_full_suite {
     #[tokio::test]
     async fn profile_revoke_writes_audit_log() {
         testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+            auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
             use backend::models::entities::audit_log;
             use sea_orm::ColumnTrait;
             use sea_orm::EntityTrait;

@@ -245,10 +245,8 @@
           const body = await resp.json().catch(() => ({}));
 
           if (resp.ok) {
-            // Store JWT and redirect to the dashboard SPA
-            if (body.token) {
-              localStorage.setItem("ankitov_token", body.token);
-            }
+            // No token juggling: the response carries the HttpOnly session
+            // cookie (T-251 S5), so the dashboard SPA rehydrates from it.
             window.location.replace("/#/");
           } else {
             const msg =

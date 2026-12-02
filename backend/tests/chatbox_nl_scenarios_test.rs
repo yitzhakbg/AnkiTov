@@ -6,6 +6,8 @@
 //! Run with: `cargo nextest run -p backend --test chatbox_nl_scenarios_test`
 
 use backend::models::entities;
+
+mod auth_seed;
 use loco_rs::testing;
 use sea_orm::{entity::prelude::*, ActiveValue};
 use serde_json::{json, Value};
@@ -19,42 +21,86 @@ fn json_body(text: &str) -> Value {
 
 /// Mint a valid `teacher` JWT for the NL scenarios harness (management auth-gated).
 fn teacher_token() -> String {
-    backend::services::auth::encode_token(999, "teacher", "teacher-morris@school.edu", 86400)
+    backend::services::auth::encode_token(999, "teacher", "teacher-morris@school.edu", 0, 86400)
         .expect("mint teacher token")
 }
 #[tokio::test]
 async fn test_teacher_plain_language_scenarios() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(999, "teacher-morris@school.edu", "teacher")]).await;
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs() as i64;
 
+        // T-248 S2f: /management/ask only sees a teacher's own students, so
+        // the scenario world needs a class owned by teacher 999 with every
+        // profiled student actively enrolled. Retention/sync rows are keyed by
+        // the numeric user id, as they are in production.
+        let roster: [(i64, &str); 7] = [
+            (991, "Maya Chen"),
+            (992, "Ben Carter"),
+            (993, "Zoe Okafor"),
+            (994, "Alon Harish"),
+            (995, "Amir Hassan"),
+            (996, "Diego Ramirez"),
+            (997, "Ella Johansson"),
+        ];
+        for (sid, name) in roster {
+            entities::user::ActiveModel {
+                id: ActiveValue::Set(sid),
+                username: ActiveValue::Set(format!("nl-student-{sid}")),
+                email: ActiveValue::Set(format!("nl-student-{sid}@school.local")),
+                full_name: ActiveValue::Set(Some(name.to_string())),
+                role: ActiveValue::Set("student".to_string()),
+                kiosk_level: ActiveValue::Set(0),
+                token_version: ActiveValue::Set(0),
+                is_active: ActiveValue::Set(true),
+                subsection_id: ActiveValue::Set(None),
+                password_hash: ActiveValue::Set(None),
+                created_at: ActiveValue::Set(now),
+                updated_at: ActiveValue::Set(now),
+            }
+            .insert(&ctx.db)
+            .await
+            .unwrap();
+        }
+        entities::class::ActiveModel {
+            id: ActiveValue::Set("class-nl-t248".to_string()),
+            name: ActiveValue::Set("T248 NL Scenarios".to_string()),
+            subject_area: ActiveValue::Set(None),
+            teacher_id: ActiveValue::Set("999".to_string()),
+            period: ActiveValue::Set(None),
+            academic_year: ActiveValue::Set(None),
+            class_code: ActiveValue::Set(None),
+            created_at: ActiveValue::Set(now),
+            updated_at: ActiveValue::Set(now),
+        }
+        .insert(&ctx.db)
+        .await
+        .unwrap();
+        for (sid, _) in roster {
+            entities::class_enrollment::ActiveModel {
+                class_id: ActiveValue::Set("class-nl-t248".to_string()),
+                student_id: ActiveValue::Set(sid.to_string()),
+                enrolled_at: ActiveValue::Set(now),
+                active: ActiveValue::Set(true),
+                display_name: ActiveValue::Set(None),
+                metadata_json: ActiveValue::Set(None),
+                ..Default::default()
+            }
+            .insert(&ctx.db)
+            .await
+            .unwrap();
+        }
+
         // Populate realistic test data
         // 1. Retention exceptions
         let excs = [
-            ("Maya Chen", "7th Grade Science", 0.32, 0.60, now - 86400),
-            (
-                "Ben Carter",
-                "Geometry Essentials",
-                0.52,
-                0.75,
-                now - 86400 * 3,
-            ),
-            (
-                "Zoe Okafor",
-                "Spanish Vocabulary",
-                0.38,
-                0.60,
-                now - 86400 * 5,
-            ),
-            (
-                "Alon Harish",
-                "7th Grade Science",
-                0.45,
-                0.60,
-                now - 86400 * 2,
-            ),
+            ("991", "7th Grade Science", 0.32, 0.60, now - 86400),
+            ("992", "Geometry Essentials", 0.52, 0.75, now - 86400 * 3),
+            ("993", "Spanish Vocabulary", 0.38, 0.60, now - 86400 * 5),
+            ("994", "7th Grade Science", 0.45, 0.60, now - 86400 * 2),
         ];
 
         for (i, (user, deck, rate, thresh, ts)) in excs.iter().enumerate() {
@@ -73,9 +119,9 @@ async fn test_teacher_plain_language_scenarios() {
 
         // 2. Sync statuses
         let syncs = [
-            ("Amir Hassan", Some(now - 86400 * 4)), // missed 4 days
-            ("Diego Ramirez", None),                // never synced
-            ("Ella Johansson", Some(now - 3600)),   // synced 1 hour ago
+            ("995", Some(now - 86400 * 4)), // missed 4 days
+            ("996", None),                  // never synced
+            ("997", Some(now - 3600)),      // synced 1 hour ago
         ];
 
         for (i, (user, last_sync)) in syncs.iter().enumerate() {

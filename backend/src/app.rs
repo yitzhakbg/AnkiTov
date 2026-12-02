@@ -85,7 +85,11 @@ impl Hooks for App {
 
     // loco-rs 1.4: the config is loaded (via `Hooks::load_config`) before
     // `boot` and passed in; `create_app` takes it as a third argument.
-    async fn boot(mode: StartMode, environment: &Environment, config: Config) -> Result<BootResult> {
+    async fn boot(
+        mode: StartMode,
+        environment: &Environment,
+        config: Config,
+    ) -> Result<BootResult> {
         enforce_jwt_secret(environment)?;
         create_app::<Self, Migrator>(mode, environment, config).await
     }
@@ -285,7 +289,25 @@ impl Hooks for App {
         // `public_state_api` carries no fallback of its own).
         let final_router = dashboard
             .merge(public_state_api)
-            .layer(axum::middleware::from_fn(require_auth_for_management))
+            // T-251: the management gate needs the DB to load the user row
+            // (role + token_version + is_active) on every request, so it is
+            // stateful.
+            .layer(axum::middleware::from_fn_with_state(
+                ctx.db.clone(),
+                require_auth_for_management,
+            ))
+            // T-249b: enforcing CSP on every text/html response, with a
+            // sha256 hash for each inline script/handler the dashboard ships.
+            // `settings.csp.enforce: false` downgrades the same policy to
+            // report-only for a release. Sits inside CORS (so CORS headers
+            // still apply to the whole response) and outside the routes, so it
+            // also annotates error pages.
+            .layer(axum::middleware::from_fn_with_state(
+                crate::middleware::csp::CspPolicy::new(
+                    crate::middleware::csp::enforcement_enabled(ctx.config.settings.as_ref()),
+                ),
+                crate::middleware::csp::csp,
+            ))
             .layer(cors);
         // Stash the finished router so the classroom toggle can serve the same
         // app on a LAN listener without a process restart (see
@@ -517,6 +539,8 @@ impl Hooks for App {
                 subsection_id: Set(subsection_id.map(|s| s.to_string())),
                 password_hash: Set(None),
                 kiosk_level: Set(0),
+                token_version: Set(0),
+                is_active: Set(true),
                 created_at: Set(now),
                 updated_at: Set(now),
             };

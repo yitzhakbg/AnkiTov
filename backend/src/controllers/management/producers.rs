@@ -374,7 +374,7 @@ pub async fn upload_producer_deck(
             loco_rs::controller::ErrorDetail {
                 error: Some("verification_unavailable".into()),
                 description: Some(e.to_string()),
-            errors: None,
+                errors: None,
             },
         )
     })?;

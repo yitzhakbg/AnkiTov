@@ -119,7 +119,8 @@ async fn start_with_ankitov_banner() -> loco_rs::Result<()> {
         StartMode::ServerOnly
     };
 
-    let boot_result = create_app::<App, Migrator>(start_mode, &environment, app_context.config).await?;
+    let boot_result =
+        create_app::<App, Migrator>(start_mode, &environment, app_context.config).await?;
     let serve_params = ServeParams {
         port: port.unwrap_or(boot_result.app_context.config.server.port),
         binding: binding

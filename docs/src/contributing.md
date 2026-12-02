@@ -7,7 +7,7 @@ bash scripts/bootstrap.sh
 ```
 
 That's it. The script checks tooling, builds the workspace, and runs tests.
-See [`README.md`](../README.md#quick-start) for what you need installed.
+See [`README.md`](https://github.com/yitzhakbg/AnkiTov/blob/main/README.md#quick-start-self-hosting) for what you need installed.
 
 ## Coding Standards
 
@@ -29,12 +29,20 @@ See [`README.md`](../README.md#quick-start) for what you need installed.
 - `bash` only (never zsh). `set -euo pipefail` in scripts.
 - No API tokens or review configuration in the repository.
 
-## VCS: Jujutsu
+## VCS: git works, `jj` recommended
 
-All commits use `jj` (Jujutsu), not `git`. Atomic commits with descriptive messages.
+Plain `git` is fully supported — clone, branch, commit, and push with the
+standard Git workflow. Maintainers use `jj` (Jujutsu) for change-based review;
+both share the same underlying repository, so contributions are welcome in
+either. Commits stay atomic with descriptive messages.
 
 ```bash
-# Normal commit flow
+# git — the contributor path
+git checkout -b my-fix
+git commit -m "message"   # after the cargo check / cargo nextest gates
+git push -u origin my-fix
+
+# jj — the maintainer path
 jj commit -m "message"   # after the cargo check / cargo nextest gates
 
 # Rollback by describing the issue (no need to remember bookmark names)
@@ -83,7 +91,7 @@ Goose development tools are separate from AnkiTov product components.
 | Backend, addons | Product | AnkiTov-side |
 
 Goose operates on the repository; it does not define the product's runtime
-architecture. See [`docs/src/architecture.md`](src/architecture.md) for the product
+architecture. See [`architecture.md`](architecture.md) for the product
 stack.
 
 ## Docs
@@ -104,17 +112,17 @@ Where things live:
 ## PR Workflow
 
 1. Understand the task. Read relevant specs in `specs/`.
-2. Implement with atomic `jj` commits.
+2. Implement with atomic commits (`git` or `jj`).
 3. Each commit: `cargo check --workspace` + `cargo nextest run` (+ the
    `code-review` skill checklist; implementation tasks also get the
    `verify-loop` two-axis review).
-4. Push the `jj` stack for review.
+4. Push the branch (or the `jj` stack) for review.
 
 ## Reference
 
-- Coding standards: [`docs/src/development/standards.md`](./src/development/standards.md)
-- Tooling boundary: [`docs/src/development/tooling.md`](./src/development/tooling.md)
-- HITL Gate: [`docs/src/development/hitl-gate.md`](./src/development/hitl-gate.md)
+- Coding standards: [`development/standards.md`](development/standards.md)
+- Tooling boundary: [`development/tooling.md`](development/tooling.md)
+- HITL Gate: [`development/hitl-gate.md`](development/hitl-gate.md)
 
 ### Exporting all project context to Gemini Notebook (NotebookLM)
 

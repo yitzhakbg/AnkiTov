@@ -6,6 +6,7 @@
 
 use axum::extract::Multipart;
 use axum::extract::{Query, State};
+use axum::Extension;
 use axum::Json;
 use loco_rs::{app::AppContext, prelude::*};
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use utoipa::ToSchema;
 
+use crate::middleware::auth::{ensure_role, AuthUser};
 use crate::models::entities::{class_enrollment, deck, user};
 use crate::services;
 
@@ -61,6 +63,63 @@ fn resolve_demo_collection() -> Option<PathBuf> {
     candidate.filter(|p| p.is_file())
 }
 
+/// Clamp a caller-supplied explicit path to the student-profiles root.
+///
+/// `scan-playground` (`?path=`) and `create-profiles` (`base_path`) accept an
+/// explicit location, but a management operator must not be able to point
+/// them at arbitrary server filesystem locations (T-248 S2b): an explicit
+/// value is resolved *relative to the profiles root* and must stay inside it.
+/// Absolute paths and `..` traversal that escapes the root are rejected with
+/// 400. Omitted values resolve to the root itself, and the clamp applies to
+/// every role — a server-side directory-write primitive is not worth an
+/// arbitrary-filesystem escape hatch, even for admins.
+fn clamp_to_profiles_root(explicit: Option<String>) -> Result<PathBuf, Error> {
+    let root = resolve_profiles_root(None);
+    let Some(raw) = explicit else {
+        return Ok(root);
+    };
+
+    let candidate = Path::new(raw.trim());
+    if candidate.is_absolute() {
+        return Err(Error::BadRequest(
+            "path must be relative to the student-profiles root".to_string(),
+        ));
+    }
+
+    let root_norm = lexical_normalize(&root);
+    let joined = lexical_normalize(&root.join(candidate));
+    if !joined.starts_with(&root_norm) {
+        return Err(Error::BadRequest(
+            "path escapes the student-profiles root".to_string(),
+        ));
+    }
+    Ok(joined)
+}
+
+/// Lexically resolve `.` / `..` in a path without touching the disk, so
+/// containment is decided on the canonical shape rather than trusting the
+/// caller's spelling.
+fn lexical_normalize(path: &Path) -> PathBuf {
+    use std::path::Component;
+
+    let mut out: Vec<Component> = Vec::new();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => match out.last() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
+                }
+                // `..` at a filesystem root is a no-op.
+                Some(Component::RootDir) | Some(Component::Prefix(_)) => {}
+                _ => out.push(comp),
+            },
+            other => out.push(other),
+        }
+    }
+    out.iter().map(|c| c.as_os_str()).collect()
+}
+
 /// Query params for scan-playground endpoint.
 #[derive(Debug, Deserialize)]
 pub struct ScanQuery {
@@ -100,11 +159,18 @@ pub struct BulkEnrollRequest {
 )]
 pub async fn set_kiosk_level(
     State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     axum::extract::Path(id): axum::extract::Path<i64>,
     Json(payload): Json<SetKioskLevelRequest>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
     let level = payload.kiosk_level.clamp(0, 2);
+
+    // T-248 S2b: a teacher may only act on students reachable through an
+    // active enrollment in one of their own classes; foreign and missing
+    // ids both 404 (no existence oracle).
+    crate::services::scope::require_student_visible(db, &user, id).await?;
 
     let mut active: user::ActiveModel = user::Entity::find_by_id(id)
         .one(db)
@@ -133,7 +199,10 @@ pub fn routes() -> Routes {
         )
         .add("/management/students/populate-decks", post(populate_decks))
         .add("/management/students/import-file", post(import_file))
-        .add("/management/students/{id}/kiosk-level", put(set_kiosk_level))
+        .add(
+            "/management/students/{id}/kiosk-level",
+            put(set_kiosk_level),
+        )
 }
 
 /// Scan AnkiPlayGround directory and return all student profiles found.
@@ -147,13 +216,12 @@ pub fn routes() -> Routes {
 )]
 pub async fn scan_playground(
     State(_ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     Query(params): Query<ScanQuery>,
 ) -> Result<Response> {
-    let playground_path = params.path.unwrap_or_else(|| {
-        // Prefer ANKITOV_PROFILES_ROOT env var, fall back to portable default
-        resolve_profiles_root(None).to_string_lossy().to_string()
-    });
-    let dir = Path::new(&playground_path);
+    ensure_role(&user, &["teacher", "admin"])?;
+    // T-248 S2b: `?path=` may not leave the student-profiles root.
+    let dir = clamp_to_profiles_root(params.path)?;
 
     if !dir.exists() || !dir.is_dir() {
         return format::json(Vec::<StudentProfileEntry>::new());
@@ -213,14 +281,36 @@ pub async fn scan_playground(
 )]
 pub async fn bulk_enroll(
     State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     Json(payload): Json<BulkEnrollRequest>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
     let now = chrono::Utc::now().timestamp();
     let mut enrolled = 0;
     let mut skipped = 0;
 
-    for (i, student_id) in payload.student_ids.iter().enumerate() {
+    // T-248 S2b: enrolling writes into a class — owner or admin only
+    // (foreign and missing class ids both 404).
+    crate::services::scope::require_class_owner(db, &user, &payload.class_id).await?;
+
+    // T-248 S2b: fail closed — every student key must resolve to a real
+    // student (numeric id or username slug) BEFORE any enrollment row is
+    // written, so a mixed batch is rejected whole: no partial state and no
+    // per-key existence oracle. The stored key is the canonical numeric user
+    // id, so roster rows stay consistent with the student-visibility guard.
+    let mut resolved = Vec::with_capacity(payload.student_ids.len());
+    for key in &payload.student_ids {
+        let student = crate::services::scope::resolve_student_key(db, key).await?;
+        // B-0060: enrollment takeover rule — a teacher may enroll only a
+        // student already actively enrolled in one of their own classes, or
+        // one not actively enrolled anywhere; a student held by another
+        // teacher is 404 (same as unknown). Admins are unscoped.
+        crate::services::scope::require_student_enrollable(db, &user, &student).await?;
+        resolved.push(student);
+    }
+
+    for (i, student) in resolved.into_iter().enumerate() {
         let display_name = payload
             .display_names
             .as_ref()
@@ -229,7 +319,7 @@ pub async fn bulk_enroll(
         let active_model = crate::models::entities::class_enrollment::ActiveModel {
             id: sea_orm::ActiveValue::NotSet,
             class_id: sea_orm::ActiveValue::Set(payload.class_id.clone()),
-            student_id: sea_orm::ActiveValue::Set(student_id.clone()),
+            student_id: sea_orm::ActiveValue::Set(student.id.to_string()),
             enrolled_at: sea_orm::ActiveValue::Set(now),
             active: sea_orm::ActiveValue::Set(true),
             display_name: sea_orm::ActiveValue::Set(display_name),
@@ -242,7 +332,7 @@ pub async fn bulk_enroll(
         {
             Ok(_) => enrolled += 1,
             Err(e) => {
-                tracing::warn!("Enroll skip for {}: {:?}", student_id, e);
+                tracing::warn!("Enroll skip for {}: {:?}", student.id, e);
                 skipped += 1;
             }
         }
@@ -311,9 +401,14 @@ pub struct ImportedStudent {
 )]
 pub async fn create_profiles(
     State(_ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     Json(payload): Json<CreateProfilesRequest>,
 ) -> Result<Response> {
-    let base_path = resolve_profiles_root(payload.base_path);
+    ensure_role(&user, &["teacher", "admin"])?;
+    // T-248 S2b: `base_path` may not leave the student-profiles root (the
+    // clamp applies to admins too — a server-side directory-creation
+    // primitive is not worth an arbitrary-filesystem-write escape hatch).
+    let base_path = clamp_to_profiles_root(payload.base_path)?;
     let base = Path::new(&base_path);
     let demo = resolve_demo_collection();
     let copy_demo = payload.copy_demo_collection.unwrap_or(true);
@@ -388,9 +483,15 @@ pub async fn create_profiles(
 )]
 pub async fn populate_decks(
     State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     Json(payload): Json<PopulateDecksRequest>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
+
+    // T-248 S2b: populating decks writes into class profiles — owner or
+    // admin only (foreign and missing class ids both 404).
+    crate::services::scope::require_class_owner(db, &user, &payload.class_id).await?;
 
     // Get all enrolled students for this class
     let enrollments = class_enrollment::Entity::find()
@@ -461,8 +562,10 @@ pub async fn populate_decks(
 )]
 pub async fn import_file(
     State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
     mut multipart: Multipart,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
 
     // Extract class_id from form field
@@ -505,12 +608,10 @@ pub async fn import_file(
     let file_data =
         file_data.ok_or_else(|| Error::BadRequest("Missing file upload".to_string()))?;
 
-    // Check class exists (404 when missing); the row itself is not needed.
-    crate::models::entities::class::Entity::find_by_id(class_id.clone())
-        .one(db)
-        .await
-        .map_err(|_| Error::InternalServerError)?
-        .ok_or(Error::NotFound)?;
+    // T-248 S2b: the import writes enrollments into the class — owner or
+    // admin only; foreign and missing class ids both 404 (no existence
+    // oracle). Ownership check replaces the old existence-only lookup.
+    crate::services::scope::require_class_owner(db, &user, &class_id).await?;
 
     // Determine delimiter
     let delimiter = if file_name.ends_with(".tsv") {

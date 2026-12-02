@@ -23,6 +23,15 @@
 //! - Zone 2 whitelist: no `create_flashcard` or note-editing actions.
 //! - No Goose, no MCP server in production.
 //!
+//! ## Access control (T-248 S2d)
+//!
+//! Every route under `/management/anki` requires `teacher` or `admin`. The
+//! handlers re-check the role themselves (`ensure_role`) on top of the auth
+//! middleware. These operations act on the **single, instance-global Anki
+//! collection** the backend is attached to (`ANKICOLLECTION_PATH` /
+//! AnkiConnect) — there is no per-teacher row ownership to scope, so the role
+//! gate *is* the tenant boundary for this surface.
+//!
 //! See: [services module docs](crate::services)
 
 use crate::middleware::auth::ensure_role;
@@ -182,7 +191,10 @@ pub fn routes() -> Routes {
         .add("/deck-health/{deck_name}", get(deck_health))
         .add("/full-health/{deck_name}", get(full_health_report))
         .add("/due/{deck_name}", get(due_cards))
-        .add("/retention-curve/{deck_name}", get(retention_curve_forensic))
+        .add(
+            "/retention-curve/{deck_name}",
+            get(retention_curve_forensic),
+        )
         .add("/lapse/{deck_name}", get(lapse_analysis))
         .add("/interval/{deck_name}", get(interval_degradation))
         .add("/collection-health", get(collection_health))
@@ -214,7 +226,11 @@ pub fn routes() -> Routes {
     ),
     tag = TAG
 )]
-pub async fn health_check(_ctx: State<AppContext>) -> Result<Response> {
+pub async fn health_check(
+    Extension(user): Extension<AuthUser>,
+    _ctx: State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let client = anki_client();
 
     // Fast path: AnkiConnect is already responding.
@@ -316,7 +332,11 @@ pub async fn sync_collection(
     ),
     tag = TAG
 )]
-pub async fn list_decks(_ctx: State<AppContext>) -> Result<Response> {
+pub async fn list_decks(
+    Extension(user): Extension<AuthUser>,
+    _ctx: State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let client = anki_client();
     match client.deck_names().await {
         Ok(decks) => format::json(serde_json::json!({ "decks": decks })),
@@ -344,9 +364,11 @@ pub async fn list_decks(_ctx: State<AppContext>) -> Result<Response> {
     tag = TAG
 )]
 pub async fn deck_health(
+    Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
     Path(deck_name): Path<String>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let client = anki_client();
 
     let (stats, due) = match (
@@ -421,7 +443,12 @@ pub async fn deck_health(
     ),
     tag = TAG
 )]
-pub async fn due_cards(_ctx: State<AppContext>, Path(deck_name): Path<String>) -> Result<Response> {
+pub async fn due_cards(
+    Extension(user): Extension<AuthUser>,
+    _ctx: State<AppContext>,
+    Path(deck_name): Path<String>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let client = anki_client();
     match client.get_due_cards(&deck_name).await {
         Ok(cards) => format::json(serde_json::json!({ "due": cards })),
@@ -452,7 +479,11 @@ pub async fn due_cards(_ctx: State<AppContext>, Path(deck_name): Path<String>) -
     ),
     tag = TAG
 )]
-pub async fn collection_health(_ctx: State<AppContext>) -> Result<Response> {
+pub async fn collection_health(
+    Extension(user): Extension<AuthUser>,
+    _ctx: State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let Some(reader) = forensic_reader() else {
         return format::json(ApiResponse {
             success: false,
@@ -491,10 +522,12 @@ pub async fn collection_health(_ctx: State<AppContext>) -> Result<Response> {
     tag = TAG
 )]
 pub async fn retention_curve_forensic(
+    Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
     Path(deck_name): Path<String>,
     Query(params): Query<ForensicDeckQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let Some(reader) = forensic_reader() else {
         return format::json(ApiResponse {
             success: false,
@@ -534,10 +567,12 @@ pub async fn retention_curve_forensic(
     tag = TAG
 )]
 pub async fn lapse_analysis(
+    Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
     Path(deck_name): Path<String>,
     Query(params): Query<ForensicDeckQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let Some(reader) = forensic_reader() else {
         return format::json(ApiResponse {
             success: false,
@@ -576,9 +611,11 @@ pub async fn lapse_analysis(
     tag = TAG
 )]
 pub async fn interval_degradation(
+    Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
     Path(deck_name): Path<String>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let Some(reader) = forensic_reader() else {
         return format::json(ApiResponse {
             success: false,
@@ -625,10 +662,12 @@ pub async fn interval_degradation(
 )]
 #[axum::debug_handler]
 pub async fn full_health_report(
+    Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
     Path(deck_name): Path<String>,
     Query(params): Query<FullHealthQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let Some(reporter) = health_reporter() else {
         return format::json(ApiResponse {
             success: false,
@@ -717,7 +756,11 @@ pub async fn create_backup(
     ),
     tag = TAG
 )]
-pub async fn list_profiles(_ctx: State<AppContext>) -> Result<Response> {
+pub async fn list_profiles(
+    Extension(user): Extension<AuthUser>,
+    _ctx: State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let playground_dir = resolve_playground_dir();
     let mut profiles: Vec<ProfileEntry> = Vec::new();
 
@@ -773,7 +816,11 @@ pub async fn list_profiles(_ctx: State<AppContext>) -> Result<Response> {
     ),
     tag = TAG
 )]
-pub async fn get_active_profile(_ctx: State<AppContext>) -> Result<Response> {
+pub async fn get_active_profile(
+    Extension(user): Extension<AuthUser>,
+    _ctx: State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let active = collection_path().and_then(|p| {
         std::path::Path::new(&p)
             .parent()
@@ -871,10 +918,12 @@ pub async fn switch_profile(
     tag = TAG
 )]
 pub async fn practice_adherence(
+    Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
     Path(deck): Path<String>,
     Query(params): Query<DaysQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let reader = match forensic_reader() {
         Some(r) => r,
         None => {
@@ -917,10 +966,12 @@ pub async fn practice_adherence(
     tag = TAG
 )]
 pub async fn sporadic_index(
+    Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
     Path(deck): Path<String>,
     Query(params): Query<DaysQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let reader = match forensic_reader() {
         Some(r) => r,
         None => {
@@ -962,10 +1013,12 @@ pub async fn sporadic_index(
     tag = TAG
 )]
 pub async fn gap_analysis(
+    Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
     Path(deck): Path<String>,
     Query(params): Query<DaysQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let reader = match forensic_reader() {
         Some(r) => r,
         None => {
@@ -1007,10 +1060,12 @@ pub async fn gap_analysis(
     tag = TAG
 )]
 pub async fn deck_suitability(
+    Extension(user): Extension<AuthUser>,
     _ctx: State<AppContext>,
     Path(deck): Path<String>,
     Query(params): Query<DaysQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let reader = match forensic_reader() {
         Some(r) => r,
         None => {

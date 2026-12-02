@@ -3,8 +3,10 @@
 
 One mp3 per UNIQUE English term, shared across packs/locales, cached
 idempotently under content/seed/media/ keyed by term+voice+model hash.
-Voice comes from the OpenRouter speech endpoint (gemini flash-tts tier,
-one consistent voice). Output: mp3, 22.05 kHz mono.
+Voice comes from the OpenRouter speech endpoint via tts_route.route("en")
+(Kokoro-82M, one consistent voice; owner policy 2026-12-01: Kokoro for the
+languages it supports, Gemini flash-lite for the rest). Output: mp3,
+22.05 kHz mono.
 
 Scope (deck yamls flagged ``audio: english-pronunciation``): the English
 TERM is spoken, never the translation side. type_in cards are excluded by
@@ -27,17 +29,13 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
-import io
-import json
-import os
 import re
-import subprocess
 import sys
-import urllib.request
-import wave
 from pathlib import Path
 
 import yaml
+
+from tts_route import api_key, route, synthesize as _synthesize
 
 SEED_DIR = Path(__file__).resolve().parent.parent      # content/seed/
 DECKS_DIR = SEED_DIR / "decks"
@@ -45,10 +43,9 @@ SOURCES_DIR = SEED_DIR / "sources"
 MEDIA_DIR = SEED_DIR / "media"
 
 AUDIO_FLAG = "english-pronunciation"
-TTS_MODEL = "google/gemini-3.8-flash-tts"
-TTS_VOICE = "Kore"                 # single consistent voice across all packs
-SPEECH_URL = "https://openrouter.ai/api/v1/audio/speech"
-PCM_RATE = 24000                   # gemini flash-tts via OpenRouter: raw 24 kHz mono s16le PCM
+_ROUTE = route("en")
+TTS_MODEL = _ROUTE.model           # part of the cache key: a model change
+TTS_VOICE = _ROUTE.voice           # regenerates every clip, never reuses stale audio
 OUT_RATE = 22050                   # spec: 22 kHz mono mp3
 
 # Term extraction (shared with the compiler). A card's English term:
@@ -128,57 +125,9 @@ def collect_terms(slugs: list[str]) -> dict[str, list[str]]:
     return terms
 
 
-def _api_key() -> str:
-    key = os.environ.get("OPENROUTER_API_KEY", "")
-    if key:
-        return key
-    # macOS Keychain fallback (the operator's standard key location).
-    out = subprocess.run(
-        ["security", "find-generic-password", "-s", "OpenRouter_API_Key", "-w"],
-        capture_output=True, text=True,
-    )
-    if out.returncode == 0 and out.stdout.strip():
-        return out.stdout.strip()
-    raise SystemExit("no OpenRouter API key: set OPENROUTER_API_KEY or unlock the Keychain item")
-
-
-def synthesize(term: str, api_key: str) -> bytes:
-    """term -> mp3 bytes via OpenRouter speech (PCM) + ffmpeg resample."""
-    body = json.dumps({
-        "model": TTS_MODEL,
-        "input": term,
-        "voice": TTS_VOICE,
-        "response_format": "pcm",   # gemini tier: mp3 requests are rejected (400)
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        SPEECH_URL, data=body, method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        pcm = resp.read()
-    if not pcm:
-        raise RuntimeError(f"{term!r}: empty PCM response")
-
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(PCM_RATE)
-        wav.writeframes(pcm)
-    proc = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error",
-         "-f", "wav", "-i", "pipe:0",
-         "-ar", str(OUT_RATE), "-ac", "1",
-         "-codec:a", "libmp3lame", "-q:a", "4",
-         "-f", "mp3", "pipe:1"],
-        input=buf.getvalue(), capture_output=True,
-    )
-    if proc.returncode != 0 or not proc.stdout:
-        raise RuntimeError(f"{term!r}: ffmpeg failed: {proc.stderr.decode(errors='replace')[:300]}")
-    return proc.stdout
+def synthesize(term: str, key: str) -> bytes:
+    """term -> mp3 bytes (22.05 kHz mono) via the English TTS route."""
+    return _synthesize(term, "en", key, out_rate=OUT_RATE)
 
 
 def main() -> int:
@@ -209,12 +158,12 @@ def main() -> int:
         print("cache complete — nothing to do")
         return 0
 
-    api_key = _api_key()
+    key = api_key()
     failures = []
     for i, (term, srcs) in enumerate(sorted(missing.items()), 1):
         fname = audio_filename(term)
         try:
-            mp3 = synthesize(term, api_key)
+            mp3 = synthesize(term, key)
             (MEDIA_DIR / fname).write_bytes(mp3)
             print(f"  [{i}/{len(missing)}] {term!r} -> {fname} ({len(mp3)} bytes)")
         except Exception as exc:  # noqa: BLE001 - report every failure, keep going

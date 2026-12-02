@@ -294,6 +294,46 @@ const I18n = (() => {
     }
   }
 
+  // ── Shared HTML escaping (T-249) ───────────────────────────────
+
+  /**
+   * Escape a value for interpolation into HTML text or an attribute value.
+   *
+   * Handles `&`, `<`, `>`, `"` and `'`, so the result is safe both as element
+   * text and inside a quoted attribute (including an inline handler's
+   * single-quoted argument). `null` and `undefined` render as an empty string.
+   *
+   * This is the single escaper for every dashboard page. Do NOT use it on a
+   * string that is already markup — that is what `trustedHtml()` is for.
+   *
+   * @param {*} value
+   * @returns {string}
+   */
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }[c]));
+  }
+
+  /**
+   * Mark a string as an already-escaped HTML fragment.
+   *
+   * No-op at runtime: it exists so the XSS-sink linter
+   * (`scripts/qa/check_html_sinks.py`) can distinguish a fragment assembled in
+   * the same function from `esc()`/`t()` output from raw API or user data.
+   * Never wrap unescaped data in this.
+   *
+   * @param {*} html
+   * @returns {string}
+   */
+  function trustedHtml(html) {
+    return String(html == null ? '' : html);
+  }
+
   // ── Export ─────────────────────────────────────────────────────
   return {
     init,
@@ -306,5 +346,13 @@ const I18n = (() => {
     setLocale,
     onChange,
     refresh,
+    esc,
+    trustedHtml,
   };
 })();
+
+// The escapers are also exposed as globals so the inline page scripts can
+// interpolate safely without reaching through `I18n` on every line. One
+// implementation, one behaviour (see the XSS-sink linter for the contract).
+window.esc = I18n.esc;
+window.trustedHtml = I18n.trustedHtml;

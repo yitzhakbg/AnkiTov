@@ -17,6 +17,15 @@ pub struct Model {
     /// kiosk, 1 = guided, 2 = full Anki. SeatManager maps student → level
     /// at seat start; see `addons/ankitov_session_driver/kiosk.py`.
     pub kiosk_level: i32,
+    /// Monotonic token generation counter (T-251). Tokens embed this as the
+    /// `tv` claim; the auth middleware rejects a token whose `tv` differs
+    /// from the row. Logout, password change, role change and deactivation
+    /// bump it, invalidating every previously issued token for this user.
+    pub token_version: i64,
+    /// Whether the account may authenticate (T-251). Administrative
+    /// deactivation sets this to false; the middleware then rejects any
+    /// token presented for the account, regardless of `token_version`.
+    pub is_active: bool,
     pub created_at: i64,
     pub updated_at: i64,
 }

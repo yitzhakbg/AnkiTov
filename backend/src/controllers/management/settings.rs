@@ -126,7 +126,7 @@ fn bad_request(msg: String) -> loco_rs::Error {
         loco_rs::controller::ErrorDetail {
             error: Some("bad_request".into()),
             description: Some(msg),
-        errors: None,
+            errors: None,
         },
     )
 }

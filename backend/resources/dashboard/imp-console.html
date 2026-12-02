@@ -3289,6 +3289,13 @@ const API = {
 // JWT is held ONLY in memory (never in localStorage) — a page refresh
 // returns to the login form, which is the intended behavior for a
 // streamed PWA terminal.
+//
+// T-251 S5: POST /auth/login also sets an HttpOnly `ankitov_session` cookie
+// (the browser session model used by the setup and first-login wizards and
+// by non-SPA clients). This SPA deliberately keeps using the in-memory
+// Bearer above: nothing token-shaped is ever written to web storage, and a
+// Bearer-credentialed request needs no CSRF origin check because the
+// browser never attaches it automatically.
 const Session = (() => {
   'use strict';
   const IDLE_LIMIT_MS = 30 * 60 * 1000; // 30 minutes
@@ -3681,27 +3688,27 @@ const Home = {
         ? t('home.classCard.studentsBehind', { count: atRisk })
         : t('home.classCard.allClear');
 
-      return `<div class="class-card" data-class-id="${cls.id || cls.class_id}" onclick="Router.navigate('study-session')">
+      return `<div class="class-card" data-class-id="${esc(cls.id || cls.class_id)}" onclick="Router.navigate('study-session')">
         <div class="class-card__header">
           <div>
             <div class="class-card__name">${this._escapeHtml(cls.name || 'Unnamed')}</div>
             <div class="class-card__info">${this._escapeHtml(info)}</div>
           </div>
-          <span class="class-card__badge ${badgeCls}">${badgeText}</span>
+          <span class="class-card__badge ${esc(badgeCls)}">${esc(badgeText)}</span>
         </div>
         <div class="class-card__stats">
           <div class="class-card__stat">
-            <div class="class-card__stat-value">${studentCount}</div>
+            <div class="class-card__stat-value">${esc(studentCount)}</div>
             <span data-i18n="table.students">Students</span>
           </div>
           <div class="class-card__stat">
-            <div class="class-card__stat-value">${atRisk}</div>
-            <span>${behindLabel}</span>
+            <div class="class-card__stat-value">${esc(atRisk)}</div>
+            <span>${esc(behindLabel)}</span>
           </div>
         </div>
         ${compliancePct !== null ? `<div style="font-size:var(--text-xs);color:var(--text-secondary);margin-bottom:var(--space-2)">${t('classDetail.complianceRate', { rate: compliancePct })}</div>` : ''}
         <div class="class-card__actions">
-          <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();Home.generateForClass('${cls.id || cls.class_id}', '${this._escapeHtml(cls.name || 'Unnamed')}')" data-i18n="home.classCard.generate">⚡ Generate Practice</button>
+          <button class="btn btn-primary btn-sm" data-class-id="${esc(cls.id || cls.class_id)}" data-class-name="${esc(cls.name || 'Unnamed')}" onclick="event.stopPropagation();Home.generateForClass(this.dataset.classId, this.dataset.className)" data-i18n="home.classCard.generate">⚡ Generate Practice</button>
           <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();Router.navigate('study-session')" data-i18n="home.viewClass">View Class →</button>
         </div>
       </div>`;
@@ -4003,7 +4010,7 @@ const Home = {
     try {
       const s = await API.post('/classroom/enable', {});
       const st = document.getElementById('wizard-classroom-status');
-      if (st) st.innerHTML = `✅ Open to students — server at <strong>${s.server_url}</strong> (students join via drill links)`;
+      if (st) st.innerHTML = `✅ Open to students — server at <strong>${esc(s.server_url)}</strong> (students join via drill links)`;
       if (btn) btn.style.display = 'none';
       ClassroomUI._render(s); // keep the Settings card in sync
     } catch (e) {
@@ -4061,8 +4068,8 @@ const Home = {
       }
       container.innerHTML = decks.map(d => `
         <label class="wizard-deck-option" style="display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) 0">
-          <input type="checkbox" value="${d.deck_id || d.id}">
-          <span>${d.name || 'Unnamed'}</span>
+          <input type="checkbox" value="${esc(d.deck_id || d.id)}">
+          <span>${esc(d.name || 'Unnamed')}</span>
         </label>
       `).join('');
     } catch (e) {
@@ -4087,10 +4094,8 @@ const Home = {
   // ── Utilities ─────────────────────────────────────────────────
 
   _escapeHtml(str) {
-    if (!str) return '';
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
+    // Delegates to the shared escaper (i18n.js) — one implementation (T-249).
+    return esc(str);
   }
 };
 
@@ -4126,7 +4131,7 @@ const ClassroomUI = {
     if (!status || !btn) return;
     if (s.enabled) {
       const url = s.server_url || `http://${s.lan_ip || window.location.hostname}:${s.port || window.location.port || 5150}`;
-      status.innerHTML = `✅ Open to students — server: <strong>${url}</strong> (students join via drill links → streamed seats)`;
+      status.innerHTML = `✅ Open to students — server: <strong>${esc(url)}</strong> (students join via drill links → streamed seats)`;
       btn.textContent = 'Disable';
       btn.dataset.enabled = '1';
       btn.classList.remove('btn-primary');
@@ -4176,7 +4181,7 @@ const StudySession = {
       const data = await API.get('/track-profiles');
       const select = document.getElementById('ss-track');
       select.innerHTML = (data.profiles || data || []).map(p =>
-        `<option value="${p.id || p.name}">${p.name}</option>`
+        `<option value="${esc(p.id || p.name)}">${esc(p.name)}</option>`
       ).join('') || '<option value="">' + t('tracks.noPlansAvailable') + '</option>';
     } catch {
       document.getElementById('ss-track').innerHTML = '<option value="">' + t('tracks.couldNotLoadPlans') + '</option>';
@@ -4267,7 +4272,7 @@ const StudySession = {
       document.getElementById('batch-progress').innerHTML = `
         <div class="batch-progress__header">
           <span class="batch-progress__title">${t('study.generatingDecks')}</span>
-          <span class="batch-progress__count" id="batch-count">0 / ${selected.length}</span>
+          <span class="batch-progress__count" id="batch-count">0 / ${esc(selected.length)}</span>
         </div>
         <div class="batch-progress__bar"><div class="batch-progress__fill" id="batch-fill" style="width:0%"></div></div>`;
     }
@@ -4276,7 +4281,7 @@ const StudySession = {
     const results = [];
 
     for (const s of selected) {
-      btn.innerHTML = `<span class="spinner"></span> ${s.display_name || s.student_id}…`;
+      btn.innerHTML = `<span class="spinner"></span> ${esc(s.display_name || s.student_id)}…`;
       try {
         const result = await API.post('/capsule-sessions/generate', {
           student_id: s.student_id,
@@ -4325,15 +4330,15 @@ const StudySession = {
         html += doneList.map(r => {
           const id = r.student.student_id;
           const cc = r.result.card_count || r.result.cards?.length || r.result.total_cards || '?';
-          return `<div style="padding:var(--space-1) 0">${r.student.display_name || id} — ${cc} cards</div>`;
+          return `<div style="padding:var(--space-1) 0">${esc(r.student.display_name || id)} — ${esc(cc)} cards</div>`;
         }).join('');
       }
       if (failList.length) {
         html += `<div style="margin-top:var(--space-3);color:var(--color-error-500);font-weight:var(--font-medium)">❌ ${failList.length} failed</div>`;
-        html += failList.map(r => `<div style="padding:var(--space-1) 0;font-size:var(--text-sm)">${r.student.display_name || r.student.student_id}: ${r.error}</div>`).join('');
+        html += failList.map(r => `<div style="padding:var(--space-1) 0;font-size:var(--text-sm)">${esc(r.student.display_name || r.student.student_id)}: ${esc(r.error)}</div>`).join('');
       }
       document.getElementById('batch-progress').style.display = 'none';
-      resultsEl.innerHTML = `<div style="margin-top:var(--space-4)">${html}</div>`;
+      resultsEl.innerHTML = `<div style="margin-top:var(--space-4)">${trustedHtml(html)}</div>`;
     }
   },
 
@@ -4348,11 +4353,14 @@ const StudySession = {
       const pct = Math.round((count / maxCards) * 100);
       return `
         <div class="celebration-breakdown-row">
-          <span class="celebration-breakdown-track">${name}</span>
-          <div class="celebration-breakdown-bar"><div class="celebration-breakdown-fill" style="width:${pct}%"></div></div>
-          <span class="celebration-breakdown-count">${count} cards</span>
+          <span class="celebration-breakdown-track">${esc(name)}</span>
+          <div class="celebration-breakdown-bar"><div class="celebration-breakdown-fill" style="width:${esc(pct)}%"></div></div>
+          <span class="celebration-breakdown-count">${esc(count)} cards</span>
         </div>`;
     }).join('') : '';
+    const breakdownBlock = breakdownHTML
+      ? `<div class="celebration-card__breakdown">${trustedHtml(breakdownHTML)}</div>`
+      : '';
 
     const overlay = document.createElement('div');
     overlay.className = 'celebration-overlay';
@@ -4362,7 +4370,7 @@ const StudySession = {
         <div class="celebration-card__icon">✨</div>
         <div class="celebration-card__title">${t('study.cardsReady', { count: cardCount })}</div>
         <div class="celebration-card__subtitle">${t('success.studyDeckGenerated')}</div>
-        ${breakdownHTML ? `<div class="celebration-card__breakdown">${breakdownHTML}</div>` : ''}
+        ${trustedHtml(breakdownBlock)}
         <div class="celebration-card__actions">
           <button class="btn btn-primary" onclick="StudySession.dismissCelebration();Router.navigate('study-session')">${t('btn.generateAnother')}</button>
           <button class="btn btn-secondary" onclick="StudySession.dismissCelebration();Router.navigate('home')">${t('general.viewHome')}</button>
@@ -4434,7 +4442,7 @@ const StudySession = {
       document.getElementById('batch-count').textContent = t('status.failed');
       document.getElementById('batch-results').innerHTML = `
         <div class="error-box" style="margin-top:var(--space-3)">
-          <strong>⚠️ ${API.humanizeError(err)}</strong>
+          <strong>⚠️ ${esc(API.humanizeError(err))}</strong>
           <button class="btn btn-sm btn-secondary" style="margin-left:var(--space-2)" onclick="StudySession.generateAll()">${t('btn.retry')}</button>
         </div>`;
     }
@@ -4523,19 +4531,19 @@ const Decks = {
             </tr></thead>
             <tbody>${decks.map(d => `
               <tr>
-                <td><strong>${d.name || d.deck_name || t('decks.unnamed')}</strong></td>
-                <td>${d.card_count || d.cards || '—'}</td>
-                <td>${d.created_at || d.uploaded_at || '—'}</td>
+                <td><strong>${esc(d.name || d.deck_name || t('decks.unnamed'))}</strong></td>
+                <td>${esc(d.card_count || d.cards || '—')}</td>
+                <td>${esc(d.created_at || d.uploaded_at || '—')}</td>
                 <td>
-                  <button class="btn btn-sm btn-secondary" onclick="Decks.distribute('${d.id || d.deck_id}')" data-i18n="btn.distribute">${t('btn.distribute')}</button>
-                  <button class="btn btn-sm btn-ghost" onclick="Decks.remove('${d.id || d.deck_id}')" style="color:var(--color-error-500)" data-i18n="btn.delete">Delete</button>
+                  <button class="btn btn-sm btn-secondary" data-deck-id="${esc(d.id || d.deck_id)}" onclick="Decks.distribute(this.dataset.deckId)" data-i18n="btn.distribute">${t('btn.distribute')}</button>
+                  <button class="btn btn-sm btn-ghost" data-deck-id="${esc(d.id || d.deck_id)}" onclick="Decks.remove(this.dataset.deckId)" style="color:var(--color-error-500)" data-i18n="btn.delete">Delete</button>
                 </td>
               </tr>`).join('')}</tbody>
           </table>
         </div>`;
     } catch (err) {
       container.innerHTML = `<div class="error-box" style="margin-top:var(--space-6)">
-        <strong>⚠️ ${API.humanizeError(err)}</strong>
+        <strong>⚠️ ${esc(API.humanizeError(err))}</strong>
         <button class="btn btn-sm btn-secondary" style="margin-left:var(--space-2)" onclick="Decks.loadDecks()">${t('btn.retry')}</button>
       </div>`;
     }
@@ -4554,7 +4562,7 @@ const Decks = {
       this._populateLibraryLocaleFilter();
       this.renderLibrary();
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="6" style="color:var(--color-error-500)">⚠ ${API.humanizeError(err)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="color:var(--color-error-500)">⚠ ${esc(API.humanizeError(err))}</td></tr>`;
     }
   },
 
@@ -4601,14 +4609,14 @@ const Decks = {
         : '<span style="opacity:.65">Not added</span>';
       const action = d.imported
         ? '<button class="btn btn-sm" disabled>Added</button>'
-        : `<button class="btn btn-sm btn-primary" onclick="Decks.importFromLibrary('${d.package}')">Add</button>`;
-      return `<tr><td><strong>${d.name}</strong></td><td>${cards}</td><td>${lang}</td><td>${sizeMb} MB</td><td>${status}</td><td>${action}</td></tr>`;
+        : `<button class="btn btn-sm btn-primary" data-package="${esc(d.package)}" onclick="Decks.importFromLibrary(this.dataset.package)">Add</button>`;
+      return `<tr><td><strong>${esc(d.name)}</strong></td><td>${esc(cards)}</td><td>${esc(lang)}</td><td>${esc(sizeMb)} MB</td><td>${trustedHtml(status)}</td><td>${trustedHtml(action)}</td></tr>`;
     }).join('');
   },
 
   async importFromLibrary(packageName) {
     const tbody = document.getElementById('deck-library-body');
-    const btn = tbody && tbody.querySelector(`button[onclick*="'${packageName}'"]`);
+    const btn = tbody && Array.from(tbody.querySelectorAll('button[data-package]')).find(b => b.dataset.package === packageName);
     if (btn) { btn.disabled = true; btn.textContent = 'Adding…'; }
     try {
       const data = await API.post(`/decks/available/${encodeURIComponent(packageName)}/import`);
@@ -4651,7 +4659,7 @@ const Decks = {
           <p style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:var(--space-3)" data-i18n="deck.distributeDesc">Select classes to distribute this deck to (all students in selected classes will receive it):</p>
           <input type="text" class="form-input" data-i18n-placeholder="deck.filterClasses" placeholder="Filter classes..." style="margin-bottom:var(--space-2)" oninput="var q=this.value.toLowerCase();this.parentElement.querySelectorAll('.distribute-checklist label').forEach(l=>{l.style.display=l.textContent.toLowerCase().indexOf(q)!==-1?'':'none'})">
           <div class="distribute-checklist">
-            ${classes.map(c => `<label><input type="checkbox" value="${c.id}"> ${c.name} (${c.student_count} students)</label>`).join('')}
+            ${classes.map(c => `<label><input type="checkbox" value="${esc(c.id)}"> ${esc(c.name)} (${esc(c.student_count)} students)</label>`).join('')}
           </div>
         </div>
         <div class="modal__footer">
@@ -4716,7 +4724,7 @@ const Teachers = {
     });
   },
 
-  _esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); },
+  _esc(s) { return esc(s); },
 
   async loadList() {
     const body = document.getElementById('teachers-table-body');
@@ -4748,8 +4756,8 @@ const Teachers = {
     const badge = status === 'active' ? '✅' : (status === 'expired' ? '⌛' : '⏳');
     const statusLabel = this._esc(t('teachers.status.' + (status === 'active' ? 'active' : status === 'expired' ? 'expired' : 'pending')));
     const actions = [];
-    if (r.invite || inv.invite_url) actions.push(`<button class="btn btn-ghost" style="font-size:var(--text-sm)" onclick="Teachers.copyInvite('${this._esc(inv.invite_url || inv.url || '')}')">${this._esc(t('teachers.copyLink'))}</button>`);
-    if (inv.expires_at && status !== 'active' && status !== 'expired') actions.push(`<button class="btn btn-ghost" style="font-size:var(--text-sm)" onclick="Teachers.resend(${JSON.stringify(inv.user_id != null ? inv.user_id : r.user_id).slice(1,-1)})">↻</button>`);
+    if (r.invite || inv.invite_url) actions.push(`<button class="btn btn-ghost" style="font-size:var(--text-sm)" data-invite-url="${this._esc(inv.invite_url || inv.url || '')}" onclick="Teachers.copyInvite(this.dataset.inviteUrl)">${this._esc(t('teachers.copyLink'))}</button>`);
+    if (inv.expires_at && status !== 'active' && status !== 'expired') actions.push(`<button class="btn btn-ghost" style="font-size:var(--text-sm)" data-resend-user="${this._esc(inv.user_id != null ? inv.user_id : r.user_id)}">↻</button>`);
     return `<tr><td>${name}</td><td>${email}</td><td>${school}</td><td>${badge} ${statusLabel}</td><td style="white-space:nowrap;gap:6px">${actions.join(' ')}</td></tr>`;
   },
 
@@ -4784,7 +4792,7 @@ const Teachers = {
       const res = await API.post('/teachers', form);
       const invite = res.invite || res;
       const url = invite.invite_url || invite.url || '';
-      out.innerHTML = `✅ ${this._esc(t('teachers.create.ok'))} <a href="${this._esc(url)}" target="_blank" rel="noopener">${this._esc(url)}</a> <button class="btn btn-ghost" style="font-size:var(--text-sm)" onclick="Teachers.copyInvite('${this._esc(url)}')">📋 ${this._esc(t('teachers.copyLink'))}</button>`;
+      out.innerHTML = `✅ ${this._esc(t('teachers.create.ok'))} <a href="${this._esc(url)}" target="_blank" rel="noopener">${this._esc(url)}</a> <button class="btn btn-ghost" style="font-size:var(--text-sm)" data-invite-url="${this._esc(url)}" onclick="Teachers.copyInvite(this.dataset.inviteUrl)">📋 ${this._esc(t('teachers.copyLink'))}</button>`;
       document.getElementById('teacher-create-form').reset();
       this.loadList();
     } catch (err) {
@@ -4822,15 +4830,15 @@ const SyncController = {
         </div>
         <div class="sync-status-card">
           <div class="sync-status-card__label">${t('sync.uptime')}</div>
-          <div class="sync-status-card__value" style="color:var(--text-primary)">${status.uptime || '—'}</div>
+          <div class="sync-status-card__value" style="color:var(--text-primary)">${esc(status.uptime || '—')}</div>
         </div>
         <div class="sync-status-card">
           <div class="sync-status-card__label">${t('sync.lastFullSync')}</div>
-          <div class="sync-status-card__value" style="color:var(--text-primary)">${status.last_full_sync || '—'}</div>
+          <div class="sync-status-card__value" style="color:var(--text-primary)">${esc(status.last_full_sync || '—')}</div>
         </div>
       `;
     } catch (err) {
-      grid.innerHTML = `<div class="error-box" style="grid-column:1/-1"><strong>⚠️ ${API.humanizeError(err)}</strong></div>`;
+      grid.innerHTML = `<div class="error-box" style="grid-column:1/-1"><strong>⚠️ ${esc(API.humanizeError(err))}</strong></div>`;
     }
   },
 
@@ -4853,22 +4861,22 @@ const SyncController = {
           : u.status === 'lagging' ? '🟡' : '🔴';
         return `
         <tr>
-          <td>${u.user_id || u.id || '—'}</td>
-          <td><span class="sync-status-card__value ${statusClass}" style="font-size:var(--text-sm)">${statusIcon} ${u.status || 'unknown'}</span></td>
-          <td>${u.last_sync || u.last_sync_at || '—'}</td>
-          <td>${u.collections || u.collection_count || '—'}</td>
+          <td>${esc(u.user_id || u.id || '—')}</td>
+          <td><span class="sync-status-card__value ${esc(statusClass)}" style="font-size:var(--text-sm)">${esc(statusIcon)} ${esc(u.status || 'unknown')}</span></td>
+          <td>${esc(u.last_sync || u.last_sync_at || '—')}</td>
+          <td>${esc(u.collections || u.collection_count || '—')}</td>
         </tr>`;
       }).join('');
 
       // Simple pagination
       document.getElementById('sync-pagination').innerHTML = `
-        <button class="btn btn-sm btn-ghost" ${page <= 1 ? 'disabled' : ''} onclick="SyncController.loadUsers(${page - 1})">${t('pagination.prev')} ${t('general.prev')}</button>
+        <button class="btn btn-sm btn-ghost" ${page <= 1 ? 'disabled' : ''} data-sync-page="${esc(page - 1)}">${t('pagination.prev')} ${t('general.prev')}</button>
         <span style="font-size:var(--text-xs);color:var(--text-secondary);margin:0 var(--space-2)">${t('page.of', { page })}</span>
-        <button class="btn btn-sm btn-ghost" ${users.length < 25 ? 'disabled' : ''} onclick="SyncController.loadUsers(${page + 1})">${t('general.next')} ${t('pagination.next')}</button>
+        <button class="btn btn-sm btn-ghost" ${users.length < 25 ? 'disabled' : ''} data-sync-page="${esc(page + 1)}">${t('general.next')} ${t('pagination.next')}</button>
       `;
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="4"><div class="error-box"><strong>⚠️ ${API.humanizeError(err)}</strong>
-        <button class="btn btn-sm btn-secondary" style="margin-left:var(--space-2)" onclick="SyncController.loadUsers(${page})">${t('btn.retry')}</button></div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="4"><div class="error-box"><strong>⚠️ ${esc(API.humanizeError(err))}</strong>
+        <button class="btn btn-sm btn-secondary" style="margin-left:var(--space-2)" data-sync-page="${esc(page)}">${t('btn.retry')}</button></div></td></tr>`;
     }
   },
 
@@ -4999,8 +5007,8 @@ const ClassInsights = {
       document.getElementById('ci-exceptions').style.display = '';
       document.getElementById('ci-exceptions-list').innerHTML = exceptions.slice(0, 5).map(e =>
         `<div style="display:flex;justify-content:space-between;padding:var(--space-1) 0;border-bottom:1px solid var(--border-light);font-size:var(--text-sm)">
-          <span>${e.student_name || e.user_id || e.student_id}</span>
-          <span style="color:var(--color-error-500);font-weight:var(--font-medium)">${Math.round((e.retention_rate || 0) * 100)}%</span>
+          <span>${esc(e.student_name || e.user_id || e.student_id)}</span>
+          <span style="color:var(--color-error-500);font-weight:var(--font-medium)">${esc(Math.round((e.retention_rate || 0) * 100))}%</span>
         </div>`
       ).join('');
     } catch {
@@ -5078,20 +5086,20 @@ const Compliance = {
         const cls = pct >= 80 ? 'triage-item__compliance--high' : pct >= 50 ? 'triage-item__compliance--mid' : 'triage-item__compliance--low';
         const status = pct >= 80 ? '🟢 On Track' : pct >= 50 ? '🟡 At Risk' : '🔴 Behind';
         return `<tr>
-          <td>${r.student_name || r.student_id || r.user_id || '—'}</td>
-          <td>${r.track_name || '—'}</td>
-          <td>${r.sessions_completed || 0} / ${r.sessions_required || r.n_value || 0}</td>
-          <td><span class="${cls}" style="font-weight:var(--font-bold)">${pct}%</span></td>
-          <td>${status}</td>
+          <td>${esc(r.student_name || r.student_id || r.user_id || '—')}</td>
+          <td>${esc(r.track_name || '—')}</td>
+          <td>${esc(r.sessions_completed || 0)} / ${esc(r.sessions_required || r.n_value || 0)}</td>
+          <td><span class="${esc(cls)}" style="font-weight:var(--font-bold)">${esc(pct)}%</span></td>
+          <td>${esc(status)}</td>
         </tr>`;
       }).join('');
 
       // Simple pagination
       const totalPages = data.total_pages || Math.ceil((data.total || records.length) / 25);
       document.getElementById('comp-weekly-pagination').innerHTML = `
-        <button class="btn btn-sm btn-ghost" ${page <= 1 ? 'disabled' : ''} onclick="Compliance.loadWeekly(${page - 1})">◀</button>
-        <span style="font-size:var(--text-xs);color:var(--text-secondary);padding:0 var(--space-2)">${page} / ${totalPages || '—'}</span>
-        <button class="btn btn-sm btn-ghost" ${page >= totalPages ? 'disabled' : ''} onclick="Compliance.loadWeekly(${page + 1})">▶</button>`;
+        <button class="btn btn-sm btn-ghost" ${page <= 1 ? 'disabled' : ''} data-compliance-page="${esc(page - 1)}">◀</button>
+        <span style="font-size:var(--text-xs);color:var(--text-secondary);padding:0 var(--space-2)">${esc(page)} / ${esc(totalPages || '—')}</span>
+        <button class="btn btn-sm btn-ghost" ${page >= totalPages ? 'disabled' : ''} data-compliance-page="${esc(page + 1)}">▶</button>`;
     } catch {
       tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:var(--space-8)"><div class="error-box">Could not load compliance data. <button class="btn btn-sm btn-secondary" style="margin-left:var(--space-2)" onclick="Compliance.loadWeekly()">Retry</button></div></td></tr>';
     }
@@ -5107,15 +5115,15 @@ const Compliance = {
       const data = await API.get('/compliance/students', { q: query });
       const students = data.students || data || [];
       if (students.length === 0) {
-        document.getElementById('comp-student-detail').innerHTML = `<p style="color:var(--text-tertiary);text-align:center;padding:var(--space-8)"><span data-i18n="empty.noStudentFound">No student found matching "${query}".</span></p>`;
+        document.getElementById('comp-student-detail').innerHTML = `<p style="color:var(--text-tertiary);text-align:center;padding:var(--space-8)"><span data-i18n="empty.noStudentFound">No student found matching "${esc(query)}".</span></p>`;
         return;
       }
 
       document.getElementById('comp-student-detail').innerHTML = students.slice(0, 5).map(s =>
         `<div style="display:flex;justify-content:space-between;align-items:center;padding:var(--space-2);border-bottom:1px solid var(--border-light);cursor:pointer"
-              onclick="Compliance.showStudent('${s.id || s.user_id || s.student_id}')">
-          <span style="font-weight:var(--font-medium)">${s.name || s.full_name || s.id}</span>
-          <span style="font-size:var(--text-xs);color:var(--text-secondary)">${s.id || s.user_id || ''}</span>
+              data-student-id="${esc(s.id || s.user_id || s.student_id)}" onclick="Compliance.showStudent(this.dataset.studentId)">
+          <span style="font-weight:var(--font-medium)">${esc(s.name || s.full_name || s.id)}</span>
+          <span style="font-size:var(--text-xs);color:var(--text-secondary)">${esc(s.id || s.user_id || '')}</span>
         </div>`
       ).join('');
     } catch {
@@ -5128,7 +5136,7 @@ const Compliance = {
       const data = await API.get(`/compliance/student/${studentId}`);
       const weeks = data.weeks || data.compliance_history || [];
       document.getElementById('comp-student-detail').innerHTML = `
-        <h3 style="margin-bottom:var(--space-3)">📊 ${data.student_name || studentId}</h3>
+        <h3 style="margin-bottom:var(--space-3)">📊 ${esc(data.student_name || studentId)}</h3>
         <div style="overflow-x:auto">
           <table class="table" style="width:100%">
             <thead><tr><th data-i18n="table.week">Week</th><th data-i18n="table.sessions">Sessions</th><th data-i18n="table.compliance">Compliance</th><th data-i18n="table.status">Status</th></tr></thead>
@@ -5136,9 +5144,9 @@ const Compliance = {
               const pct = Math.round((w.compliance_pct || 0) * 100);
               const cls = pct >= 80 ? 'triage-item__compliance--high' : pct >= 50 ? 'triage-item__compliance--mid' : 'triage-item__compliance--low';
               return `<tr>
-                <td>${w.session_week || w.week || '—'}</td>
-                <td>${w.sessions_completed || 0} / ${w.sessions_required || 0}</td>
-                <td><span class="${cls}" style="font-weight:var(--font-bold)">${pct}%</span></td>
+                <td>${esc(w.session_week || w.week || '—')}</td>
+                <td>${esc(w.sessions_completed || 0)} / ${esc(w.sessions_required || 0)}</td>
+                <td><span class="${esc(cls)}" style="font-weight:var(--font-bold)">${esc(pct)}%</span></td>
                 <td>${pct >= 80 ? '🟢' : pct >= 50 ? '🟡' : '🔴'}</td>
               </tr>`;
             }).join('')}</tbody>
@@ -5177,15 +5185,15 @@ const ClassesGUI = {
         return;
       }
       tbody.innerHTML = classes.map(c => `<tr>
-        <td><strong>${c.name}</strong></td>
-        <td>${c.teacher_id || '—'}</td>
-        <td>${c.student_count}</td>
-        <td>${c.period || '—'}</td>
-        <td>${c.academic_year || '—'}</td>
+        <td><strong>${esc(c.name)}</strong></td>
+        <td>${esc(c.teacher_id || '—')}</td>
+        <td>${esc(c.student_count)}</td>
+        <td>${esc(c.period || '—')}</td>
+        <td>${esc(c.academic_year || '—')}</td>
         <td>
-          <button class="btn btn-sm btn-secondary" onclick="ClassesGUI.showRoster('${c.id}','${c.name}')">${t('btn.roster')}</button>
-          <button class="btn btn-sm btn-ghost" onclick="ClassesGUI.showEdit('${c.id}','${c.name}','${c.teacher_id||''}','${c.period||''}','${c.academic_year||''}')">${t('btn.edit')}</button>
-          <button class="btn btn-sm btn-ghost" onclick="ClassesGUI.deleteClass('${c.id}','${c.name}')" style="color:var(--color-error-500)">${t('btn.delete')}</button>
+          <button class="btn btn-sm btn-secondary" data-class-id="${esc(c.id)}" data-class-name="${esc(c.name)}" onclick="ClassesGUI.showRoster(this.dataset.classId,this.dataset.className)">${t('btn.roster')}</button>
+          <button class="btn btn-sm btn-ghost" data-class-id="${esc(c.id)}" data-class-name="${esc(c.name)}" data-teacher-id="${esc(c.teacher_id||'')}" data-period="${esc(c.period||'')}" data-academic-year="${esc(c.academic_year||'')}" onclick="ClassesGUI.showEdit(this.dataset.classId,this.dataset.className,this.dataset.teacherId,this.dataset.period,this.dataset.academicYear)">${t('btn.edit')}</button>
+          <button class="btn btn-sm btn-ghost" data-class-id="${esc(c.id)}" data-class-name="${esc(c.name)}" onclick="ClassesGUI.deleteClass(this.dataset.classId,this.dataset.className)" style="color:var(--color-error-500)">${t('btn.delete')}</button>
         </td>
       </tr>`).join('');
     } catch {
@@ -5239,7 +5247,7 @@ const ClassesGUI = {
     modal.className = 'modal-backdrop';
     modal.innerHTML = `<div class="modal" style="max-width:650px">
       <div class="modal__header">
-        <span class="modal__title">👥 ${name} (${roster.length} students)</span>
+        <span class="modal__title">👥 ${esc(name)} (${esc(roster.length)} students)</span>
         <button class="modal__close" onclick="this.closest('.modal-backdrop').remove()">✕</button>
       </div>
       <div class="modal__body" style="padding:0">
@@ -5250,11 +5258,11 @@ const ClassesGUI = {
         </div>
         <div class="distribute-checklist" style="max-height:400px" id="roster-list">
           ${roster.map((s,i) => `
-            <label style="display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-3);cursor:pointer;font-size:var(--text-sm)" data-idx="${i}">
-              <input class="roster-cb" type="checkbox" value="${s.student_id}" data-idx="${i}" onchange="ClassesGUI.updateRosterBar()" onclick="ClassesGUI.handleShiftClick(event,${i})">
-              <strong>${s.display_name || s.student_id}</strong>
-              <span style="color:var(--text-tertiary);font-size:var(--text-xs)">${s.student_id}</span>
-              <span style="margin-left:auto;font-size:11px;color:var(--text-tertiary)">${new Date((s.enrolled_at||0)*1000).toLocaleDateString()}</span>
+            <label style="display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-3);cursor:pointer;font-size:var(--text-sm)" data-idx="${esc(i)}">
+              <input class="roster-cb" type="checkbox" value="${esc(s.student_id)}" data-idx="${esc(i)}" onchange="ClassesGUI.updateRosterBar()" data-shift-index="${esc(i)}">
+              <strong>${esc(s.display_name || s.student_id)}</strong>
+              <span style="color:var(--text-tertiary);font-size:var(--text-xs)">${esc(s.student_id)}</span>
+              <span style="margin-left:auto;font-size:11px;color:var(--text-tertiary)">${esc(new Date((s.enrolled_at||0)*1000).toLocaleDateString())}</span>
             </label>
           `).join('')}
         </div>
@@ -5263,8 +5271,8 @@ const ClassesGUI = {
         <div id="roster-bar-actions" style="display:flex;align-items:center;gap:var(--space-2);width:100%">
           <span style="font-size:var(--text-xs);color:var(--text-secondary);white-space:nowrap" id="roster-count">0 selected</span>
           <div style="display:flex;gap:var(--space-2);margin-left:auto">
-            <button class="btn btn-sm btn-secondary" id="roster-move-btn" disabled onclick="ClassesGUI.moveSelected('${id}')">Move to…</button>
-            <button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" id="roster-remove-btn" disabled onclick="ClassesGUI.removeSelected('${id}')">Remove</button>
+            <button class="btn btn-sm btn-secondary" id="roster-move-btn" disabled data-class-id="${esc(id)}" onclick="ClassesGUI.moveSelected(this.dataset.classId)">Move to…</button>
+            <button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" id="roster-remove-btn" disabled data-class-id="${esc(id)}" onclick="ClassesGUI.removeSelected(this.dataset.classId)">Remove</button>
           </div>
         </div>
         <!-- Inline move panel — replaces the default bar when "Move to…" clicked -->
@@ -5321,7 +5329,7 @@ const ClassesGUI = {
     // Populate the move panel
     const panel = document.getElementById('move-panel');
     const sel = document.getElementById('move-target-class');
-    sel.innerHTML = '<option value="">' + t('label.selectClass') + '</option>' + classes.map(c => `<option value="${c.id}">${c.name} (${c.student_count} students)</option>`).join('');
+    sel.innerHTML = '<option value="">' + t('label.selectClass') + '</option>' + classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.student_count)} students)</option>`).join('');
     document.getElementById('move-count').textContent = selected.length;
     document.getElementById('move-status-msg').textContent = '';
 
@@ -5402,10 +5410,10 @@ const ClassesGUI = {
       <div class="modal__body">
         <div class="form-group" style="margin-bottom:var(--space-3)">
           <label class="form-label" data-i18n="classes.targetClass">Target Class</label>
-          <select class="form-select" id="bulk-target-class">${classes.map(c => `<option value="${c.id}">${c.name} (${c.student_count} students)</option>`).join('')}</select>
+          <select class="form-select" id="bulk-target-class">${classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.student_count)} students)</option>`).join('')}</select>
         </div>
         <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px"><label><input type="checkbox" id="bulk-sa" checked onchange="document.querySelectorAll('.bulk-cb').forEach(cb=>cb.checked=this.checked)"> ${t('classes.selectAll', { count: profiles.length })}</label></p>
-        <div class="distribute-checklist" style="max-height:300px">${profiles.map(p => `<label><input class="bulk-cb" type="checkbox" value="${p.student_id}" data-display-name="${p.display_name||''}" checked> <strong>${p.display_name||p.name}</strong> <span style="color:var(--text-tertiary);font-size:11px">${p.student_id}</span> ${p.has_collection?'✅':'❌'}</label>`).join('')}</div>
+        <div class="distribute-checklist" style="max-height:300px">${profiles.map(p => `<label><input class="bulk-cb" type="checkbox" value="${esc(p.student_id)}" data-display-name="${esc(p.display_name||'')}" checked> <strong>${esc(p.display_name||p.name)}</strong> <span style="color:var(--text-tertiary);font-size:11px">${esc(p.student_id)}</span> ${p.has_collection?'✅':'❌'}</label>`).join('')}</div>
       </div>
       <div class="modal__footer"><button class="btn btn-ghost btn-sm" onclick="this.closest('.modal-backdrop').remove()" data-i18n="btn.cancel">Cancel</button><button class="btn btn-primary btn-sm" id="bulk-go" data-i18n="classes.importSelected">Import Selected</button></div>
     </div>`;
@@ -5460,15 +5468,15 @@ const ClassesGUI = {
       <div class="modal__body">
         <div class="form-group" style="margin-bottom:var(--space-3)">
           <label class="form-label" data-i18n="classes.targetClass">${t('classes.targetClass')}</label>
-          <select class="form-select" id="populate-target-class">${classes.map(c => `<option value="${c.id}">${c.name} (${c.student_count} ${t('import.studentCount')})</option>`).join('')}</select>
+          <select class="form-select" id="populate-target-class">${classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.student_count)} ${t('import.studentCount')})</option>`).join('')}</select>
         </div>
         <div class="form-group" style="margin-bottom:var(--space-3)">
           <label class="form-label" data-i18n="decks.heading">${t('decks.heading')}</label>
           <div class="distribute-checklist" style="max-height:240px;overflow-y:auto;border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-1)">
             ${deckList.map((d, i) => `<label style="display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-2);cursor:pointer;font-size:var(--text-sm)">
-              <input type="checkbox" class="populate-deck-cb" value="${d.id}" checked>
-              <strong>${d.name}</strong>
-              <span style="color:var(--text-tertiary);font-size:var(--text-xs)">${d.card_count || '?'} cards</span>
+              <input type="checkbox" class="populate-deck-cb" value="${esc(d.id)}" checked>
+              <strong>${esc(d.name)}</strong>
+              <span style="color:var(--text-tertiary);font-size:var(--text-xs)">${esc(d.card_count || '?')} cards</span>
             </label>`).join('')}
           </div>
         </div>
@@ -5519,7 +5527,7 @@ const ClassesGUI = {
       <div class="modal__body">
         <div class="form-group" style="margin-bottom:var(--space-3)">
           <label class="form-label" data-i18n="import.targetClass">${t('import.targetClass')}</label>
-          <select class="form-select" id="import-target-class">${classes.map(c => `<option value="${c.id}">${c.name} (${c.student_count} ${t('import.studentCount')})</option>`).join('')}</select>
+          <select class="form-select" id="import-target-class">${classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.student_count)} ${t('import.studentCount')})</option>`).join('')}</select>
         </div>
         <div class="form-group" style="margin-bottom:var(--space-3)">
           <label class="form-label" data-i18n="import.delimiter">${t('import.delimiter')}</label>
@@ -5696,9 +5704,9 @@ const TracksProfiles = {
       tbody.innerHTML = tracks.length === 0
         ? '<tr><td colspan="5" style="text-align:center;padding:var(--space-8);color:var(--text-tertiary)">' + t('tracks.noModulesYet') + '</td></tr>'
         : tracks.map(track => `<tr>
-            <td>${track.name}</td><td>${track.subject_area || '—'}</td><td>${track.tag || '—'}</td>
-            <td>${track.target_retention ? Math.round(track.target_retention * 100) + '%' : '—'}</td>
-            <td><button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" onclick="TracksProfiles.deleteTrack('${track.id}')">${t('btn.delete')}</button></td>
+            <td>${esc(track.name)}</td><td>${esc(track.subject_area || '—')}</td><td>${esc(track.tag || '—')}</td>
+            <td>${esc(track.target_retention ? Math.round(track.target_retention * 100) + '%' : '—')}</td>
+            <td><button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" data-track-id="${esc(track.id)}" onclick="TracksProfiles.deleteTrack(this.dataset.trackId)">${t('btn.delete')}</button></td>
           </tr>`).join('');
     } catch { tbody.innerHTML = '<tr><td colspan="5">' + t('tracks.couldNotLoadModules') + '</td></tr>'; }
   },
@@ -5721,8 +5729,8 @@ const TracksProfiles = {
       tbody.innerHTML = profiles.length === 0
         ? '<tr><td colspan="4" style="text-align:center;padding:var(--space-8);color:var(--text-tertiary)">' + t('tracks.noPlansYet') + '</td></tr>'
         : profiles.map(p => `<tr>
-            <td>${p.name}</td><td>${p.n_value || 3}</td><td>${p.session_duration_minutes || 10}</td>
-            <td><button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" onclick="TracksProfiles.deleteProfile('${p.id}')">${t('btn.delete')}</button></td>
+            <td>${esc(p.name)}</td><td>${esc(p.n_value || 3)}</td><td>${esc(p.session_duration_minutes || 10)}</td>
+            <td><button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" data-profile-id="${esc(p.id)}" onclick="TracksProfiles.deleteProfile(this.dataset.profileId)">${t('btn.delete')}</button></td>
           </tr>`).join('');
     } catch { tbody.innerHTML = '<tr><td colspan="4">' + t('tracks.couldNotLoadPlans') + '</td></tr>'; }
   },
@@ -5745,9 +5753,9 @@ const TracksProfiles = {
       tbody.innerHTML = items.length === 0
         ? '<tr><td colspan="4" style="text-align:center;padding:var(--space-8);color:var(--text-tertiary)">' + t('empty.noAssignments') + '</td></tr>'
         : items.slice(0, 50).map(a => `<tr>
-            <td>${a.target_id || a.student_id || '—'}</td><td>${a.track_profile_id || '—'}</td>
-            <td>${a.assigned_at ? new Date(a.assigned_at * 1000).toLocaleDateString() : '—'}</td>
-            <td><button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" onclick="TracksProfiles.deleteAssignment('${a.id}')">${t('btn.remove')}</button></td>
+            <td>${esc(a.target_id || a.student_id || '—')}</td><td>${esc(a.track_profile_id || '—')}</td>
+            <td>${esc(a.assigned_at ? new Date(a.assigned_at * 1000).toLocaleDateString() : '—')}</td>
+            <td><button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" data-assignment-id="${esc(a.id)}" onclick="TracksProfiles.deleteAssignment(this.dataset.assignmentId)">${t('btn.remove')}</button></td>
           </tr>`).join('');
     } catch { tbody.innerHTML = '<tr><td colspan="4">' + t('error.couldNotLoadAssignments') + '</td></tr>'; }
   },
@@ -5778,10 +5786,10 @@ const TracksProfiles = {
             </div>
             <div class="modal__body">
               <p style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:var(--space-3)">
-                Assign practice plan to <strong>${students.length} student${students.length > 1 ? 's' : ''}</strong>:
+                Assign practice plan to <strong>${esc(students.length)} student${students.length > 1 ? 's' : ''}</strong>:
               </p>
               <select class="form-select" id="assign-profile-select" style="width:100%">
-                ${profiles.map(p => `<option value="${p.id}">${p.name} (${p.n_value || 3} sessions/wk, ${p.session_duration_minutes || 10} min)</option>`).join('')}
+                ${profiles.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.n_value || 3)} sessions/wk, ${esc(p.session_duration_minutes || 10)} min)</option>`).join('')}
               </select>
             </div>
             <div class="modal__footer">
@@ -5889,14 +5897,14 @@ const Sparkline = {
           <stop offset="100%" stop-color="${last >= first ? '#22c55e' : '#ef4444'}" stop-opacity="0"/>
         </linearGradient>
       </defs>
-      <polygon points="${pad},${h - pad} ${polyline} ${w - pad},${h - pad}"
+      <polygon points="${esc(pad)},${esc(h - pad)} ${esc(polyline)} ${esc(w - pad)},${esc(h - pad)}"
                fill="url(#sparkline-grad)" stroke="none"/>
-      <polyline points="${polyline}" fill="none"
+      <polyline points="${esc(polyline)}" fill="none"
                 stroke="${last >= first ? '#22c55e' : '#ef4444'}"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <!-- End point dot -->
-      <circle cx="${points[points.length - 1].split(',')[0]}"
-              cy="${points[points.length - 1].split(',')[1]}"
+      <circle cx="${esc(points[points.length - 1].split(',')[0])}"
+              cy="${esc(points[points.length - 1].split(',')[1])}"
               r="3" fill="${last >= first ? '#22c55e' : '#ef4444'}"/>
     `;
   }
@@ -5965,11 +5973,11 @@ const Dashboard = {
         : s.compliance < 50 ? 'triage-item__compliance--mid'
         : 'triage-item__compliance--high';
       return `
-        <a class="triage-item" href="#/compliance" data-student-id="${s.id}">
-          <span class="triage-item__name">${s.name}</span>
-          <span class="triage-item__track">${s.track}</span>
-          <span class="triage-item__compliance ${complianceClass}">${s.compliance}%</span>
-          <span class="triage-item__trend" style="color:var(--color-error-500)">${s.trend} · ${s.weeksDeclining}w</span>
+        <a class="triage-item" href="#/compliance" data-student-id="${esc(s.id)}">
+          <span class="triage-item__name">${esc(s.name)}</span>
+          <span class="triage-item__track">${esc(s.track)}</span>
+          <span class="triage-item__compliance ${esc(complianceClass)}">${esc(s.compliance)}%</span>
+          <span class="triage-item__trend" style="color:var(--color-error-500)">${esc(s.trend)} · ${esc(s.weeksDeclining)}w</span>
         </a>
       `;
     }).join('');
@@ -6024,7 +6032,7 @@ const AIWidget = {
     const input = document.getElementById('ai-input');
     const q = input.value.trim(); if (!q) return;
     const msgs = document.getElementById('ai-messages');
-    msgs.innerHTML += `<div class="ai-msg ai-msg--user">${q}</div>`;
+    msgs.innerHTML += `<div class="ai-msg ai-msg--user">${esc(q)}</div>`;
     input.value = '';
     const typing = document.createElement('div'); typing.className = 'ai-msg ai-msg--bot'; typing.textContent = '…'; msgs.appendChild(typing);
     msgs.scrollTop = msgs.scrollHeight;
@@ -6036,7 +6044,7 @@ const AIWidget = {
       if (Array.isArray(resp.rows) && resp.rows.length) {
         reply += '\n' + resp.rows.map(r => r.label + ': ' + r.value + (r.detail ? ' (' + r.detail + ')' : '')).join('\n');
       }
-      msgs.innerHTML += `<div class="ai-msg ai-msg--bot">${reply.replace(/\n/g, '<br>')}</div>`;
+      msgs.innerHTML += `<div class="ai-msg ai-msg--bot">${esc(reply).replace(/\n/g, '<br>')}</div>`;
     } catch {
       typing.remove();
       msgs.innerHTML += '<div class="ai-msg ai-msg--bot">' + t('ai.unreachable') + '</div>';
@@ -6319,7 +6327,7 @@ function MultiStudentPicker(opts) {
   backdrop.innerHTML = `
     <div class="modal" style="max-width:620px;overflow:visible">
       <div class="modal__header">
-        <span class="modal__title">${opts.title || 'Choose Students'}</span>
+        <span class="modal__title">${esc(opts.title || 'Choose Students')}</span>
         <button class="modal__close" onclick="this.closest('.modal-backdrop').remove()">✕</button>
       </div>
       <div class="modal__body" style="overflow:visible">
@@ -6344,8 +6352,8 @@ function MultiStudentPicker(opts) {
   function renderAll() {
     chipsEl.innerHTML = selected.map((s, i) =>
       `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--color-primary-100);color:var(--color-primary-900);padding:2px 8px;border-radius:12px;font-size:var(--text-xs);font-weight:var(--font-medium)">
-        ${s.display_name || s.student_id}
-        <span style="cursor:pointer;opacity:0.6;font-weight:var(--font-bold)" data-ms-rm="${i}">×</span>
+        ${esc(s.display_name || s.student_id)}
+        <span style="cursor:pointer;opacity:0.6;font-weight:var(--font-bold)" data-ms-rm="${esc(i)}">×</span>
       </span>`
     ).join('');
     countEl.textContent = selected.length === 0 ? t('tracks.noStudentsSelected') : `${selected.length} student${selected.length > 1 ? 's' : ''} selected`;
@@ -6368,9 +6376,9 @@ function MultiStudentPicker(opts) {
       const isSel = selected.some(x => x.student_id === s.student_id);
       const name = s.display_name || s.name || s.student_id || '';
       return `<label style="display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-2);cursor:pointer;font-size:var(--text-sm);border-radius:var(--radius-sm);${isSel ? 'background:var(--color-primary-50)' : ''}">
-        <input type="checkbox" data-ms-sid="${s.student_id}" data-ms-name="${name}" ${isSel ? 'checked' : ''} style="accent-color:var(--color-primary-600)">
-        ${name}
-        <span style="color:var(--text-tertiary);font-size:11px;margin-left:auto">${s.student_id || ''}</span>
+        <input type="checkbox" data-ms-sid="${esc(s.student_id)}" data-ms-name="${esc(name)}" ${isSel ? 'checked' : ''} style="accent-color:var(--color-primary-600)">
+        ${esc(name)}
+        <span style="color:var(--text-tertiary);font-size:11px;margin-left:auto">${esc(s.student_id || '')}</span>
       </label>`;
     }).join('');
   }
@@ -6438,8 +6446,8 @@ function WireStudentChipInput(inputId, chipsId, onChange) {
   function renderChips() {
     chipsEl.innerHTML = selected.map((s, i) =>
       `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--color-primary-100);color:var(--color-primary-900);padding:2px 8px;border-radius:12px;font-size:var(--text-xs);font-weight:var(--font-medium);margin:0 3px 3px 0">
-        ${s.display_name || s.student_id}
-        <span style="cursor:pointer;opacity:0.6;font-weight:var(--font-bold)" data-rm-idx="${i}">×</span>
+        ${esc(s.display_name || s.student_id)}
+        <span style="cursor:pointer;opacity:0.6;font-weight:var(--font-bold)" data-rm-idx="${esc(i)}">×</span>
       </span>`
     ).join('');
     input._selectedStudents = selected;
@@ -6645,10 +6653,17 @@ const EmptyState = {
       <div class="empty-state-icon">${opts.icon || '📋'}</div>
       <h3>${opts.title || ''}</h3>
       <p>${opts.description || ''}</p>
-      ${opts.ctaText ? `<button class="btn btn-primary" onclick="${opts.ctaAction}">${opts.ctaText}</button>` : ''}
+      ${opts.ctaText && typeof opts.ctaHandler === 'function' ? `<button class="btn btn-primary" data-empty-cta="1">${opts.ctaText}</button>` : ''}
       ${opts.helpArticle ? `<a href="#" class="learn-more-link" data-help-article="${opts.helpArticle}">${t('help.learnMore')}</a>` : ''}
     </div>`;
     container.innerHTML = html;
+    // T-249b: the CTA used to be a string of JavaScript interpolated into an
+    // onclick attribute. A runtime-built handler has no CSP hash, so the caller
+    // now passes a function and it is bound here instead.
+    if (opts.ctaText && typeof opts.ctaHandler === 'function') {
+      const cta = container.querySelector('[data-empty-cta]');
+      if (cta) cta.addEventListener('click', opts.ctaHandler);
+    }
   },
   clear(containerId) {
     const el = document.getElementById(containerId);
@@ -6854,7 +6869,7 @@ const HelpCenter = {
       ? filtered.map(([id, a]) => {
           const titleKey = this._titleKeys[id];
           const title = titleKey ? (t(titleKey) !== titleKey ? t(titleKey) : a.title) : a.title;
-          return `<div class="help-article-item" data-article="${id}">${title}</div>`;
+      return `<div class="help-article-item" data-article="${esc(id)}">${trustedHtml(title)}</div>`;
         }).join('')
       : '<div class="help-no-results">' + t('help.noResults') + '</div>';
   },
@@ -6868,7 +6883,7 @@ const HelpCenter = {
     const contentHtml = contentKey ? (t(contentKey) !== contentKey ? t(contentKey) : art.content) : art.content;
     const content = document.getElementById('help-article-content');
     if (content) {
-      content.innerHTML = `<h1>${title}</h1>${contentHtml}`;
+      content.innerHTML = `<h1>${trustedHtml(title)}</h1>${trustedHtml(contentHtml)}`;
     }
     // Highlight active item
     document.querySelectorAll('.help-article-item').forEach(el =>
@@ -7163,12 +7178,33 @@ document.addEventListener('DOMContentLoaded', () => {
   let tries = 0;
   const tick = () => {
     const tbody = document.getElementById('deck-library-body');
-    const btn = tbody && tbody.querySelector('button[onclick*=\'' + pkg + '\']');
+    // T-249b: the import row is a static handler + data-package attribute (an
+    // interpolated onclick would have no stable CSP hash), so match on the
+    // attribute rather than on the handler's source text.
+    const btn = tbody && Array.from(tbody.querySelectorAll('button[data-package]'))
+      .find((b) => b.dataset.package === pkg);
     if (btn && !btn.disabled) { btn.click(); return; }
     if (++tries < 40) setTimeout(tick, 500);
   };
   setTimeout(() => { gotoLibrary(); tick(); }, 600);
 })();
+
+// ── T-249b: delegated handlers for runtime-built markup ──────────────
+// Rows that are generated per record cannot carry an inline handler whose text
+// is a build-time constant, so the server has no CSP hash to list for them.
+// They ship data-* attributes instead and are dispatched here. Each branch
+// keeps the original receiver (`Teachers`, `SyncController`, …) so `this`
+// inside the action method is unchanged.
+document.addEventListener('click', (event) => {
+  const el = event.target instanceof Element ? event.target.closest(
+    '[data-resend-user],[data-sync-page],[data-compliance-page],[data-shift-index]'
+  ) : null;
+  if (!el) return;
+  if (el.dataset.resendUser !== undefined) { Teachers.resend(el.dataset.resendUser); return; }
+  if (el.dataset.syncPage !== undefined) { SyncController.loadUsers(Number(el.dataset.syncPage)); return; }
+  if (el.dataset.compliancePage !== undefined) { Compliance.loadWeekly(Number(el.dataset.compliancePage)); return; }
+  if (el.dataset.shiftIndex !== undefined) { ClassesGUI.handleShiftClick(event, Number(el.dataset.shiftIndex)); }
+});
 </script>
 
 <!-- ═══════════════════════════════════════════════════════

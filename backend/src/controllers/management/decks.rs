@@ -14,6 +14,7 @@ use crate::models::management::{
 };
 use crate::services::anki_connect::AnkiConnectError;
 use crate::services::deck_paths::upload_dir;
+use crate::services::scope;
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
@@ -57,7 +58,11 @@ pub fn routes() -> Routes {
 // Handlers
 // ---------------------------------------------------------------------------
 
-/// List all decks with optional filtering by distribution target.
+/// List decks the caller owns (admins see every deck).
+///
+/// T-248 S2d: the list is ownership-scoped — a teacher sees only decks whose
+/// `uploaded_by` is their own id, so another teacher's deck never appears in
+/// their catalogue (nor its name, card count, or track binding).
 #[utoipa::path(
     get,
     path = "/management/decks",
@@ -73,9 +78,11 @@ pub fn routes() -> Routes {
     tag = TAG
 )]
 pub async fn list_decks(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Query(params): Query<ListDeckQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!(
         "Listing decks — page={}, per_page={}, target={:?}",
         params.page,
@@ -86,7 +93,10 @@ pub async fn list_decks(
     let page: u64 = params.page.max(1) as u64;
     let per_page: u64 = params.per_page.max(1) as u64;
 
-    let paginator = deck_entity::Entity::find().paginate(&ctx.db, per_page);
+    // T-248 S2d: admin unscoped, teacher sees only their own uploads.
+    let paginator = deck_entity::Entity::find()
+        .filter(scope::deck_scope(&user))
+        .paginate(&ctx.db, per_page);
 
     let decks: Vec<DeckInfo> = paginator
         .fetch_page(page.saturating_sub(1))
@@ -158,7 +168,7 @@ fn sanitize_stem(stem: &str) -> String {
 /// the existing deck record is returned without re-importing.
 #[utoipa::path(
     post,
-    path = "/management/decks/upload",
+    path = "/management/decks",
     request_body(content = String, description = "APKG file multipart body", content_type = "multipart/form-data"),
     responses(
         (status = 200, description = "Deck uploaded and imported successfully", body = DeckInfo),
@@ -222,8 +232,12 @@ pub async fn upload_deck(
     // Idempotency: a deck row with the same checksum means this exact
     // package was already uploaded and imported — return it unchanged
     // instead of re-importing into the collection.
+    //
+    // T-248 S2d: the lookup is owner-scoped. Two teachers uploading the same
+    // bytes must each get their own row, not one teacher's deck id.
     let existing = deck_entity::Entity::find()
         .filter(deck_entity::Column::ChecksumSha256.eq(checksum.clone()))
+        .filter(deck_entity::Column::UploadedBy.eq(scope::owner_id(&user)))
         .one(&ctx.db)
         .await
         .map_err(|e| {
@@ -528,14 +542,9 @@ pub async fn distribute_deck(
         });
     }
 
-    let _deck = match deck_entity::Entity::find_by_id(deck_i32)
-        .one(&ctx.db)
-        .await
-        .map_err(|e| {
-            tracing::error!("distribute_deck find deck DB error: {:?}", e);
-            loco_rs::Error::InternalServerError
-        })? {
+    let _deck = match scope::find_owned_deck(&ctx.db, &user, deck_i32).await? {
         Some(d) => d,
+        // T-248 S2d: a foreign deck answers exactly like a missing one.
         None => {
             return format::json(ApiResponse {
                 success: false,
@@ -549,7 +558,10 @@ pub async fn distribute_deck(
         deck_id: Set(deck_i32),
         target_type: Set(payload.target_type.clone()),
         target_id: Set(payload.target_id.clone()),
-        distributed_by: Set(uuid::Uuid::nil().to_string()),
+        // T-248 S2d: record who actually distributed the deck (the audit
+        // trail was writing the nil UUID, so every distribution looked
+        // anonymous).
+        distributed_by: Set(scope::owner_id(&user)),
         distributed_at: Set(std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -592,9 +604,11 @@ pub async fn distribute_deck(
     tag = TAG
 )]
 pub async fn get_deck(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Path(deck_id): Path<String>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let deck_i32: i32 = match deck_id.parse() {
         Ok(n) => n,
         Err(_) => {
@@ -605,14 +619,9 @@ pub async fn get_deck(
         }
     };
 
-    let deck = match deck_entity::Entity::find_by_id(deck_i32)
-        .one(&ctx.db)
-        .await
-        .map_err(|e| {
-            tracing::error!("get_deck DB error: {:?}", e);
-            loco_rs::Error::InternalServerError
-        })? {
+    let deck = match scope::find_owned_deck(&ctx.db, &user, deck_i32).await? {
         Some(d) => d,
+        // T-248 S2d: a foreign deck is indistinguishable from a missing one.
         None => {
             return format::json(ApiResponse {
                 success: false,
@@ -663,6 +672,20 @@ pub async fn delete_deck(
         }
     };
 
+    // T-248 S2d: ownership first. The distribution-count check below can only
+    // run for a deck the caller owns — otherwise its message
+    // ("has N active distributions") would confirm that a foreign deck id
+    // exists.
+    let deck = match scope::find_owned_deck(&ctx.db, &user, deck_i32).await? {
+        Some(d) => d,
+        None => {
+            return format::json(ApiResponse {
+                success: false,
+                message: format!("Deck {} not found", deck_id),
+            });
+        }
+    };
+
     // Check for active distributions
     let dist_count: u64 = dist_entity::Entity::find()
         .filter(dist_entity::Column::DeckId.eq(deck_id.clone()))
@@ -682,22 +705,6 @@ pub async fn delete_deck(
             ),
         });
     }
-
-    let deck = match deck_entity::Entity::find_by_id(deck_i32)
-        .one(&ctx.db)
-        .await
-        .map_err(|e| {
-            tracing::error!("delete_deck find deck DB error: {:?}", e);
-            loco_rs::Error::InternalServerError
-        })? {
-        Some(d) => d,
-        None => {
-            return format::json(ApiResponse {
-                success: false,
-                message: format!("Deck {} not found", deck_id),
-            });
-        }
-    };
 
     let deck_model: deck_entity::ActiveModel = deck.into();
     deck_model.delete(&ctx.db).await.map_err(|e| {
@@ -742,14 +749,9 @@ pub async fn bind_deck_track(
         }
     };
 
-    let deck = match deck_entity::Entity::find_by_id(deck_i32)
-        .one(&ctx.db)
-        .await
-        .map_err(|e| {
-            tracing::error!("bind_deck_track DB error (deck lookup): {:?}", e);
-            loco_rs::Error::InternalServerError
-        })? {
+    let deck = match scope::find_owned_deck(&ctx.db, &user, deck_i32).await? {
         Some(d) => d,
+        // T-248 S2d: a foreign deck is indistinguishable from a missing one.
         None => {
             return format::json(ApiResponse {
                 success: false,
@@ -828,14 +830,9 @@ pub async fn unbind_deck_track(
         }
     };
 
-    let deck = match deck_entity::Entity::find_by_id(deck_i32)
-        .one(&ctx.db)
-        .await
-        .map_err(|e| {
-            tracing::error!("unbind_deck_track DB error: {:?}", e);
-            loco_rs::Error::InternalServerError
-        })? {
+    let deck = match scope::find_owned_deck(&ctx.db, &user, deck_i32).await? {
         Some(d) => d,
+        // T-248 S2d: a foreign deck is indistinguishable from a missing one.
         None => {
             return format::json(ApiResponse {
                 success: false,

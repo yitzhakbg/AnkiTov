@@ -3,11 +3,25 @@
 //! Combines Zone 1 (ForensicReader), Zone 2 (AnkiConnect), and Zone 3
 //! (DeckHealthReporter) to produce the dashboard Statistics view:
 //! collection overview, per-deck breakdown, and retention exceptions.
+//!
+//! # Ownership scoping (T-248 S2c)
+//!
+//! The retention-exception feed and the active-user count are per-teacher
+//! data, so both are filtered through [`crate::services::scope::student_scope`]:
+//! a teacher's totals cover only the students actively enrolled in their own
+//! classes, and cannot move when another teacher's students produce reviews.
+//! Admins stay unscoped. The Zone 1/Zone 2 collection metrics read a single
+//! local Anki collection (infrastructure, not per-student rows) and are
+//! therefore not class-scoped — see the S2c section of
+//! `buzz-hive/OUTBOX/t248-tenant-scoping.md`.
 
+use crate::middleware::auth::{ensure_role, AuthUser};
 use crate::models::management::{ClassOverviewStats, DailyRetention, RetentionException};
 use crate::services::anki_connect::AnkiConnectClient;
 use crate::services::forensic_reader::ForensicReader;
+use crate::services::scope;
 use axum::extract::State;
+use axum::Extension;
 use loco_rs::{app::AppContext, prelude::*};
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 
@@ -46,7 +60,12 @@ fn collection_path() -> Option<String> {
     ),
     tag = TAG
 )]
-pub async fn stats(_ctx: State<AppContext>) -> Result<Response> {
+pub async fn stats(
+    State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
+    let visible = scope::student_scope(&ctx.db, &user).await?;
     let client = anki_client();
 
     // ── Zone 2: live per-deck counts ──────────────────────────────
@@ -158,11 +177,17 @@ pub async fn stats(_ctx: State<AppContext>) -> Result<Response> {
         (0, vec![])
     };
 
-    // ── Retention exceptions (from relational DB) ────────────────
-    let exceptions_query = crate::models::entities::retention_exception::Entity::find()
-        .filter(crate::models::entities::retention_exception::Column::ResolvedAt.is_null())
+    // ── Retention exceptions (from relational DB, ownership-scoped) ──
+    let mut exceptions_query = crate::models::entities::retention_exception::Entity::find()
+        .filter(crate::models::entities::retention_exception::Column::ResolvedAt.is_null());
+    if let Some(owned) =
+        visible.student_id_filter(crate::models::entities::retention_exception::Column::UserId)
+    {
+        exceptions_query = exceptions_query.filter(owned);
+    }
+    let exceptions_query = exceptions_query
         .order_by_desc(crate::models::entities::retention_exception::Column::DetectedAt)
-        .all(&_ctx.db)
+        .all(&ctx.db)
         .await
         .unwrap_or_default();
 
@@ -189,7 +214,11 @@ pub async fn stats(_ctx: State<AppContext>) -> Result<Response> {
             / retention_trend.len() as f64
     };
 
-    // Active users = student profiles with a collection.anki2
+    // Active users = student profiles with a collection.anki2. Scoped: teacher
+    // profiles are directories named after the student's username, so a
+    // teacher counts only the profiles of students they can see; admin counts
+    // every profile.
+    let visible_usernames = visible.usernames();
     let active_users = if let Ok(dir) = std::env::var("ANKIPLAYGROUND_PATH") {
         std::fs::read_dir(&dir)
             .map(|entries| {
@@ -198,6 +227,13 @@ pub async fn stats(_ctx: State<AppContext>) -> Result<Response> {
                     .filter(|e| {
                         e.file_type().map(|t| t.is_dir()).unwrap_or(false)
                             && e.path().join("collection.anki2").exists()
+                    })
+                    .filter(|e| {
+                        visible_usernames.as_ref().is_none_or(|allowed| {
+                            e.file_name()
+                                .to_str()
+                                .is_some_and(|name| allowed.iter().any(|u| u == name))
+                        })
                     })
                     .count() as u32
             })
@@ -219,7 +255,7 @@ pub async fn stats(_ctx: State<AppContext>) -> Result<Response> {
     }))
 }
 
-/// Recent retention exceptions (from relational telemetry).
+/// Recent retention exceptions (from relational telemetry), ownership-scoped.
 #[utoipa::path(
     get,
     path = "/management/stats/exceptions",
@@ -228,10 +264,22 @@ pub async fn stats(_ctx: State<AppContext>) -> Result<Response> {
     ),
     tag = TAG
 )]
-pub async fn exceptions(State(ctx): State<AppContext>) -> Result<Response> {
-    // Query retention_exceptions via SeaORM
-    let rows = crate::models::entities::retention_exception::Entity::find()
-        .filter(crate::models::entities::retention_exception::Column::ResolvedAt.is_null())
+pub async fn exceptions(
+    State(ctx): State<AppContext>,
+    Extension(user): Extension<AuthUser>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
+    let visible = scope::student_scope(&ctx.db, &user).await?;
+
+    // Query retention_exceptions via SeaORM, filtered to the caller's students.
+    let mut query = crate::models::entities::retention_exception::Entity::find()
+        .filter(crate::models::entities::retention_exception::Column::ResolvedAt.is_null());
+    if let Some(owned) =
+        visible.student_id_filter(crate::models::entities::retention_exception::Column::UserId)
+    {
+        query = query.filter(owned);
+    }
+    let rows = query
         .order_by_desc(crate::models::entities::retention_exception::Column::DetectedAt)
         .limit(50)
         .all(&ctx.db)
@@ -266,8 +314,14 @@ pub async fn subsection_stats(_ctx: State<AppContext>) -> Result<Response> {
     format::json(serde_json::json!({ "message": "Use GET /management/stats instead" }))
 }
 
-pub async fn list_exceptions(State(ctx): State<AppContext>) -> Result<Response> {
-    exceptions(State(ctx)).await
+/// Legacy alias stub — the live route is `GET /management/stats/exceptions`.
+///
+/// Deliberately does not forward to [`exceptions`]: forwarding would need the
+/// caller's [`AuthUser`] to apply ownership scoping, and a forwarded call
+/// without one would reintroduce the S2c leak. Unrouted, kept only so the
+/// symbol stays resolvable.
+pub async fn list_exceptions(_ctx: State<AppContext>) -> Result<Response> {
+    format::json(serde_json::json!({ "message": "Use GET /management/stats/exceptions instead" }))
 }
 
 pub async fn recalculate_stats(_ctx: State<AppContext>) -> Result<Response> {

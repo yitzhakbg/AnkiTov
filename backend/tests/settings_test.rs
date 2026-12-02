@@ -19,6 +19,8 @@
 //! Run with: `cargo nextest run settings_test`
 
 use loco_rs::testing;
+
+mod auth_seed;
 use serde_json::Value;
 
 const API: &str = "/api/v1/management/settings";
@@ -34,7 +36,7 @@ fn json(text: &str) -> Value {
 /// Mint a valid JWT for the given subject/role/email (24 h). Uses the current
 /// process `ANKITOV_JWT_SECRET`, so it verifies against the test server.
 fn mint(user_id: i64, role: &str, email: &str) -> String {
-    backend::services::auth::encode_token(user_id, role, email, 86400)
+    backend::services::auth::encode_token(user_id, role, email, 0, 86400)
         .expect("minting JWT for the settings harness must succeed")
 }
 
@@ -55,13 +57,26 @@ fn setup_payload() -> Value {
 /// `GET /management/settings` without a token is rejected by the management
 /// auth middleware (no teacher/admin role → 403).
 #[tokio::test]
-async fn settings_get_without_token_is_403() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+async fn settings_get_without_token_is_401() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (700, "t@example.edu", "teacher"),
+                (701, "t2@example.edu", "teacher"),
+                (710, "a@example.edu", "admin"),
+                (711, "a@example.edu", "admin"),
+                (712, "a@example.edu", "admin"),
+                (720, "a@example.edu", "admin"),
+                (730, "a@example.edu", "admin"),
+            ],
+        )
+        .await;
         let resp = server.get(API).await;
         assert_eq!(
             resp.status_code(),
-            axum::http::StatusCode::FORBIDDEN,
-            "GET settings without a token must be 403, got {} (body: {})",
+            axum::http::StatusCode::UNAUTHORIZED,
+            "GET settings without a token must be 401, got {} (body: {})",
             resp.status_code(),
             resp.text()
         );
@@ -72,7 +87,20 @@ async fn settings_get_without_token_is_403() {
 /// Teachers may read the school settings but must not write them.
 #[tokio::test]
 async fn settings_teacher_can_read_but_not_write() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (700, "t@example.edu", "teacher"),
+                (701, "t2@example.edu", "teacher"),
+                (710, "a@example.edu", "admin"),
+                (711, "a@example.edu", "admin"),
+                (712, "a@example.edu", "admin"),
+                (720, "a@example.edu", "admin"),
+                (730, "a@example.edu", "admin"),
+            ],
+        )
+        .await;
         let read = server
             .get(API)
             .add_header(
@@ -125,6 +153,8 @@ async fn settings_teacher_can_read_but_not_write() {
 #[tokio::test]
 async fn settings_admin_roundtrip_via_setup_token() {
     testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+        // No seed here: this test mints its admin through the real setup
+        // endpoint, and a pre-existing admin row would make /setup 409.
         // Create the admin through the real setup endpoint.
         let created = server.post("/api/v1/setup").json(&setup_payload()).await;
         assert_eq!(
@@ -182,7 +212,20 @@ async fn settings_admin_roundtrip_via_setup_token() {
 /// An unsupported locale is `400` and writes nothing.
 #[tokio::test]
 async fn settings_invalid_locale_rejected_writes_nothing() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (700, "t@example.edu", "teacher"),
+                (701, "t2@example.edu", "teacher"),
+                (710, "a@example.edu", "admin"),
+                (711, "a@example.edu", "admin"),
+                (712, "a@example.edu", "admin"),
+                (720, "a@example.edu", "admin"),
+                (730, "a@example.edu", "admin"),
+            ],
+        )
+        .await;
         let token = mint(710, "admin", "a@example.edu");
 
         let put = server
@@ -215,7 +258,20 @@ async fn settings_invalid_locale_rejected_writes_nothing() {
 /// A sync URL without an http(s) scheme is `400`.
 #[tokio::test]
 async fn settings_invalid_sync_url_rejected() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (700, "t@example.edu", "teacher"),
+                (701, "t2@example.edu", "teacher"),
+                (710, "a@example.edu", "admin"),
+                (711, "a@example.edu", "admin"),
+                (712, "a@example.edu", "admin"),
+                (720, "a@example.edu", "admin"),
+                (730, "a@example.edu", "admin"),
+            ],
+        )
+        .await;
         let put = server
             .put(API)
             .add_header(
@@ -238,7 +294,20 @@ async fn settings_invalid_sync_url_rejected() {
 /// A school name over the 200-char limit is `400`.
 #[tokio::test]
 async fn settings_school_name_too_long_rejected() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (700, "t@example.edu", "teacher"),
+                (701, "t2@example.edu", "teacher"),
+                (710, "a@example.edu", "admin"),
+                (711, "a@example.edu", "admin"),
+                (712, "a@example.edu", "admin"),
+                (720, "a@example.edu", "admin"),
+                (730, "a@example.edu", "admin"),
+            ],
+        )
+        .await;
         let long_name = "a".repeat(201);
         let put = server
             .put(API)
@@ -266,7 +335,20 @@ async fn settings_school_name_too_long_rejected() {
 /// A `PUT` with one field leaves the other keys untouched.
 #[tokio::test]
 async fn settings_partial_update_keeps_other_fields() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (700, "t@example.edu", "teacher"),
+                (701, "t2@example.edu", "teacher"),
+                (710, "a@example.edu", "admin"),
+                (711, "a@example.edu", "admin"),
+                (712, "a@example.edu", "admin"),
+                (720, "a@example.edu", "admin"),
+                (730, "a@example.edu", "admin"),
+            ],
+        )
+        .await;
         let token = mint(720, "admin", "a@example.edu");
 
         let first = server
@@ -301,7 +383,20 @@ async fn settings_partial_update_keeps_other_fields() {
 /// An empty `PUT` body is a no-op success (nothing validated, nothing written).
 #[tokio::test]
 async fn settings_empty_put_is_noop() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (700, "t@example.edu", "teacher"),
+                (701, "t2@example.edu", "teacher"),
+                (710, "a@example.edu", "admin"),
+                (711, "a@example.edu", "admin"),
+                (712, "a@example.edu", "admin"),
+                (720, "a@example.edu", "admin"),
+                (730, "a@example.edu", "admin"),
+            ],
+        )
+        .await;
         let token = mint(730, "admin", "a@example.edu");
         let put = server
             .put(API)

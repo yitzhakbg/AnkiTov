@@ -4,7 +4,9 @@
 
 - Rust 2021 edition (`rustup`)
 - Cargo
-- Jujutsu (`brew install jj`)
+- Git — plain `git` is enough for contributors; maintainers use Jujutsu
+  (`brew install jj`) for change-based review (see
+  [`contributing.md`](../contributing.md))
 - SQLite (bundled via `rusqlite`)
 
 ## Setup

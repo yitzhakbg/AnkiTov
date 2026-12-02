@@ -72,6 +72,9 @@ pub mod deck_verification;
 // Authentication
 pub mod auth;
 
+// In-process rate limiting (T-251) — login / change-password / setup / drill
+pub mod rate_limit;
+
 // Prong 8 (Teacher Registration) — password policy
 pub mod password_policy;
 

@@ -60,6 +60,8 @@ const TAG: &str = "Management Console";
         decks::get_deck,
         decks::delete_deck,
         decks::distribute_deck,
+        decks::bind_deck_track,
+        decks::unbind_deck_track,
         // Deck Library (one-click import)
         deck_library::list_available_decks,
         deck_library::import_available_deck,
@@ -90,6 +92,13 @@ const TAG: &str = "Management Console";
         classes::generate_sessions,
         classes::lookup_by_code,
         classes::enroll_by_code,
+        // Students (T-248 S2b — students/enrollments ownership scoping)
+        students::scan_playground,
+        students::bulk_enroll,
+        students::create_profiles,
+        students::populate_decks,
+        students::import_file,
+        students::set_kiosk_level,
         // Teachers (Prong 8 — teacher registration + first-login wizard)
         teachers::list,
         teachers::create,
@@ -152,6 +161,7 @@ const TAG: &str = "Management Console";
         // Interleaved Mastery Pipeline — Compliance (Phase 4)
         compliance::weekly_compliance,
         compliance::student_compliance,
+        compliance::list_students,
     ),
     components(
         schemas(
@@ -211,6 +221,7 @@ const TAG: &str = "Management Console";
             // Interleaved Mastery Pipeline — Compliance (Phase 4) schemas
             crate::controllers::management::compliance::StudentComplianceRecord,
             crate::controllers::management::compliance::ComplianceQuery,
+            crate::controllers::management::compliance::StudentSearchQuery,
             // Producers (P1: producer upload + verification)
             crate::controllers::management::producers::ProducerResponse,
             crate::controllers::management::producers::CreateProducerRequest,

@@ -13,6 +13,8 @@
 //! Run with: `cargo nextest run drill_links`
 
 use loco_rs::testing;
+
+mod auth_seed;
 use sea_orm::ActiveModelTrait;
 use sea_orm::{entity::prelude::EntityTrait, ActiveValue, Set};
 use serde_json::{json, Value};
@@ -28,7 +30,7 @@ const TEST_PACK: &str = "drill-test-pack.apkg";
 // ── helpers ─────────────────────────────────────────────────────────────────
 
 fn mint(user_id: i64, role: &str, email: &str) -> String {
-    backend::services::auth::encode_token(user_id, role, email, 86400)
+    backend::services::auth::encode_token(user_id, role, email, 0, 86400)
         .expect("minting JWT for the drill-links harness must succeed")
 }
 
@@ -111,7 +113,23 @@ async fn bump_use(ctx: &loco_rs::app::AppContext, id: &str, times: i32) {
 #[serial]
 #[tokio::test]
 async fn create_requires_staff_role() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         let resp = server
             .post(MGMT)
@@ -123,8 +141,10 @@ async fn create_requires_staff_role() {
             .await;
         assert_eq!(resp.status_code(), axum::http::StatusCode::FORBIDDEN);
 
+        // No credential at all is an authentication failure, not an
+        // authorisation one (T-251 note (d)).
         let resp = server.post(MGMT).json(&create_body(TEST_PACK)).await;
-        assert_eq!(resp.status_code(), axum::http::StatusCode::FORBIDDEN);
+        assert_eq!(resp.status_code(), axum::http::StatusCode::UNAUTHORIZED);
     })
     .await;
 }
@@ -133,7 +153,23 @@ async fn create_requires_staff_role() {
 #[serial]
 #[tokio::test]
 async fn create_rejects_bad_pack_name() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         let resp = server
             .post(MGMT)
@@ -168,7 +204,23 @@ async fn create_rejects_bad_pack_name() {
 #[serial]
 #[tokio::test]
 async fn create_rejects_missing_pack() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         let resp = server
             .post(MGMT)
@@ -193,7 +245,23 @@ async fn create_rejects_missing_pack() {
 #[serial]
 #[tokio::test]
 async fn create_returns_link_with_url() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         std::env::set_var("ANKITOV_PUBLIC_URL", "https://practice.example.test");
         let resp = server
@@ -230,7 +298,23 @@ async fn create_returns_link_with_url() {
 #[serial]
 #[tokio::test]
 async fn list_then_revoke() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         let auth = bearer(&mint(884, "teacher", "t@example.edu"));
         let resp = server
@@ -275,7 +359,23 @@ async fn list_then_revoke() {
 #[serial]
 #[tokio::test]
 async fn public_get_uniform_404() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         let missing = "a".repeat(32);
         let resp = server.get(&format!("{PUBLIC}/{missing}")).await;
         assert_eq!(resp.status_code(), axum::http::StatusCode::NOT_FOUND);
@@ -298,6 +398,22 @@ async fn public_get_uniform_404() {
 #[tokio::test]
 async fn public_get_expired_and_exhausted_are_404() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         let expired = "b".repeat(32);
         let exhausted = "c".repeat(32);
         seed_link(&ctx, &expired, true, false).await;
@@ -323,6 +439,22 @@ async fn public_get_expired_and_exhausted_are_404() {
 #[tokio::test]
 async fn public_get_live_link_degrades_to_busy_page_without_runtime() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         let id = "d".repeat(32);
         seed_link(&ctx, &id, false, false).await;
         let resp = server.get(&format!("{PUBLIC}/{id}")).await;
@@ -350,7 +482,23 @@ async fn public_get_live_link_degrades_to_busy_page_without_runtime() {
 #[serial]
 #[tokio::test]
 async fn public_get_rate_limits_per_link() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         let id = "e".repeat(32);
         let mut last = None;
         for i in 0..25 {
@@ -381,6 +529,22 @@ async fn exhaustion_counts_only_successful_spawns() {
     // gate fires (the endpoint's spawn-success bump increments the same
     // column; the gate condition is use_count >= max_uses).
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         let id = "9".repeat(32);
         seed_link(&ctx, &id, false, false).await;
         bump_use(&ctx, &id, 2).await;
@@ -450,6 +614,22 @@ fn hex_checksum(prefix: &str) -> String {
 #[tokio::test]
 async fn create_binds_uploaded_deck_and_stores_persisted_name() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         let upload = make_upload_fixture();
         set_upload_dir(&upload);
@@ -494,7 +674,23 @@ async fn create_binds_uploaded_deck_and_stores_persisted_name() {
 #[serial]
 #[tokio::test]
 async fn create_rejects_unknown_uploaded_deck() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         set_upload_dir(&make_upload_fixture());
         let resp = server
@@ -522,6 +718,22 @@ async fn create_rejects_unknown_uploaded_deck() {
 #[tokio::test]
 async fn create_rejects_uploaded_deck_missing_file() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         set_upload_dir(&make_upload_fixture()); // deliberately empty
         seed_deck(&ctx, 443, &hex_checksum("ef567890"), Some("gone-pack.apkg")).await;
@@ -550,6 +762,22 @@ async fn create_rejects_uploaded_deck_missing_file() {
 #[tokio::test]
 async fn create_rejects_ambiguous_uploaded_package() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         let upload = make_upload_fixture();
         set_upload_dir(&upload);
@@ -583,6 +811,22 @@ async fn create_rejects_ambiguous_uploaded_package() {
 #[tokio::test]
 async fn create_resolves_uploaded_deck_via_checksum_fallback() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (880, "s@example.edu", "student"),
+                (881, "t@example.edu", "teacher"),
+                (882, "t@example.edu", "teacher"),
+                (883, "t@example.edu", "teacher"),
+                (884, "t@example.edu", "teacher"),
+                (885, "t@example.edu", "teacher"),
+                (886, "t@example.edu", "teacher"),
+                (887, "t@example.edu", "teacher"),
+                (888, "t@example.edu", "teacher"),
+                (889, "t@example.edu", "teacher"),
+            ],
+        )
+        .await;
         set_seed_dir(&make_seed_fixture());
         let upload = make_upload_fixture();
         set_upload_dir(&upload);

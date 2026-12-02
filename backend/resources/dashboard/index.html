@@ -787,7 +787,7 @@
             <td>${totalC}</td>
             <td>${due}</td>
             <td>${badge}</td>
-            <td><button class="btn-sm btn-health" onclick="loadDeckDetail('${s.name.replace(/'/g, "\\'")}')">View Details</button></td>
+            <td><button class="btn-sm btn-health" data-deck-detail="${attrEsc(s.name)}">View Details</button></td>
           </tr>`;
         }).join('');
 
@@ -1129,6 +1129,16 @@
       return div.innerHTML;
     }
 
+    // T-249b: attribute-safe escaping. `escapeHtml` round-trips through
+    // textContent/innerHTML, which escapes &, < and > but NOT quotes — safe for
+    // text nodes, unsafe inside a quoted attribute. Values that end up in a
+    // data-* attribute go through this instead.
+    function attrEsc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[c]));
+    }
+
     // ── Statistics Tab ──────────────────────────────────────────
     async function loadStats() {
       const overview = document.getElementById('stats-overview-cards');
@@ -1258,7 +1268,7 @@
                 <td>👤 ${a.assigned_by}</td>
                 <td style="color:var(--color-text-muted);font-size:13px">${dateStr}</td>
                 <td>
-                  <button class="btn btn-ghost" style="color:var(--color-danger)" onclick="deleteAssignmentOverride(${a.id})">Delete</button>
+                  <button class="btn btn-ghost" style="color:var(--color-danger)" data-override-id="${attrEsc(a.id)}">Delete</button>
                 </td>
               </tr>
             `;
@@ -1570,7 +1580,7 @@
         if (data.navigate_to) {
           const sectionNames = { stats: 'Statistics', capsules: 'Study Mixes', decks: 'Decks' };
           const name = sectionNames[data.navigate_to] || data.navigate_to;
-          html += `<div style="margin-top:8px;font-size:12px;color:var(--color-accent);cursor:pointer;text-decoration:underline" onclick="showSection('${data.navigate_to}');toggleChat();">📊 Open ${name} →</div>`;
+          html += `<div style="margin-top:8px;font-size:12px;color:var(--color-accent);cursor:pointer;text-decoration:underline" data-nav-section="${attrEsc(data.navigate_to)}">📊 Open ${name} →</div>`;
         }
         html += '</div>';
         body.innerHTML += html;
@@ -1589,6 +1599,20 @@
           if (e.key === 'Enter') submitChatQuery();
         });
       }
+    });
+
+    // T-249b: delegated handlers for markup built at runtime. A handler whose
+    // argument is interpolated per row has no build-time-constant text, so the
+    // server cannot list a CSP hash for it — these rows carry data-* attributes
+    // instead and are dispatched here.
+    document.addEventListener('click', (event) => {
+      const el = event.target instanceof Element
+        ? event.target.closest('[data-deck-detail],[data-override-id],[data-nav-section]')
+        : null;
+      if (!el) return;
+      if (el.dataset.deckDetail !== undefined) { loadDeckDetail(el.dataset.deckDetail); return; }
+      if (el.dataset.overrideId !== undefined) { deleteAssignmentOverride(el.dataset.overrideId); return; }
+      if (el.dataset.navSection !== undefined) { showSection(el.dataset.navSection); toggleChat(); }
     });
   </script>
 

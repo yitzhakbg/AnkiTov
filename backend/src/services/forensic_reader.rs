@@ -166,23 +166,33 @@ impl ForensicReader {
             .unwrap_or(0);
 
         let note_count: u64 = conn
-            .query_row("SELECT COUNT(*) FROM notes", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
+            .query_row("SELECT COUNT(*) FROM notes", [], |row| {
+                row.get::<_, i64>(0).map(|v| v as u64)
+            })
             .unwrap_or(0);
 
         let card_count: u64 = conn
-            .query_row("SELECT COUNT(*) FROM cards", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
+            .query_row("SELECT COUNT(*) FROM cards", [], |row| {
+                row.get::<_, i64>(0).map(|v| v as u64)
+            })
             .unwrap_or(0);
 
         let review_count: u64 = conn
-            .query_row("SELECT COUNT(*) FROM revlog", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
+            .query_row("SELECT COUNT(*) FROM revlog", [], |row| {
+                row.get::<_, i64>(0).map(|v| v as u64)
+            })
             .unwrap_or(0);
 
         let deck_count: u64 = conn
-            .query_row("SELECT COUNT(*) FROM decks", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
+            .query_row("SELECT COUNT(*) FROM decks", [], |row| {
+                row.get::<_, i64>(0).map(|v| v as u64)
+            })
             .unwrap_or(0);
 
         let config_size_bytes: u64 = conn
-            .query_row("SELECT LENGTH(conf) FROM col LIMIT 1", [], |row| row.get::<_, i64>(0).map(|v| v as u64))
+            .query_row("SELECT LENGTH(conf) FROM col LIMIT 1", [], |row| {
+                row.get::<_, i64>(0).map(|v| v as u64)
+            })
             .unwrap_or(0);
 
         let cutoff = chrono::Utc::now().timestamp() * 1000 - 86_400_000;
@@ -511,7 +521,10 @@ impl ForensicReader {
                 .map_err(|e| ForensicError::QueryFailed("practice_adherence".into(), e))?;
             let rows = stmt
                 .query_map([deck_id, cutoff_ms], |row| {
-                    Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1).map(|v| v as u64)?))
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, i64>(1).map(|v| v as u64)?,
+                    ))
                 })
                 .map_err(|e| ForensicError::QueryFailed("practice_adherence".into(), e))?;
             rows.collect::<std::result::Result<std::collections::HashMap<_, _>, _>>()
@@ -573,7 +586,9 @@ impl ForensicReader {
                 )
                 .map_err(|e| ForensicError::QueryFailed("sporadic_index".into(), e))?;
             let rows = stmt
-                .query_map([deck_id, cutoff_ms], |row| row.get::<_, i64>(1).map(|v| v as u64))
+                .query_map([deck_id, cutoff_ms], |row| {
+                    row.get::<_, i64>(1).map(|v| v as u64)
+                })
                 .map_err(|e| ForensicError::QueryFailed("sporadic_index".into(), e))?;
             rows.collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(|e| ForensicError::QueryFailed("sporadic_index".into(), e))?

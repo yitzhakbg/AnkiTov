@@ -10,6 +10,8 @@
 //! Run with: `cargo nextest run -p backend --test chatbox_actions_test`
 
 use backend::models::entities;
+
+mod auth_seed;
 use loco_rs::testing;
 use sea_orm::{entity::prelude::*, ActiveValue};
 use serde_json::{json, Value};
@@ -26,7 +28,7 @@ fn json_body(text: &str) -> Value {
 /// endpoints are auth-gated (Phase 0), so every management request in this
 /// harness must carry a valid teacher/admin bearer token.
 fn teacher_token() -> String {
-    backend::services::auth::encode_token(999, "teacher", "teacher-morris@example.edu", 86400)
+    backend::services::auth::encode_token(999, "teacher", "teacher-morris@example.edu", 0, 86400)
         .expect("minting teacher token for chatbox actions test must succeed")
 }
 
@@ -51,7 +53,37 @@ fn multipart_upload_body(filename: &str, data: &[u8]) -> (String, Vec<u8>) {
 #[serial]
 #[tokio::test]
 async fn test_create_class_and_enroll_students() {
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
+        // Step 0: Seed the three student users the class will enroll.
+        // T-248 S2b made enrollment fail closed: every roster key must
+        // resolve to a real `role = student` user, so the old ghost
+        // usernames ("student-alex", …) now 404 — seed real rows instead.
+        for (sid, uname) in [
+            (981, "student-alex"),
+            (982, "student-maya"),
+            (983, "student-sam"),
+        ] {
+            let student = entities::user::ActiveModel {
+                id: ActiveValue::Set(sid),
+                username: ActiveValue::Set(uname.to_string()),
+                email: ActiveValue::Set(format!("{uname}@class.local")),
+                full_name: ActiveValue::Set(Some(uname.to_string())),
+                role: ActiveValue::Set("student".to_string()),
+                kiosk_level: ActiveValue::Set(0),
+                token_version: ActiveValue::Set(0),
+                is_active: ActiveValue::Set(true),
+                subsection_id: ActiveValue::Set(None),
+                password_hash: ActiveValue::Set(None),
+                created_at: ActiveValue::Set(chrono::Utc::now().timestamp()),
+                updated_at: ActiveValue::Set(chrono::Utc::now().timestamp()),
+            };
+            student
+                .insert(&ctx.db)
+                .await
+                .expect("seeding student user for chatbox actions test");
+        }
+
         // Step 1: Create a Class via POST /api/v1/management/classes
         let create_resp = server
             .post("/api/v1/management/classes")
@@ -101,10 +133,12 @@ async fn test_create_class_and_enroll_students() {
         let students_arr = students_list.as_array().unwrap();
         assert_eq!(students_arr.len(), 3);
 
-        // Step 5: Transfer out one student
+        // Step 5: Transfer out one student. The roster key is the
+        // canonical numeric user id (T-248 S2b resolved the ghost
+        // username "student-sam" to user 983 at enrollment time).
         let transfer_resp = server
             .delete(&format!(
-                "/api/v1/management/classes/{class_id}/students/student-sam"
+                "/api/v1/management/classes/{class_id}/students/983"
             ))
             .add_header("Authorization", format!("Bearer {}", teacher_token()))
             .await;
@@ -196,7 +230,8 @@ async fn test_upload_deck_and_distribute() {
     let mock = start_anki_mock("Biology-Grade7-Photosynthesis".to_string()).await;
     set_anki_port(&mock);
     set_unique_upload_dir();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
         // Step 1: Upload a Deck package (.apkg)
         let dummy_apkg_bytes: Vec<u8> = (0u8..32).cycle().take(1024).collect();
         let (content_type, body_bytes) =
@@ -251,6 +286,7 @@ async fn test_upload_deck_and_distribute() {
 #[tokio::test]
 async fn test_create_custom_sets_and_profiles() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
         // Step 1: Create 2 individual curriculum tracks
         let track1_resp = server
             .post("/api/v1/management/tracks")
@@ -363,15 +399,73 @@ async fn test_create_custom_sets_and_profiles() {
 #[tokio::test]
 async fn test_chatbox_queries_with_actions() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(999, "teacher-morris@example.edu", "teacher")]).await;
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs() as i64;
 
+        // T-248 S2f: /management/ask is scoped to the caller's own students,
+        // so the chatbox world has to be a real one — a class owned by teacher
+        // 999 with the three profiled students actively enrolled. Retention
+        // and sync rows below key on the numeric user id, which is what
+        // `StudentScope::student_id_filter` matches against.
+        for (sid, uname) in [
+            (981, "student-alex"),
+            (982, "student-dave"),
+            (983, "student-charlie"),
+        ] {
+            entities::user::ActiveModel {
+                id: ActiveValue::Set(sid),
+                username: ActiveValue::Set(uname.to_string()),
+                email: ActiveValue::Set(format!("{uname}@chatbox.local")),
+                full_name: ActiveValue::Set(Some(uname.to_string())),
+                role: ActiveValue::Set("student".to_string()),
+                kiosk_level: ActiveValue::Set(0),
+                token_version: ActiveValue::Set(0),
+                is_active: ActiveValue::Set(true),
+                subsection_id: ActiveValue::Set(None),
+                password_hash: ActiveValue::Set(None),
+                created_at: ActiveValue::Set(now),
+                updated_at: ActiveValue::Set(now),
+            }
+            .insert(&ctx.db)
+            .await
+            .unwrap();
+        }
+        entities::class::ActiveModel {
+            id: ActiveValue::Set("class-chatbox-t248".to_string()),
+            name: ActiveValue::Set("T248 Chatbox Class".to_string()),
+            subject_area: ActiveValue::Set(None),
+            teacher_id: ActiveValue::Set("999".to_string()),
+            period: ActiveValue::Set(None),
+            academic_year: ActiveValue::Set(None),
+            class_code: ActiveValue::Set(None),
+            created_at: ActiveValue::Set(now),
+            updated_at: ActiveValue::Set(now),
+        }
+        .insert(&ctx.db)
+        .await
+        .unwrap();
+        for sid in ["981", "982", "983"] {
+            entities::class_enrollment::ActiveModel {
+                class_id: ActiveValue::Set("class-chatbox-t248".to_string()),
+                student_id: ActiveValue::Set(sid.to_string()),
+                enrolled_at: ActiveValue::Set(now),
+                active: ActiveValue::Set(true),
+                display_name: ActiveValue::Set(None),
+                metadata_json: ActiveValue::Set(None),
+                ..Default::default()
+            }
+            .insert(&ctx.db)
+            .await
+            .unwrap();
+        }
+
         // Seed students with varying retention exceptions
         let exc1 = entities::retention_exception::ActiveModel {
             id: ActiveValue::Set("exc-alex-math".to_string()),
-            user_id: ActiveValue::Set("student-alex".to_string()),
+            user_id: ActiveValue::Set("981".to_string()),
             deck_id: ActiveValue::Set("7th Grade Math".to_string()),
             exception_type: ActiveValue::Set("retention_drop".to_string()),
             retention_rate: ActiveValue::Set(0.35), // danger
@@ -383,7 +477,7 @@ async fn test_chatbox_queries_with_actions() {
 
         let exc2 = entities::retention_exception::ActiveModel {
             id: ActiveValue::Set("exc-dave-bio".to_string()),
-            user_id: ActiveValue::Set("student-dave".to_string()),
+            user_id: ActiveValue::Set("982".to_string()),
             deck_id: ActiveValue::Set("Biology 101".to_string()),
             exception_type: ActiveValue::Set("retention_drop".to_string()),
             retention_rate: ActiveValue::Set(0.55), // warn
@@ -396,7 +490,7 @@ async fn test_chatbox_queries_with_actions() {
         // Seed sync status for missed practice queries
         let sync1 = entities::sync_status::ActiveModel {
             id: ActiveValue::Set("sync-charlie".to_string()),
-            user_id: ActiveValue::Set("student-charlie".to_string()),
+            user_id: ActiveValue::Set("983".to_string()),
             status: ActiveValue::Set("idle".to_string()),
             last_sync: ActiveValue::Set(Some(now - 86400 * 5)), // 5 days ago
             pending_changes: ActiveValue::Set(0),
@@ -415,7 +509,7 @@ async fn test_chatbox_queries_with_actions() {
         assert_eq!(ans1["intent"], "struggling_students");
         let rows1 = ans1["rows"].as_array().unwrap();
         assert_eq!(rows1.len(), 2);
-        assert_eq!(rows1[0]["label"], "Student student-alex");
+        assert_eq!(rows1[0]["label"], "Student 981");
         assert_eq!(rows1[0]["status"], "danger"); // 35% < 40%
 
         // ── Query 2: "Who is struggling with math?" (subject filtered) ──
@@ -429,7 +523,7 @@ async fn test_chatbox_queries_with_actions() {
         assert_eq!(ans2["intent"], "struggling_students");
         let rows2 = ans2["rows"].as_array().unwrap();
         assert_eq!(rows2.len(), 1);
-        assert_eq!(rows2[0]["label"], "Student student-alex");
+        assert_eq!(rows2[0]["label"], "Student 981");
 
         // ── Query 3: "Who missed practice in the past 3 days?" ──
         let ask3 = server
@@ -442,7 +536,7 @@ async fn test_chatbox_queries_with_actions() {
         assert_eq!(ans3["intent"], "missed_practice");
         let rows3 = ans3["rows"].as_array().unwrap();
         assert!(!rows3.is_empty());
-        assert_eq!(rows3[0]["label"], "Student student-charlie");
+        assert_eq!(rows3[0]["label"], "Student 983");
 
         // ── Query 4: "How are my decks doing?" (Deck health summary) ──
         let ask4 = server

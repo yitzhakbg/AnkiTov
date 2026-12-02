@@ -1,26 +1,58 @@
-//! Auth middleware — JWT extraction and user injection.
+//! Auth middleware — credential extraction, session validation, user injection.
 //!
-//! Extracts the `Authorization: Bearer <token>` header, decodes the JWT,
-//! and injects `AuthUser` into request extensions for downstream handlers.
+//! Two credential transports are accepted (T-251, owner decision 2026-12-01):
 //!
-//! ## Usage
+//! * `Authorization: Bearer <jwt>` — non-browser callers (session driver,
+//!   harness2, CLI, tests). Unchanged from before.
+//! * `ankitov_session` cookie — the browser session. `HttpOnly`, so script
+//!   cannot read it; `SameSite=Strict`, so it is not attached cross-site.
 //!
-//! ```rust,ignore
-//! use crate::middleware::auth::{require_auth, AuthUser};
+//! Both transports carry the same JWT. Validation is no longer purely
+//! stateless: after the signature check the middleware loads the user row and
+//! rejects the credential when
 //!
-//! async fn protected_route(
-//!     Extension(user): Extension<AuthUser>,
-//! ) -> Result<Json<...>> {
-//!     // user.id, user.role, user.email are available
-//! }
-//! ```
+//! * the user no longer exists,
+//! * the account is inactive (`users.is_active = false`),
+//! * the token generation (`tv` claim) differs from `users.token_version`
+//!   — this is what makes logout / password change / role change /
+//!   deactivation take effect immediately, and
+//!
+//! and the **role is read from the database**, never from the token, so a
+//! demotion applies on the very next request.
+//!
+//! ## Status codes
+//!
+//! * missing / malformed / expired / revoked credential → **401** (checked
+//!   first, so an unauthenticated caller never learns whether a path is
+//!   teacher-only),
+//! * authenticated but not `teacher` / `admin` on the management prefix →
+//!   **403**.
+//!
+//! ## CSRF
+//!
+//! `SameSite=Strict` is the primary defence. As defence in depth, a
+//! state-changing request (POST / PUT / PATCH / DELETE) authenticated **by
+//! cookie** is rejected with 403 when it carries an `Origin` that is not
+//! same-origin with the request `Host` (loopback hosts are mutually
+//! equivalent — see [`crate::services::auth::same_origin`]). Bearer-authed
+//! requests are exempt: no browser attaches an `Authorization` header
+//! automatically.
 
-use axum::{extract::Request, http::header, middleware::Next, response::Response};
+use axum::{
+    extract::{Request, State},
+    http::header,
+    middleware::Next,
+    response::Response,
+};
+use sea_orm::{DatabaseConnection, EntityTrait};
 use serde::{Deserialize, Serialize};
 
+use crate::models::entities::user;
 use crate::services::auth as jwt;
 
 /// Authenticated user information injected into request extensions.
+///
+/// `role` comes from the database row, not from the token.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuthUser {
     pub id: i64,
@@ -28,140 +60,248 @@ pub struct AuthUser {
     pub email: String,
 }
 
-/// Build a 401 `Response` without ambiguity over which `StatusCode` type is
-/// in scope (Loco's prelude pulls in `reqwest::StatusCode`, which shadows the
-/// `http` crate's one). Constructs the response directly from the axum `http`
-/// crate type.
-fn unauthorized_response() -> Response {
+/// Where a request's credential came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Transport {
+    /// `Authorization: Bearer …` — a non-browser caller. Exempt from the
+    /// cookie CSRF check.
+    Bearer,
+    /// `ankitov_session` cookie — a browser session.
+    Cookie,
+}
+
+/// A decoded credential request, before it has been validated.
+struct Credential {
+    token: String,
+    transport: Transport,
+}
+
+/// Build a bodiless response with the given status.
+///
+/// Built from the axum `http` crate type directly because Loco's prelude pulls
+/// in `reqwest::StatusCode`, which shadows it. Middleware must return a real
+/// `Response` (not `Err(StatusCode)`) — Loco's layer chain silently drops a
+/// middleware error that is never converted via `IntoResponse`.
+fn status_response(status: u16) -> Response {
     use axum::body::Body;
-    use axum::http::{self};
-    let res: axum::http::Response<Body> = http::Response::builder()
-        .status(401)
+    use axum::http;
+    http::Response::builder()
+        .status(status)
         .body(Body::empty())
-        .expect("building a 401 response");
-    res
+        .unwrap_or_else(|_| http::Response::new(Body::empty()))
+}
+
+fn unauthorized_response() -> Response {
+    status_response(401)
 }
 
 fn forbidden_response() -> Response {
-    use axum::body::Body;
-    use axum::http::{self};
-    let res: axum::http::Response<Body> = http::Response::builder()
-        .status(403)
-        .body(Body::empty())
-        .expect("building a 403 response");
-    res
+    status_response(403)
 }
 
-/// Axum middleware: extract JWT from Authorization header, inject AuthUser.
+/// Pull the credential out of a request: Bearer first, then the session cookie.
 ///
-/// Returns 401 if the header is missing, the token is expired, or the
-/// signature is invalid.
-///
-/// **Important:** this returns a real `Response` for the 401 (not
-/// `Err(StatusCode)`). A middleware whose error type is a `StatusCode` has
-/// its rejection silently dropped in Loco's layer chain (the error is never
-/// converted via `IntoResponse`), so the real handler would run
-/// unauthenticated. Returning `Response` directly makes the 401 bullet-proof.
-pub async fn require_auth(
-    mut req: Request,
-    next: Next,
-) -> Result<Response, std::convert::Infallible> {
-    // Extract Bearer token
-    let auth_header = req
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
-
-    let token = match auth_header {
-        Some(t) => t,
-        None => return Ok(unauthorized_response()),
-    };
-
-    // Decode and validate
-    let claims = match jwt::decode_token(token) {
-        Ok(c) => c,
-        Err(_) => return Ok(unauthorized_response()),
-    };
-
-    // Inject user into request extensions
-    req.extensions_mut().insert(AuthUser {
-        id: claims.sub,
-        role: claims.role,
-        email: claims.email,
-    });
-
-    Ok(next.run(req).await)
-}
-
-/// Middleware factory for **selective** management auth.
-///
-/// Loco's `AppRoutes::to_router` applies its default middleware stack
-/// (`limit_payload`, `cors`, `catch_panic`, `etag`, `request_id`, `fallback`,
-/// …) to the outer router via `Router::layer` *before* `.with_state`. A
-/// separate `Router::nest` for the management routes does not survive that
-/// chain — the nested routes stop matching and every `/api/v1/management/*`
-/// request falls through to Loco's 200 "Welcome" fallback, with `require_auth`
-/// never consulted.
-///
-/// The reliable pattern is therefore to register the management routes on the
-/// *outer* router (so Loco's own layer chain, which is proven to work, wraps
-/// them) and gate them with this middleware, which enforces JWT **only** for
-/// the `/api/v1/management` prefix and passes every other path through
-/// untouched. Apply it with `axum::middleware::from_fn` inside a
-/// `Router::layer` call in `after_routes`.
-pub async fn require_auth_for_management(
-    req: Request,
-    next: Next,
-) -> Result<Response, std::convert::Infallible> {
-    let path = req.uri().path();
-    let is_mgmt = path.starts_with("/api/v1/management") || path.starts_with("/management");
-    if !is_mgmt {
-        // Public path — pass through without touching the auth header.
-        return Ok(next.run(req).await);
-    }
-    // Defense in depth for the management prefix: decode the role BEFORE
-    // require_auth consumes the request. Students authenticate fine but must
-    // not reach ANY management handler — including
-    // the ones that predate per-handler `ensure_role` (students.rs,
-    // stats.rs, compliance.rs, probe.rs, anki_ops.rs …).
-    if is_mgmt {
-        let role = req
-            .headers()
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .and_then(|t| jwt::decode_token(t).ok())
-            .map(|c| c.role)
-            .unwrap_or_default();
-        if role != "teacher" && role != "admin" {
-            return Ok(forbidden_response());
-        }
-    }
-    require_auth(req, next).await
-}
-
-/// Optional auth: extracts JWT if present, but does not reject unauthenticated
-/// requests. Useful for routes that behave differently for logged-in users.
-pub async fn optional_auth(
-    mut req: Request,
-    next: Next,
-) -> Result<Response, std::convert::Infallible> {
+/// Bearer wins when both are present so an explicit non-browser caller is
+/// treated as such (and skips the cookie CSRF check).
+fn credential(req: &Request) -> Option<Credential> {
     if let Some(token) = req
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
     {
-        if let Ok(claims) = jwt::decode_token(token) {
-            req.extensions_mut().insert(AuthUser {
-                id: claims.sub,
-                role: claims.role,
-                email: claims.email,
-            });
-        }
+        return Some(Credential {
+            token: token.to_string(),
+            transport: Transport::Bearer,
+        });
+    }
+    let raw = req.headers().get(header::COOKIE)?.to_str().ok()?;
+    let token = jwt::session_token_from_cookie_header(raw)?;
+    Some(Credential {
+        token: token.to_string(),
+        transport: Transport::Cookie,
+    })
+}
+
+/// Decode + validate a credential against the database.
+///
+/// Returns the fresh [`AuthUser`] on success, or the response to send (401 for
+/// a missing/expired/revoked credential, 500 on a database failure).
+///
+/// The error is boxed because `axum::http::Response<Body>` is far larger than
+/// clippy's `result_large_err` threshold; the rejection path is cold, so the
+/// extra allocation costs nothing on a successful request.
+async fn authenticate(
+    db: &DatabaseConnection,
+    cred: &Credential,
+) -> Result<AuthUser, Box<Response>> {
+    let claims = jwt::decode_token(&cred.token).map_err(|_| Box::new(unauthorized_response()))?;
+
+    let row = user::Entity::find_by_id(claims.sub)
+        .one(db)
+        .await
+        .map_err(|e| {
+            tracing::error!("auth: user lookup failed for sub {}: {e:?}", claims.sub);
+            Box::new(status_response(500))
+        })?
+        .ok_or_else(|| Box::new(unauthorized_response()))?;
+
+    // Revocation: the token's generation must match the row, and the account
+    // must still be usable. Both are 401 — the credential is no longer valid,
+    // not merely insufficiently privileged.
+    if !row.is_active || row.token_version != claims.tv {
+        return Err(Box::new(unauthorized_response()));
     }
 
+    Ok(AuthUser {
+        id: row.id,
+        role: row.role,
+        email: row.email,
+    })
+}
+
+/// Reject a cookie-authenticated state-changing request whose `Origin` is not
+/// same-origin with the request `Host`.
+///
+/// Origins are only visible to us when the browser sends one; modern browsers
+/// send `Origin` on every non-GET request, and `SameSite=Strict` independently
+/// prevents the cookie from riding along cross-site. A request with no
+/// `Origin` (curl with a cookie jar, an old client) is therefore allowed —
+/// it is not a browser-driven CSRF.
+fn csrf_origin_check(req: &Request) -> Result<(), Box<Response>> {
+    let method = req.method();
+    let state_changing = matches!(
+        *method,
+        axum::http::Method::POST
+            | axum::http::Method::PUT
+            | axum::http::Method::PATCH
+            | axum::http::Method::DELETE
+    );
+    if !state_changing {
+        return Ok(());
+    }
+    let origin = match req.headers().get(header::ORIGIN) {
+        Some(value) => value.to_str().ok(),
+        // No Origin header: not a cross-site browser request.
+        None => return Ok(()),
+    };
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok());
+    match origin {
+        Some(origin) if jwt::same_origin(origin, host) => Ok(()),
+        _ => {
+            tracing::warn!(
+                path = %req.uri().path(),
+                origin = ?origin,
+                "auth: rejecting cookie-authenticated cross-origin state-changing request"
+            );
+            Err(Box::new(forbidden_response()))
+        }
+    }
+}
+
+/// Validate the request's credential and inject [`AuthUser`].
+///
+/// Shared by [`require_auth`] and [`require_auth_for_management`]; enforces the
+/// cookie CSRF check before any handler runs.
+async fn authenticate_request(
+    db: &DatabaseConnection,
+    req: &mut Request,
+) -> Result<AuthUser, Box<Response>> {
+    let cred = credential(req).ok_or_else(|| Box::new(unauthorized_response()))?;
+    let user = authenticate(db, &cred).await?;
+    if cred.transport == Transport::Cookie {
+        csrf_origin_check(req)?;
+    }
+    Ok(user)
+}
+
+/// Axum middleware: require a valid credential, inject [`AuthUser`].
+///
+/// 401 when the credential is missing, malformed, expired, revoked
+/// (token-version mismatch) or belongs to an inactive user.
+pub async fn require_auth(
+    State(db): State<DatabaseConnection>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, std::convert::Infallible> {
+    match authenticate_request(&db, &mut req).await {
+        Ok(user) => {
+            req.extensions_mut().insert(user);
+            Ok(next.run(req).await)
+        }
+        Err(response) => Ok(*response),
+    }
+}
+
+/// Whether a path is inside a management prefix.
+fn is_management_path(path: &str) -> bool {
+    path.starts_with("/api/v1/management") || path.starts_with("/management")
+}
+
+/// Middleware for **selective** management auth.
+///
+/// Loco's `AppRoutes::to_router` applies its default middleware stack
+/// (`limit_payload`, `cors`, `catch_panic`, `etag`, `request_id`, `fallback`,
+/// …) to the outer router via `Router::layer` *before* `.with_state`. A
+/// separate `Router::nest` for the management routes does not survive that
+/// chain — the nested routes stop matching and every `/api/v1/management/*`
+/// request falls through to Loco's 200 "Welcome" fallback, with the auth
+/// middleware never consulted.
+///
+/// The reliable pattern is therefore to register the management routes on the
+/// *outer* router (so Loco's own layer chain, which is proven to work, wraps
+/// them) and gate them with this middleware, which enforces auth **only** for
+/// the `/api/v1/management` prefix and passes every other path through
+/// untouched. Apply it with
+/// `axum::middleware::from_fn_with_state(ctx.db.clone(), …)` inside a
+/// `Router::layer` call in `after_routes`.
+///
+/// Ordering matters: the credential is validated **first** (401), then the
+/// database role is checked against the teacher/admin gate (403), so a
+/// student token and a missing token are distinguishable but an anonymous
+/// caller always gets 401.
+pub async fn require_auth_for_management(
+    State(db): State<DatabaseConnection>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, std::convert::Infallible> {
+    if !is_management_path(req.uri().path()) {
+        // Public path — pass through without touching the credential.
+        return Ok(next.run(req).await);
+    }
+    match authenticate_request(&db, &mut req).await {
+        Ok(user) => {
+            if !user.role.eq_ignore_ascii_case("teacher")
+                && !user.role.eq_ignore_ascii_case("admin")
+            {
+                return Ok(forbidden_response());
+            }
+            req.extensions_mut().insert(user);
+            Ok(next.run(req).await)
+        }
+        Err(response) => Ok(*response),
+    }
+}
+
+/// Optional auth: injects [`AuthUser`] when a valid credential is present, but
+/// lets unauthenticated requests through.
+///
+/// Useful for routes that behave differently for logged-in users. A credential
+/// that fails validation is treated as absent (no error), matching the old
+/// best-effort behaviour.
+pub async fn optional_auth(
+    State(db): State<DatabaseConnection>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, std::convert::Infallible> {
+    if let Some(cred) = credential(&req) {
+        if let Ok(user) = authenticate(&db, &cred).await {
+            req.extensions_mut().insert(user);
+        }
+    }
     Ok(next.run(req).await)
 }
 
@@ -199,8 +339,73 @@ pub fn ensure_role(user: &AuthUser, allowed: &[&str]) -> Result<(), loco_rs::Err
             loco_rs::controller::ErrorDetail {
                 error: Some("forbidden".into()),
                 description: Some("this action requires a teacher or admin role".into()),
-            errors: None,
+                errors: None,
             },
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loopback_hosts_are_equivalent() {
+        assert!(jwt::same_origin("http://127.0.0.1", Some("localhost:5150")));
+        assert!(jwt::same_origin(
+            "http://localhost:3000",
+            Some("127.0.0.1:5150")
+        ));
+        assert!(jwt::same_origin("http://[::1]:3000", Some("localhost")));
+    }
+
+    #[test]
+    fn foreign_origin_is_rejected() {
+        assert!(!jwt::same_origin(
+            "https://evil.example",
+            Some("localhost:5150")
+        ));
+        assert!(!jwt::same_origin(
+            "https://evil.example",
+            Some("app.example.com")
+        ));
+        assert!(!jwt::same_origin("null", Some("app.example.com")));
+    }
+
+    #[test]
+    fn production_origins_compare_host_only() {
+        assert!(jwt::same_origin(
+            "https://app.example.com",
+            Some("app.example.com:443")
+        ));
+        assert!(!jwt::same_origin(
+            "https://app.example.com.evil.example",
+            Some("app.example.com")
+        ));
+    }
+
+    #[test]
+    fn session_cookie_attributes() {
+        let cookie = jwt::session_cookie("tok", false);
+        assert!(cookie.starts_with("ankitov_session=tok;"));
+        assert!(cookie.contains("HttpOnly"));
+        assert!(cookie.contains("SameSite=Strict"));
+        assert!(cookie.contains("Path=/"));
+        assert!(!cookie.contains("Secure"));
+        assert!(jwt::session_cookie("tok", true).contains("Secure"));
+    }
+
+    #[test]
+    fn session_cookie_header_parsing() {
+        let raw = "theme=dark; ankitov_session=abc.def.ghi; other=1";
+        assert_eq!(
+            jwt::session_token_from_cookie_header(raw),
+            Some("abc.def.ghi")
+        );
+        assert_eq!(jwt::session_token_from_cookie_header("theme=dark"), None);
+        assert_eq!(
+            jwt::session_token_from_cookie_header("ankitov_session="),
+            None
+        );
     }
 }

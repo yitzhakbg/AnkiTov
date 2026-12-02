@@ -154,7 +154,7 @@ async fn find_free_username(db: &sea_orm::DbConn, base: &str) -> Result<String, 
         loco_rs::controller::ErrorDetail {
             error: Some("conflict".into()),
             description: Some("username allocation exhausted (tried 100 suffixes)".into()),
-        errors: None,
+            errors: None,
         },
     ))
 }
@@ -308,7 +308,7 @@ pub async fn create(
             loco_rs::controller::ErrorDetail {
                 error: Some("conflict".into()),
                 description: Some("a user with this email already exists".into()),
-            errors: None,
+                errors: None,
             },
         ));
     }
@@ -327,7 +327,7 @@ pub async fn create(
             loco_rs::controller::ErrorDetail {
                 error: Some("conflict".into()),
                 description: Some("this email already has an active invite".into()),
-            errors: None,
+                errors: None,
             },
         ));
     }
@@ -346,6 +346,8 @@ pub async fn create(
         subsection_id: sea_orm::ActiveValue::Set(None),
         password_hash: sea_orm::ActiveValue::Set(None),
         kiosk_level: sea_orm::ActiveValue::Set(0),
+        token_version: sea_orm::ActiveValue::Set(0),
+        is_active: sea_orm::ActiveValue::Set(true),
         created_at: sea_orm::ActiveValue::Set(now),
         updated_at: sea_orm::ActiveValue::Set(now),
     };
@@ -358,7 +360,7 @@ pub async fn create(
                 loco_rs::controller::ErrorDetail {
                     error: Some("conflict".into()),
                     description: Some("a user with this email already exists".into()),
-                errors: None,
+                    errors: None,
                 },
             )
         } else {
@@ -463,7 +465,7 @@ pub async fn get_detail(
             loco_rs::controller::ErrorDetail {
                 error: Some("forbidden".into()),
                 description: Some("not the owner".into()),
-            errors: None,
+                errors: None,
             },
         ));
     }
@@ -606,7 +608,7 @@ pub async fn first_login_status(
                 loco_rs::controller::ErrorDetail {
                     error: Some("not_found".into()),
                     description: Some("invite not found or token mismatch".into()),
-                errors: None,
+                    errors: None,
                 },
             )
         })?;
@@ -618,7 +620,7 @@ pub async fn first_login_status(
             loco_rs::controller::ErrorDetail {
                 error: Some("invite_gone".into()),
                 description: Some("invite is expired, already used, or revoked".into()),
-            errors: None,
+                errors: None,
             },
         ));
     }
@@ -674,10 +676,13 @@ pub async fn first_login_status(
 pub async fn first_login(
     State(ctx): State<AppContext>,
     Path((invite_id, token)): Path<(String, String)>,
+    headers: axum::http::HeaderMap,
     Json(payload): Json<FirstLoginRequest>,
 ) -> Result<Response> {
     let db = &ctx.db;
     let now = chrono::Utc::now().timestamp();
+    // Secure only off loopback, so plain-HTTP local dev still gets the cookie.
+    let secure_cookie = crate::controllers::auth::cookie_is_secure(&headers);
 
     if !payload.consent {
         return Err(loco_rs::Error::BadRequest(
@@ -701,7 +706,7 @@ pub async fn first_login(
                 loco_rs::controller::ErrorDetail {
                     error: Some("not_found".into()),
                     description: Some("invite not found or token mismatch".into()),
-                errors: None,
+                    errors: None,
                 },
             )
         })?;
@@ -715,7 +720,7 @@ pub async fn first_login(
             loco_rs::controller::ErrorDetail {
                 error: Some("invite_gone".into()),
                 description: Some("invite is expired, used, or revoked".into()),
-            errors: None,
+                errors: None,
             },
         ));
     }
@@ -728,16 +733,18 @@ pub async fn first_login(
             loco_rs::controller::ErrorDetail {
                 error: Some("password_policy".into()),
                 description: Some(perr.to_string()),
-            errors: None,
+                errors: None,
             },
         ));
     }
 
-    // Hash the password.
-    let hash = auth::hash_password(&payload.password).map_err(|e| {
-        tracing::error!("bcrypt hash failed: {e:?}");
-        loco_rs::Error::InternalServerError
-    })?;
+    // Hash the password off the async runtime (bcrypt is CPU-bound; T-251 S5).
+    let hash = auth::hash_password_async(payload.password.clone())
+        .await
+        .map_err(|e| {
+            tracing::error!("bcrypt hash failed: {e}");
+            loco_rs::Error::InternalServerError
+        })?;
 
     // Set the user's password_hash.
     let u = user::Entity::find_by_id(user_id)
@@ -791,16 +798,31 @@ pub async fn first_login(
             loco_rs::Error::InternalServerError
         })?
         .ok_or_else(|| loco_rs::Error::InternalServerError)?;
-    let token_out =
-        auth::encode_token(u2.id, &u2.role, &u2.email, FIRST_LOGIN_TTL_SECS).map_err(|e| {
-            tracing::error!("JWT encode failed: {e:?}");
-            loco_rs::Error::InternalServerError
-        })?;
+    let token_out = auth::encode_token(
+        u2.id,
+        &u2.role,
+        &u2.email,
+        u2.token_version,
+        FIRST_LOGIN_TTL_SECS,
+    )
+    .map_err(|e| {
+        tracing::error!("JWT encode failed: {e:?}");
+        loco_rs::Error::InternalServerError
+    })?;
 
-    format::json(serde_json::json!({
+    // The token rides in the HttpOnly session cookie so the wizard needs no
+    // localStorage write; the body keeps the token for non-browser clients.
+    let cookie = auth::session_cookie(&token_out, secure_cookie);
+    let body = serde_json::json!({
         "token": token_out,
         "role": u2.role,
         "email": u2.email,
         "user_id": u2.id,
-    }))
+    })
+    .to_string();
+    Ok(crate::controllers::auth::json_body_with_cookie(
+        axum::http::StatusCode::OK,
+        body,
+        cookie,
+    ))
 }

@@ -41,8 +41,8 @@ New here? Start with the tour:
 Documentation:
 
 - **mdBook guide (published):** [yitzhakbg.github.io/ankitov-docs](https://yitzhakbg.github.io/ankitov-docs/) — architecture, development guide, and the IMP reference.
-- **In-repo docs:** [`docs/src/`](docs/src/) — the mdBook source, including [`architecture.md`](docs/src/architecture.md) and [`contributing.md`](docs/src/contributing.md).
-- **API reference:** run the backend and open [`/scalar`](http://localhost:5150/scalar) (OpenAPI JSON at `/api/v1/openapi.json`).
+- **In-repo docs:** [`docs/src/`](https://github.com/yitzhakbg/AnkiTov/tree/main/docs/src) — the mdBook source, including [`architecture.md`](https://github.com/yitzhakbg/AnkiTov/blob/main/docs/src/architecture.md) and [`contributing.md`](https://github.com/yitzhakbg/AnkiTov/blob/main/docs/src/contributing.md).
+- **API reference:** run the backend and open `http://localhost:5150/scalar` (OpenAPI JSON at `/api/v1/openapi.json`).
 - **Docs repo:** [github.com/yitzhakbg/ankitov-docs](https://github.com/yitzhakbg/ankitov-docs).
 
 ---

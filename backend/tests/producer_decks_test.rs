@@ -22,6 +22,8 @@
 //! Run with: `cargo nextest run -p backend --test producer_decks_test`
 
 use loco_rs::testing;
+
+mod auth_seed;
 use serde_json::{json, Value};
 use serial_test::serial;
 
@@ -50,17 +52,17 @@ fn use_stub_verifier() {
 }
 
 fn admin_token() -> String {
-    backend::services::auth::encode_token(901, "admin", "producer-admin@example.edu", 86400)
+    backend::services::auth::encode_token(901, "admin", "producer-admin@example.edu", 0, 86400)
         .expect("minting admin token must succeed")
 }
 
 fn teacher_token() -> String {
-    backend::services::auth::encode_token(902, "teacher", "producer-teacher@example.edu", 86400)
+    backend::services::auth::encode_token(902, "teacher", "producer-teacher@example.edu", 0, 86400)
         .expect("minting teacher token must succeed")
 }
 
 fn student_token() -> String {
-    backend::services::auth::encode_token(903, "student", "producer-student@example.edu", 86400)
+    backend::services::auth::encode_token(903, "student", "producer-student@example.edu", 0, 86400)
         .expect("minting student token must succeed")
 }
 
@@ -106,7 +108,16 @@ async fn post_create_producer(
 #[serial]
 async fn create_producer_round_trip() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (901, "producer-admin@example.edu", "admin"),
+                (902, "producer-teacher@example.edu", "teacher"),
+                (903, "producer-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let (status, body) = post_create_producer(
             &server,
             &admin_token(),
@@ -157,7 +168,16 @@ async fn create_producer_round_trip() {
 #[serial]
 async fn create_producer_requires_admin() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (901, "producer-admin@example.edu", "admin"),
+                (902, "producer-teacher@example.edu", "teacher"),
+                (903, "producer-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let payload = json!({"name": "Nope", "email": "nope@x.example", "contact_note": null});
         for (role, token) in [("teacher", teacher_token()), ("student", student_token())] {
             let resp = server
@@ -181,7 +201,16 @@ async fn create_producer_requires_admin() {
 #[serial]
 async fn create_producer_rejects_blank_fields() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (901, "producer-admin@example.edu", "admin"),
+                (902, "producer-teacher@example.edu", "teacher"),
+                (903, "producer-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let (status, _) = post_create_producer(
             &server,
             &admin_token(),
@@ -210,7 +239,16 @@ async fn create_producer_rejects_blank_fields() {
 #[serial]
 async fn list_producers_rbac() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (901, "producer-admin@example.edu", "admin"),
+                (902, "producer-teacher@example.edu", "teacher"),
+                (903, "producer-student@example.edu", "student"),
+            ],
+        )
+        .await;
         // Student → 403.
         let resp = server
             .get("/api/v1/management/producers")
@@ -241,7 +279,16 @@ async fn list_producers_rbac() {
 #[serial]
 async fn list_producer_decks_missing_producer_404() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (901, "producer-admin@example.edu", "admin"),
+                (902, "producer-teacher@example.edu", "teacher"),
+                (903, "producer-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let resp = server
             .get("/api/v1/management/producers/424242/decks")
             .add_header("Authorization", format!("Bearer {}", admin_token()))
@@ -262,7 +309,8 @@ async fn list_producer_decks_missing_producer_404() {
 #[serial]
 async fn upload_producer_deck_verified_end_to_end() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(901, "producer-admin@example.edu", "admin"), (902, "producer-teacher@example.edu", "teacher"), (903, "producer-student@example.edu", "student")]).await;
         // Arrange: a producer to upload against.
         let (_, producer) = post_create_producer(
             &server,
@@ -342,7 +390,8 @@ async fn upload_producer_deck_verified_end_to_end() {
 #[serial]
 async fn upload_producer_deck_rejects_corrupt_package() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(901, "producer-admin@example.edu", "admin"), (902, "producer-teacher@example.edu", "teacher"), (903, "producer-student@example.edu", "student")]).await;
         let (_, producer) = post_create_producer(
             &server,
             &admin_token(),
@@ -395,7 +444,8 @@ async fn upload_producer_deck_rejects_corrupt_package() {
 #[serial]
 async fn upload_producer_deck_requires_admin() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(901, "producer-admin@example.edu", "admin"), (902, "producer-teacher@example.edu", "teacher"), (903, "producer-student@example.edu", "student")]).await;
         let (_, producer) = post_create_producer(
             &server,
             &admin_token(),
@@ -435,7 +485,8 @@ async fn upload_producer_deck_requires_admin() {
 #[serial]
 async fn upload_producer_deck_empty_file_400() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(901, "producer-admin@example.edu", "admin"), (902, "producer-teacher@example.edu", "teacher"), (903, "producer-student@example.edu", "student")]).await;
         let (_, producer) = post_create_producer(
             &server,
             &admin_token(),
@@ -461,7 +512,16 @@ async fn upload_producer_deck_empty_file_400() {
 #[serial]
 async fn upload_producer_deck_missing_producer_404() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (901, "producer-admin@example.edu", "admin"),
+                (902, "producer-teacher@example.edu", "teacher"),
+                (903, "producer-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let (content_type, body_bytes) = multipart_upload_body("ghost.apkg", ZIP_MAGIC);
         let resp = server
             .post("/api/v1/management/producers/424242/decks")
@@ -474,18 +534,28 @@ async fn upload_producer_deck_missing_producer_404() {
     .await;
 }
 
-/// Missing credentials → 403 on both the read and write surfaces (the
-/// management middleware requires a teacher/admin role; no token → 403).
+/// Missing credentials → 401 on both the read and write surfaces: the
+/// management middleware rejects an absent credential as an authentication
+/// failure (T-251 note (d)).
 #[tokio::test]
 #[serial]
 async fn producers_require_authentication() {
     use_stub_verifier();
-    testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(
+            &ctx,
+            &[
+                (901, "producer-admin@example.edu", "admin"),
+                (902, "producer-teacher@example.edu", "teacher"),
+                (903, "producer-student@example.edu", "student"),
+            ],
+        )
+        .await;
         let resp = server.get("/api/v1/management/producers").await;
-        assert_eq!(resp.status_code(), axum::http::StatusCode::FORBIDDEN);
+        assert_eq!(resp.status_code(), axum::http::StatusCode::UNAUTHORIZED);
 
         let resp = server.post("/api/v1/management/producers").await;
-        assert_eq!(resp.status_code(), axum::http::StatusCode::FORBIDDEN);
+        assert_eq!(resp.status_code(), axum::http::StatusCode::UNAUTHORIZED);
     })
     .await;
 }

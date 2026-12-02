@@ -22,7 +22,8 @@
 
 ## VCS and review
 
-- Use Jujutsu (`jj`) for repository history and commits.
+- Maintainers use Jujutsu (`jj`) for repository history and commits; plain `git`
+  commits are accepted from contributors (see [`contributing.md`](../contributing.md)).
 - Prefer atomic, descriptive commits.
 - Normal commits: run the `cargo check` / `cargo nextest` gates, then use the
   `code-review` skill checklist before `jj commit`. Implementation tasks go
