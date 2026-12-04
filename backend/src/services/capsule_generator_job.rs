@@ -23,27 +23,37 @@ pub struct StudentAnomaly {
     pub fallback_applied: String,
 }
 
-/// Triggers and executes sequential capsule generation for all active students.
+/// Triggers and executes sequential capsule generation for the students the
+/// calling teacher may see.
+///
+/// `student_ids` is `None` for an admin (every student) and `Some(ids)` for a
+/// teacher (`scope::student_scope`); an empty list matches no rows, so a
+/// teacher with no roster generates nothing instead of the whole school.
 pub async fn run_batch_generation(
     db: &DatabaseConnection,
     job_id: &str,
     playground_dir: &str,
+    student_ids: Option<Vec<String>>,
 ) -> Result<(), sea_orm::DbErr> {
     // 1. Mark job as "processing"
     let mut job: gj_entity::ActiveModel = gj_entity::Entity::find_by_id(job_id.to_string())
         .one(db)
         .await?
-        .unwrap()
+        .ok_or_else(|| sea_orm::DbErr::RecordNotFound(format!("generation job {job_id}")))?
         .into();
 
     job.status = ActiveValue::Set("processing".to_string());
     let _ = job.update(db).await?;
 
-    // 2. Fetch all active students (role = "student")
-    let students = user_entity::Entity::find()
-        .filter(user_entity::Column::Role.eq("student"))
-        .all(db)
-        .await?;
+    // 2. Fetch the students in scope (role = "student", narrowed to the
+    // caller's visible set when the scope is not admin-wide).
+    let mut student_query =
+        user_entity::Entity::find().filter(user_entity::Column::Role.eq("student"));
+    if let Some(ids) = student_ids {
+        let numeric: Vec<i64> = ids.iter().filter_map(|id| id.trim().parse().ok()).collect();
+        student_query = student_query.filter(user_entity::Column::Id.is_in(numeric));
+    }
+    let students = student_query.all(db).await?;
 
     let total_students = students.len() as i32;
 
@@ -51,7 +61,7 @@ pub async fn run_batch_generation(
     let mut job: gj_entity::ActiveModel = gj_entity::Entity::find_by_id(job_id.to_string())
         .one(db)
         .await?
-        .unwrap()
+        .ok_or_else(|| sea_orm::DbErr::RecordNotFound(format!("generation job {job_id}")))?
         .into();
     job.total_students = ActiveValue::Set(total_students);
     let _ = job.update(db).await?;
@@ -138,7 +148,7 @@ pub async fn run_batch_generation(
     let mut job: gj_entity::ActiveModel = gj_entity::Entity::find_by_id(job_id.to_string())
         .one(db)
         .await?
-        .unwrap()
+        .ok_or_else(|| sea_orm::DbErr::RecordNotFound(format!("generation job {job_id}")))?
         .into();
 
     job.status = ActiveValue::Set("completed".to_string());
@@ -159,7 +169,7 @@ async fn update_job_progress(
     let mut job: gj_entity::ActiveModel = gj_entity::Entity::find_by_id(job_id.to_string())
         .one(db)
         .await?
-        .unwrap()
+        .ok_or_else(|| sea_orm::DbErr::RecordNotFound(format!("generation job {job_id}")))?
         .into();
 
     let prog_pct = if total > 0 {

@@ -1339,6 +1339,7 @@ async fn ensure_s2c_track_profile(ctx: &loco_rs::app::AppContext) {
         session_duration_minutes: sea_orm::ActiveValue::Set(25),
         created_at: sea_orm::ActiveValue::Set(now),
         updated_at: sea_orm::ActiveValue::Set(now),
+        created_by: sea_orm::ActiveValue::Set(None),
     };
     let existing = backend::models::entities::track_profile::Entity::find_by_id("t248-s2c-profile")
         .one(&ctx.db)
@@ -2728,6 +2729,19 @@ async fn s2d_distribution_by(ctx: &loco_rs::app::AppContext, deck_id: i32) -> Ve
         .collect()
 }
 
+/// The `target_id` values recorded for `deck_id`, in insertion order.
+async fn s2d_distribution_targets(ctx: &loco_rs::app::AppContext, deck_id: i32) -> Vec<String> {
+    use sea_orm::{ColumnTrait, QueryFilter};
+    backend::models::entities::deck_distribution::Entity::find()
+        .filter(backend::models::entities::deck_distribution::Column::DeckId.eq(deck_id))
+        .all(&ctx.db)
+        .await
+        .expect("reading seeded distribution targets must succeed")
+        .into_iter()
+        .map(|d| d.target_id)
+        .collect()
+}
+
 /// Remove every distribution row for `deck_id` (lets a delete succeed).
 async fn s2d_clear_distributions(ctx: &loco_rs::app::AppContext, deck_id: i32) {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
@@ -2751,6 +2765,7 @@ async fn seed_s2d_track(ctx: &loco_rs::app::AppContext, id: &str) {
         n_value: sea_orm::ActiveValue::Set(3),
         created_at: sea_orm::ActiveValue::Set(now),
         updated_at: sea_orm::ActiveValue::Set(now),
+        created_by: sea_orm::ActiveValue::Set(None),
     };
     backend::models::entities::track::Entity::insert(row)
         .exec(&ctx.db)
@@ -3033,15 +3048,18 @@ async fn decks_delete_is_owner_scoped_and_checked_before_distributions() {
 async fn decks_distribute_is_owner_scoped() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         seed_world(&ctx).await;
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        let (class_a, _) = create_class!(server, ta, "S2d Distribute Class A");
+        let (class_b, _) = create_class!(server, tb, "S2d Distribute Class B");
         let b_deck = seed_s2d_deck(&ctx, "S2D Distribute B", &TEACHER_B.to_string()).await;
-        let target = uuid::Uuid::new_v4().to_string();
 
         let (status, text) = http!(
             post,
             server,
-            mint(TEACHER_A, "teacher"),
+            ta,
             &format!("/api/v1/management/decks/{b_deck}/distribute"),
-            json!({ "target_type": "class", "target_id": target })
+            json!({ "target_type": "class", "target_id": class_a })
         );
         assert_eq!(status, 200, "{text}");
         assert_eq!(
@@ -3057,9 +3075,9 @@ async fn decks_distribute_is_owner_scoped() {
         let (status, text) = http!(
             post,
             server,
-            mint(TEACHER_B, "teacher"),
+            tb,
             &format!("/api/v1/management/decks/{b_deck}/distribute"),
-            json!({ "target_type": "class", "target_id": uuid::Uuid::new_v4().to_string() })
+            json!({ "target_type": "class", "target_id": class_b })
         );
         assert_eq!(status, 200, "{text}");
         assert_eq!(json_body(&text)["status"], json!("distributed"), "{text}");
@@ -3070,17 +3088,196 @@ async fn decks_distribute_is_owner_scoped() {
             "distributed_by must record the acting user, not the nil uuid"
         );
 
-        // Admin may distribute someone else's deck.
+        // Admin may distribute someone else's deck to any existing class.
         let (status, text) = http!(
             post,
             server,
             mint(ADMIN, "admin"),
             &format!("/api/v1/management/decks/{b_deck}/distribute"),
-            json!({ "target_type": "user", "target_id": uuid::Uuid::new_v4().to_string() })
+            json!({ "target_type": "class", "target_id": class_a })
         );
         assert_eq!(status, 200, "{text}");
         assert_eq!(json_body(&text)["status"], json!("distributed"), "{text}");
         assert_eq!(s2d_distribution_count(&ctx, b_deck).await, 2);
+    })
+    .await;
+}
+
+// ── 4b. distribute recipient (target) authorization ─────────────────────────
+
+/// Card B-0074: `POST /management/decks/{id}/distribute` authorizes the
+/// **recipient** too, not just the deck. Teacher B's own deck distributed to
+/// teacher A's class answers exactly like a nonexistent class and writes no
+/// row; B's own class still succeeds.
+#[tokio::test]
+async fn decks_distribute_authorizes_the_class_target() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        let (class_a, _) = create_class!(server, ta, "S2d Target Class A");
+        let (class_b, _) = create_class!(server, tb, "S2d Target Class B");
+        let b_deck = seed_s2d_deck(&ctx, "S2D Target Class B Deck", &TEACHER_B.to_string()).await;
+        let missing = uuid::Uuid::new_v4().to_string();
+
+        let (status, text) = http!(
+            post,
+            server,
+            tb,
+            &format!("/api/v1/management/decks/{b_deck}/distribute"),
+            json!({ "target_type": "class", "target_id": class_a })
+        );
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(
+            s2d_not_found(&json_body(&text)),
+            format!("Target class {class_a} not found")
+        );
+
+        // The same request against a genuinely missing class answers the same
+        // shape (only the caller-supplied id differs) — no existence oracle.
+        let (status, text) = http!(
+            post,
+            server,
+            tb,
+            &format!("/api/v1/management/decks/{b_deck}/distribute"),
+            json!({ "target_type": "class", "target_id": missing })
+        );
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(
+            s2d_not_found(&json_body(&text)),
+            format!("Target class {missing} not found")
+        );
+        assert_eq!(
+            s2d_distribution_count(&ctx, b_deck).await,
+            0,
+            "a refused target must write no distribution row"
+        );
+
+        // B's own class is authorized.
+        let (status, text) = http!(
+            post,
+            server,
+            tb,
+            &format!("/api/v1/management/decks/{b_deck}/distribute"),
+            json!({ "target_type": "class", "target_id": class_b })
+        );
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(json_body(&text)["status"], json!("distributed"), "{text}");
+        assert_eq!(s2d_distribution_count(&ctx, b_deck).await, 1);
+
+        // Admin may target any existing class.
+        let (status, text) = http!(
+            post,
+            server,
+            mint(ADMIN, "admin"),
+            &format!("/api/v1/management/decks/{b_deck}/distribute"),
+            json!({ "target_type": "class", "target_id": class_a })
+        );
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(json_body(&text)["status"], json!("distributed"), "{text}");
+        assert_eq!(s2d_distribution_count(&ctx, b_deck).await, 2);
+    })
+    .await;
+}
+
+/// Card B-0074: a `user` target is resolved and authorized as a student
+/// (`scope::require_student_visible`). B cannot distribute to A's enrolled
+/// student or to an unknown id — both answer the identical not-found body and
+/// write nothing — while B's own enrolled student succeeds and the row records
+/// the canonical numeric id (the username form resolves to the same row).
+#[tokio::test]
+async fn decks_distribute_authorizes_the_user_target() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        let (class_a, _) = create_class!(server, ta, "S2d Target Student Class A");
+        let (class_b, _) = create_class!(server, tb, "S2d Target Student Class B");
+        seed_enrollment(&ctx, &class_a, STUDENT_A).await;
+        seed_enrollment(&ctx, &class_b, STUDENT_B).await;
+        let b_deck = seed_s2d_deck(&ctx, "S2D Target Student B Deck", &TEACHER_B.to_string()).await;
+
+        // A's student is invisible to B.
+        let (status, text) = http!(
+            post,
+            server,
+            tb,
+            &format!("/api/v1/management/decks/{b_deck}/distribute"),
+            json!({ "target_type": "user", "target_id": STUDENT_A.to_string() })
+        );
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(
+            s2d_not_found(&json_body(&text)),
+            format!("Target user {STUDENT_A} not found")
+        );
+
+        // An unknown user answers exactly the same shape.
+        let (status, text) = http!(
+            post,
+            server,
+            tb,
+            &format!("/api/v1/management/decks/{b_deck}/distribute"),
+            json!({ "target_type": "user", "target_id": "99999999" })
+        );
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(
+            s2d_not_found(&json_body(&text)),
+            "Target user 99999999 not found"
+        );
+        assert_eq!(
+            s2d_distribution_count(&ctx, b_deck).await,
+            0,
+            "a refused target must write no distribution row"
+        );
+
+        // B's own enrolled student is authorized; a non-UUID (username) key
+        // resolves through the same primitive as the numeric id.
+        let (status, text) = http!(
+            post,
+            server,
+            tb,
+            &format!("/api/v1/management/decks/{b_deck}/distribute"),
+            json!({ "target_type": "user", "target_id": "t248-student-b" })
+        );
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(json_body(&text)["status"], json!("distributed"), "{text}");
+        assert_eq!(
+            s2d_distribution_targets(&ctx, b_deck).await,
+            vec![STUDENT_B.to_string()],
+            "the distribution row must record the canonical numeric user id"
+        );
+    })
+    .await;
+}
+
+/// Card B-0074: `group` has no membership store in this schema (students carry
+/// a free-text `subsection_id`, with no owner and no roster), so a group target
+/// cannot be authorized — it fails closed with the same not-found body instead
+/// of being written blindly.
+#[tokio::test]
+async fn decks_distribute_rejects_unresolvable_group_targets() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let tb = mint(TEACHER_B, "teacher");
+        let b_deck = seed_s2d_deck(&ctx, "S2D Group B Deck", &TEACHER_B.to_string()).await;
+
+        let (status, text) = http!(
+            post,
+            server,
+            tb,
+            &format!("/api/v1/management/decks/{b_deck}/distribute"),
+            json!({ "target_type": "group", "target_id": "t248-cohort-7a" })
+        );
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(
+            s2d_not_found(&json_body(&text)),
+            "Target group t248-cohort-7a not found"
+        );
+        assert_eq!(
+            s2d_distribution_count(&ctx, b_deck).await,
+            0,
+            "an unresolvable group target must write no distribution row"
+        );
     })
     .await;
 }
@@ -3539,4 +3736,2180 @@ async fn anki_ops_routes_are_role_gated_globals() {
         );
     })
     .await;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// S2e — track library, track profiles, profile assignments, drill links
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Scope of this slice (T-248 S2e):
+//
+// | surface                     | rule                                        |
+// |-----------------------------|---------------------------------------------|
+// | `/management/tracks*`       | **global read** (shared library),           |
+// |                             | **owner-or-admin write**                    |
+// | `/management/track-profiles*` | global read, owner-or-admin write         |
+// | `/management/profile-assignments*` | per-owner rows (create/list/delete)  |
+// | `/management/drill-links*`  | per-owner rows (list/revoke)                |
+// | `/management/capsule-sessions/generate-all` | caller-scoped student set   |
+// | `/management/generation-jobs/latest` | caller's latest job                |
+//
+// "Owner-or-admin" is the S2a–S2d convention: a foreign (or owner-less
+// legacy) row answers the *same* body as a missing row — `success:false`
+// with the house "… not found" message — never 403, so a teacher cannot
+// probe for another teacher's ids. Writes bind ownership to
+// `scope::owner_id` (the numeric user id as a decimal string), matching
+// `decks.uploaded_by` and `classes.teacher_id`.
+
+// ── S2e helpers ─────────────────────────────────────────────────────────────
+
+/// A temp dir unique to this test process (nextest runs each test in its own
+/// process, so the pid suffix keeps parallel suites from colliding).
+fn s2e_tempdir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("t248-s2e-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("creating an S2e temp dir must succeed");
+    dir
+}
+
+/// Set an env var, returning its previous value for [`s2e_restore_env`].
+fn s2e_set_env(key: &str, value: &str) -> Option<String> {
+    let previous = std::env::var(key).ok();
+    std::env::set_var(key, value);
+    previous
+}
+
+/// Restore an env var to its pre-test value (`None` = unset it).
+fn s2e_restore_env(key: &str, previous: Option<String>) {
+    match previous {
+        Some(v) => std::env::set_var(key, v),
+        None => std::env::remove_var(key),
+    }
+}
+
+/// Insert a track row with an explicit owner (`None` = legacy owner-less row).
+async fn s2e_seed_track(
+    ctx: &loco_rs::app::AppContext,
+    id: &str,
+    name: &str,
+    created_by: Option<&str>,
+) {
+    let now = chrono::Utc::now().timestamp();
+    let row = backend::models::entities::track::ActiveModel {
+        id: sea_orm::ActiveValue::Set(id.to_string()),
+        name: sea_orm::ActiveValue::Set(name.to_string()),
+        description: sea_orm::ActiveValue::Set(None),
+        subject_area: sea_orm::ActiveValue::Set(Some("t248-s2e".to_string())),
+        tag: sea_orm::ActiveValue::Set(format!("{id}-tag")),
+        target_retention: sea_orm::ActiveValue::Set(0.8),
+        n_value: sea_orm::ActiveValue::Set(3),
+        created_at: sea_orm::ActiveValue::Set(now),
+        updated_at: sea_orm::ActiveValue::Set(now),
+        created_by: sea_orm::ActiveValue::Set(created_by.map(|s| s.to_string())),
+    };
+    backend::models::entities::track::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded S2e track must succeed");
+}
+
+/// Direct DB read of one track row (proves a refused write wrote nothing).
+async fn s2e_track_row(
+    ctx: &loco_rs::app::AppContext,
+    id: &str,
+) -> Option<backend::models::entities::track::Model> {
+    backend::models::entities::track::Entity::find_by_id(id.to_string())
+        .one(&ctx.db)
+        .await
+        .expect("reading a seeded track must succeed")
+}
+
+/// Insert a track-profile row with an explicit owner.
+async fn s2e_seed_profile(
+    ctx: &loco_rs::app::AppContext,
+    id: &str,
+    name: &str,
+    created_by: Option<&str>,
+) {
+    let now = chrono::Utc::now().timestamp();
+    let row = backend::models::entities::track_profile::ActiveModel {
+        id: sea_orm::ActiveValue::Set(id.to_string()),
+        name: sea_orm::ActiveValue::Set(name.to_string()),
+        description: sea_orm::ActiveValue::Set(None),
+        target_retention: sea_orm::ActiveValue::Set(None),
+        n_value: sea_orm::ActiveValue::Set(None),
+        session_duration_minutes: sea_orm::ActiveValue::Set(10),
+        created_at: sea_orm::ActiveValue::Set(now),
+        updated_at: sea_orm::ActiveValue::Set(now),
+        created_by: sea_orm::ActiveValue::Set(created_by.map(|s| s.to_string())),
+    };
+    backend::models::entities::track_profile::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded S2e track profile must succeed");
+}
+
+/// Direct DB read of one track-profile row.
+async fn s2e_profile_row(
+    ctx: &loco_rs::app::AppContext,
+    id: &str,
+) -> Option<backend::models::entities::track_profile::Model> {
+    backend::models::entities::track_profile::Entity::find_by_id(id.to_string())
+        .one(&ctx.db)
+        .await
+        .expect("reading a seeded track profile must succeed")
+}
+
+/// Insert a profile→track junction row directly (bypasses the API).
+async fn s2e_seed_junction(
+    ctx: &loco_rs::app::AppContext,
+    profile_id: &str,
+    track_id: &str,
+    sort_order: i32,
+) {
+    let row = backend::models::entities::track_profile_track::ActiveModel {
+        id: sea_orm::ActiveValue::NotSet,
+        track_profile_id: sea_orm::ActiveValue::Set(profile_id.to_string()),
+        track_id: sea_orm::ActiveValue::Set(track_id.to_string()),
+        sort_order: sea_orm::ActiveValue::Set(sort_order),
+    };
+    backend::models::entities::track_profile_track::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded S2e junction must succeed");
+}
+
+/// Number of junction rows binding `track_id` into `profile_id`.
+async fn s2e_junction_count(
+    ctx: &loco_rs::app::AppContext,
+    profile_id: &str,
+    track_id: &str,
+) -> u64 {
+    use sea_orm::{ColumnTrait, PaginatorTrait, QueryFilter};
+    backend::models::entities::track_profile_track::Entity::find()
+        .filter(
+            backend::models::entities::track_profile_track::Column::TrackProfileId.eq(profile_id),
+        )
+        .filter(backend::models::entities::track_profile_track::Column::TrackId.eq(track_id))
+        .count(&ctx.db)
+        .await
+        .expect("counting seeded S2e junctions must succeed")
+}
+
+/// Insert a profile-assignment row with an explicit owner, returning its id.
+async fn s2e_seed_assignment(
+    ctx: &loco_rs::app::AppContext,
+    target_type: &str,
+    target_id: &str,
+    profile_id: &str,
+    created_by: Option<&str>,
+) -> i32 {
+    let row = backend::models::entities::profile_assignment::ActiveModel {
+        id: sea_orm::ActiveValue::NotSet,
+        target_type: sea_orm::ActiveValue::Set(target_type.to_string()),
+        target_id: sea_orm::ActiveValue::Set(target_id.to_string()),
+        track_profile_id: sea_orm::ActiveValue::Set(profile_id.to_string()),
+        priority: sea_orm::ActiveValue::Set(1),
+        assigned_by: sea_orm::ActiveValue::Set("s2e-seed".to_string()),
+        assigned_at: sea_orm::ActiveValue::Set(chrono::Utc::now().timestamp()),
+        created_by: sea_orm::ActiveValue::Set(created_by.map(|s| s.to_string())),
+    };
+    backend::models::entities::profile_assignment::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded S2e assignment must succeed")
+        .last_insert_id
+}
+
+/// Direct DB read of one profile-assignment row.
+async fn s2e_assignment_row(
+    ctx: &loco_rs::app::AppContext,
+    id: i32,
+) -> Option<backend::models::entities::profile_assignment::Model> {
+    backend::models::entities::profile_assignment::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await
+        .expect("reading a seeded assignment must succeed")
+}
+
+/// Insert a generation-job row with an explicit owner and `created_at`.
+async fn s2e_seed_job(
+    ctx: &loco_rs::app::AppContext,
+    id: &str,
+    created_at: i64,
+    created_by: Option<&str>,
+    anomalies: Option<&str>,
+) {
+    let row = backend::models::entities::generation_job::ActiveModel {
+        id: sea_orm::ActiveValue::Set(id.to_string()),
+        status: sea_orm::ActiveValue::Set("completed".to_string()),
+        progress: sea_orm::ActiveValue::Set(100),
+        total_students: sea_orm::ActiveValue::Set(2),
+        completed_students: sea_orm::ActiveValue::Set(2),
+        anomalies: sea_orm::ActiveValue::Set(anomalies.map(|s| s.to_string())),
+        completed_at: sea_orm::ActiveValue::Set(Some(created_at)),
+        created_at: sea_orm::ActiveValue::Set(created_at),
+        created_by: sea_orm::ActiveValue::Set(created_by.map(|s| s.to_string())),
+    };
+    backend::models::entities::generation_job::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded generation job must succeed");
+}
+
+/// Direct DB read of one generation-job row.
+async fn s2e_job_row(
+    ctx: &loco_rs::app::AppContext,
+    id: &str,
+) -> Option<backend::models::entities::generation_job::Model> {
+    backend::models::entities::generation_job::Entity::find_by_id(id.to_string())
+        .one(&ctx.db)
+        .await
+        .expect("reading a seeded generation job must succeed")
+}
+
+/// Insert a drill-link row owned by `created_by` (numeric id, or a legacy
+/// e-mail for rows minted before S2e).
+async fn s2e_seed_drill_link(ctx: &loco_rs::app::AppContext, id: &str, created_by: &str) {
+    let row = backend::models::entities::drill_link::ActiveModel {
+        id: sea_orm::ActiveValue::Set(id.to_string()),
+        pack: sea_orm::ActiveValue::Set("s2e-pack.apkg".to_string()),
+        deck: sea_orm::ActiveValue::Set("S2e Deck".to_string()),
+        title: sea_orm::ActiveValue::Set(format!("S2e link {id}")),
+        created_by: sea_orm::ActiveValue::Set(created_by.to_string()),
+        max_uses: sea_orm::ActiveValue::Set(None),
+        use_count: sea_orm::ActiveValue::Set(0),
+        expires_at: sea_orm::ActiveValue::Set(None),
+        created_at: sea_orm::ActiveValue::Set(chrono::Utc::now().timestamp()),
+    };
+    backend::models::entities::drill_link::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded drill link must succeed");
+}
+
+/// Direct DB read of one drill-link row.
+async fn s2e_drill_row(
+    ctx: &loco_rs::app::AppContext,
+    id: &str,
+) -> Option<backend::models::entities::drill_link::Model> {
+    backend::models::entities::drill_link::Entity::find_by_id(id.to_string())
+        .one(&ctx.db)
+        .await
+        .expect("reading a seeded drill link must succeed")
+}
+
+/// Insert a deck row owned by `uploaded_by`, optionally recording a persisted
+/// package file name, and return its id.
+async fn s2e_seed_deck(
+    ctx: &loco_rs::app::AppContext,
+    name: &str,
+    uploaded_by: &str,
+    package_file: Option<&str>,
+) -> i32 {
+    let now = chrono::Utc::now().timestamp();
+    let row = backend::models::entities::deck::ActiveModel {
+        id: sea_orm::ActiveValue::NotSet,
+        name: sea_orm::ActiveValue::Set(name.to_string()),
+        description: sea_orm::ActiveValue::Set(None),
+        card_count: sea_orm::ActiveValue::Set(1),
+        file_size_bytes: sea_orm::ActiveValue::Set(1),
+        checksum_sha256: sea_orm::ActiveValue::Set(format!("t248-s2e-{name}")),
+        uploaded_by: sea_orm::ActiveValue::Set(uploaded_by.to_string()),
+        track_id: sea_orm::ActiveValue::Set(None),
+        package_file: sea_orm::ActiveValue::Set(package_file.map(|s| s.to_string())),
+        created_at: sea_orm::ActiveValue::Set(now),
+        updated_at: sea_orm::ActiveValue::Set(now),
+    };
+    backend::models::entities::deck::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded S2e deck must succeed")
+        .last_insert_id
+}
+
+/// Ids from a bare-JSON-array list body (`[]` of objects carrying `id`).
+fn s2e_ids(body: &Value) -> Vec<String> {
+    body.as_array()
+        .unwrap_or_else(|| panic!("list body must be a JSON array, got: {body}"))
+        .iter()
+        .filter_map(|d| d["id"].as_str().map(|s| s.to_string()))
+        .collect()
+}
+
+/// The management "not found" body (house style: 200 + `success:false`), with
+/// the message returned for the caller to pin.
+fn s2e_not_found(body: &Value) -> String {
+    assert_eq!(
+        body["success"],
+        json!(false),
+        "a non-visible row must answer success:false, got: {body}"
+    );
+    body["message"]
+        .as_str()
+        .unwrap_or_else(|| panic!("not-found body must carry a message, got: {body}"))
+        .to_string()
+}
+
+// ── S2e route matrix constants ──────────────────────────────────────────────
+
+/// Every `/management/tracks*` route (see `tracks::routes()`).
+const TRACKS_ROUTES: &[&str] = &[
+    "get /api/v1/management/tracks",
+    "post /api/v1/management/tracks",
+    "get /api/v1/management/tracks/{track_id}",
+    "put /api/v1/management/tracks/{track_id}",
+    "delete /api/v1/management/tracks/{track_id}",
+];
+
+/// Every `/management/track-profiles*` route (see `track_profiles::routes()`).
+const TRACK_PROFILES_ROUTES: &[&str] = &[
+    "get /api/v1/management/track-profiles",
+    "post /api/v1/management/track-profiles",
+    "get /api/v1/management/track-profiles/{profile_id}",
+    "put /api/v1/management/track-profiles/{profile_id}",
+    "delete /api/v1/management/track-profiles/{profile_id}",
+    "post /api/v1/management/track-profiles/{profile_id}/tracks",
+    "delete /api/v1/management/track-profiles/{profile_id}/tracks/{track_id}",
+];
+
+/// The assignment surface: profile overrides plus the batch-generation pair
+/// (`generate-all` and `generation-jobs/latest` live in the same controller
+/// and are per-caller, so they belong to this slice's matrix).
+const PROFILE_ASSIGNMENTS_ROUTES: &[&str] = &[
+    "get /api/v1/management/profile-assignments",
+    "post /api/v1/management/profile-assignments",
+    "delete /api/v1/management/profile-assignments/{id}",
+    "post /api/v1/management/capsule-sessions/generate-all",
+    "get /api/v1/management/generation-jobs/latest",
+];
+
+/// Every `/management/drill-links*` route.
+const DRILL_LINKS_ROUTES: &[&str] = &[
+    "get /api/v1/management/drill-links",
+    "post /api/v1/management/drill-links",
+    "delete /api/v1/management/drill-links/{id}",
+];
+
+/// Management routes this card deliberately leaves **instance-global** or
+/// **admin-only**, with the reason recorded so the closing meta-test has a
+/// complete inventory. None of these is a per-tenant CRUD surface:
+///
+/// - **addons** — one instance-wide Anki add-on library; install/distribute
+///   is an operator action, config is read-only state.
+/// - **classroom** — one kiosk/classroom state machine for the whole
+///   instance (enable/disable/status).
+/// - **jev** — a stateless text transform (no rows, no ownership).
+/// - **producers** — admin-only producer library (create/upload are gated by
+///   `ensure_role(&actor, &["admin"])`; the two list routes are shared read).
+/// - **seats** — the instance seat driver (one AnkiWeb seat pool).
+/// - **sync** — the single shared Anki collection's sync control plane.
+/// - **teachers** — admin-only staff management (`ensure_role(..., ["admin"])`
+///   on create/resend/read; first-login routes are token-gated).
+const OTHER_MANAGEMENT_ROUTES: &[&str] = &[
+    // addons (5)
+    "get /api/v1/management/addons",
+    "get /api/v1/management/addons/{addon_id}/config",
+    "post /api/v1/management/addons/install",
+    "post /api/v1/management/addons/{addon_id}/distribute",
+    "put /api/v1/management/addons/{addon_id}/config",
+    // classroom (3)
+    "get /api/v1/management/classroom/status",
+    "post /api/v1/management/classroom/disable",
+    "post /api/v1/management/classroom/enable",
+    // jev (3)
+    "post /api/v1/management/jev/evaluate",
+    "post /api/v1/management/jev/human-to-jev",
+    "post /api/v1/management/jev/jev-to-human",
+    // producers (4)
+    "get /api/v1/management/producers",
+    "get /api/v1/management/producers/{producer_id}/decks",
+    "post /api/v1/management/producers",
+    "post /api/v1/management/producers/{producer_id}/decks",
+    // seats (3)
+    "delete /api/v1/management/seats/{student}",
+    "get /api/v1/management/seats",
+    "post /api/v1/management/seats/{student}/start",
+    // sync (5)
+    "get /api/v1/management/sync/status",
+    "get /api/v1/management/sync/users",
+    "get /api/v1/management/sync/users/{user_id}",
+    "post /api/v1/management/sync/full",
+    "post /api/v1/management/sync/users/{user_id}/trigger",
+    // teachers (6)
+    "get /api/v1/management/teachers",
+    "get /api/v1/management/teachers/first-login-status/{invite_id}/{token}",
+    "get /api/v1/management/teachers/{user_id}",
+    "post /api/v1/management/teachers",
+    "post /api/v1/management/teachers/first-login/{invite_id}/{token}",
+    "post /api/v1/management/teachers/{user_id}/resend",
+];
+
+// ── 1. track library: global read, owner-or-admin write ─────────────────────
+
+/// `tracks` is a **shared** library: every teacher reads the whole catalogue,
+/// but only the creator (or an admin) may update/delete a row. RED on main:
+/// `create_track` recorded no owner, `update_track`/`delete_track` had no
+/// ownership check at all, and `list_tracks`/`get_track` had not even a role
+/// gate.
+#[tokio::test]
+async fn s2e_track_library_is_global_read_but_writes_are_owner_scoped() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let a = mint(TEACHER_A, "teacher");
+        let b = mint(TEACHER_B, "teacher");
+        let admin = mint(ADMIN, "admin");
+        let student = mint(STUDENT_A, "student");
+
+        // Creation through the API binds ownership to the caller.
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/tracks",
+            json!({
+                "name": "S2e A decimals",
+                "tag": "s2e-a-decimals",
+                "target_retention": 0.8,
+                "n_value": 3
+            })
+        );
+        assert_eq!(status, 200, "track create failed: {text}");
+        let a_track = json_body(&text)["id"]
+            .as_str()
+            .expect("track id in create body")
+            .to_string();
+        assert_eq!(
+            s2e_track_row(&ctx, &a_track)
+                .await
+                .expect("A's created track row")
+                .created_by
+                .as_deref(),
+            Some("301"),
+            "create_track must record scope::owner_id (numeric user id), not an e-mail"
+        );
+
+        // A foreign track and a legacy owner-less row.
+        s2e_seed_track(&ctx, "s2e-track-b", "S2e B track", Some("302")).await;
+        s2e_seed_track(&ctx, "s2e-track-legacy", "S2e legacy track", None).await;
+
+        // Global read: every teacher (and the admin) sees the whole library.
+        for (label, token) in [("A", &a), ("B", &b), ("admin", &admin)] {
+            let (status, text) = http!(get, server, token, "/api/v1/management/tracks");
+            assert_eq!(status, 200, "{label} track list failed: {text}");
+            let ids = s2e_ids(&json_body(&text));
+            for id in ["s2e-track-b", "s2e-track-legacy", a_track.as_str()] {
+                assert!(
+                    ids.iter().any(|i| i == id),
+                    "{label} must see the shared track library ({id}), got {ids:?}"
+                );
+            }
+        }
+        // …and it is still a teacher surface, not a public one.
+        let (status, text) = http!(get, server, student, "/api/v1/management/tracks");
+        assert_eq!(
+            status, 403,
+            "a student must not reach the track library: {text}"
+        );
+
+        // get_track is shared-read too.
+        let (status, text) = http!(get, server, a, "/api/v1/management/tracks/s2e-track-b");
+        assert_eq!(status, 200, "A must read B's track: {text}");
+        assert_eq!(json_body(&text)["id"], json!("s2e-track-b"));
+
+        // Foreign write: the house "not found" body, never 403, and no write.
+        let (status, text) = http!(
+            put,
+            server,
+            a,
+            "/api/v1/management/tracks/s2e-track-b",
+            json!({ "name": "hijacked" })
+        );
+        assert_eq!(
+            status, 200,
+            "a foreign track update must answer the house body: {text}"
+        );
+        assert_eq!(
+            s2e_not_found(&json_body(&text)),
+            "Track s2e-track-b not found"
+        );
+        assert_eq!(
+            s2e_track_row(&ctx, "s2e-track-b")
+                .await
+                .expect("B's track row")
+                .name,
+            "S2e B track",
+            "a refused update must write nothing"
+        );
+
+        // Owner-less (legacy) rows are admin-only for writes.
+        let (status, text) = http!(
+            put,
+            server,
+            a,
+            "/api/v1/management/tracks/s2e-track-legacy",
+            json!({ "name": "legacy hijack" })
+        );
+        assert_eq!(
+            status, 200,
+            "legacy track update must answer the house body: {text}"
+        );
+        assert_eq!(
+            s2e_not_found(&json_body(&text)),
+            "Track s2e-track-legacy not found"
+        );
+
+        // The owner can still write.
+        let own = format!("/api/v1/management/tracks/{a_track}");
+        let (status, text) = http!(
+            put,
+            server,
+            a,
+            &own,
+            json!({ "name": "S2e A decimals (edited)" })
+        );
+        assert_eq!(status, 200, "the owner must be able to update: {text}");
+        assert_eq!(json_body(&text)["name"], json!("S2e A decimals (edited)"));
+
+        // B cannot delete A's track.
+        let (status, text) = http!(delete, server, b, &own);
+        assert_eq!(
+            status, 200,
+            "a foreign delete must answer the house body: {text}"
+        );
+        assert_eq!(
+            s2e_not_found(&json_body(&text)),
+            format!("Track {a_track} not found")
+        );
+        assert!(
+            s2e_track_row(&ctx, &a_track).await.is_some(),
+            "a refused delete must not remove the row"
+        );
+
+        // Admin may write anyone's track.
+        let (status, text) = http!(put, server, admin, &own, json!({ "name": "Admin edited" }));
+        assert_eq!(
+            status, 200,
+            "an admin must be able to update any track: {text}"
+        );
+        assert_eq!(json_body(&text)["name"], json!("Admin edited"));
+
+        // Owner deletes their own track; an admin retires the legacy row.
+        let (status, text) = http!(delete, server, a, &own);
+        assert_eq!(status, 200, "the owner must be able to delete: {text}");
+        assert_eq!(json_body(&text)["success"], json!(true));
+        assert!(s2e_track_row(&ctx, &a_track).await.is_none());
+
+        let (status, text) = http!(
+            delete,
+            server,
+            admin,
+            "/api/v1/management/tracks/s2e-track-legacy"
+        );
+        assert_eq!(
+            status, 200,
+            "an admin must be able to delete a legacy track: {text}"
+        );
+        assert_eq!(json_body(&text)["success"], json!(true));
+    })
+    .await;
+}
+
+// ── 2. delete: ownership is decided before the assignment count ─────────────
+
+/// `delete_track` used to compute the profile-assignment count *first* and
+/// answer "Track … is assigned to N profile(s)" — a foreign attacker learned
+/// whether a track existed **and** how widely it was used. The ownership
+/// decision must come first; the count message is owner-only.
+#[tokio::test]
+async fn s2e_track_delete_checks_ownership_before_assignments() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let a = mint(TEACHER_A, "teacher");
+        let b = mint(TEACHER_B, "teacher");
+
+        // B's track, bound into A's profile (the junction does not carry
+        // ownership, so the binding itself is legitimate).
+        s2e_seed_track(&ctx, "s2e-track-bound", "S2e bound track", Some("302")).await;
+        s2e_seed_profile(&ctx, "s2e-profile-a", "S2e A profile", Some("301")).await;
+        s2e_seed_junction(&ctx, "s2e-profile-a", "s2e-track-bound", 0).await;
+        assert_eq!(
+            s2e_junction_count(&ctx, "s2e-profile-a", "s2e-track-bound").await,
+            1
+        );
+
+        // A (non-owner) must get the plain not-found body — no count, no
+        // "assigned to" hint.
+        let (status, text) = http!(
+            delete,
+            server,
+            a,
+            "/api/v1/management/tracks/s2e-track-bound"
+        );
+        assert_eq!(
+            status, 200,
+            "foreign delete must answer the house body: {text}"
+        );
+        let message = s2e_not_found(&json_body(&text));
+        assert_eq!(message, "Track s2e-track-bound not found");
+        assert!(
+            !message.contains("assigned to"),
+            "a foreign caller must not learn the assignment count: {message}"
+        );
+        assert!(
+            s2e_track_row(&ctx, "s2e-track-bound").await.is_some(),
+            "the refused delete must not remove the row"
+        );
+
+        // The owner sees the real blocker.
+        let (status, text) = http!(
+            delete,
+            server,
+            b,
+            "/api/v1/management/tracks/s2e-track-bound"
+        );
+        assert_eq!(status, 200, "owner delete must answer 200: {text}");
+        let message = s2e_not_found(&json_body(&text));
+        assert!(
+            message.contains("is assigned to 1 profile(s)"),
+            "the owner must see the assignment blocker, got: {message}"
+        );
+
+        // Drop the junction, and the owner's delete succeeds.
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+        backend::models::entities::track_profile_track::Entity::delete_many()
+            .filter(
+                backend::models::entities::track_profile_track::Column::TrackId
+                    .eq("s2e-track-bound"),
+            )
+            .exec(&ctx.db)
+            .await
+            .expect("clearing the seeded junction must succeed");
+        let (status, text) = http!(
+            delete,
+            server,
+            b,
+            "/api/v1/management/tracks/s2e-track-bound"
+        );
+        assert_eq!(status, 200, "owner delete must succeed: {text}");
+        assert_eq!(json_body(&text)["success"], json!(true));
+        assert!(s2e_track_row(&ctx, "s2e-track-bound").await.is_none());
+    })
+    .await;
+}
+
+// ── 3. track profiles: shared read, owner-or-admin write ────────────────────
+
+/// Profiles are a shared catalogue (teachable across a school), but every
+/// mutation — update, delete, and both junction operations — belongs to the
+/// profile's owner. RED on main: no profile handler checked ownership, and
+/// `list_profiles`/`get_profile` had not even a role gate.
+#[tokio::test]
+async fn s2e_track_profile_writes_and_track_binding_are_owner_scoped() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let a = mint(TEACHER_A, "teacher");
+        let b = mint(TEACHER_B, "teacher");
+        let admin = mint(ADMIN, "admin");
+        let student = mint(STUDENT_A, "student");
+
+        s2e_seed_track(&ctx, "s2e-track-a", "S2e A track", Some("301")).await;
+        s2e_seed_track(&ctx, "s2e-track-b", "S2e B track", Some("302")).await;
+        s2e_seed_profile(&ctx, "s2e-profile-a", "S2e profile A", Some("301")).await;
+
+        // Shared read + role gate.
+        for (label, token) in [("A", &a), ("B", &b), ("admin", &admin)] {
+            let (status, text) = http!(get, server, token, "/api/v1/management/track-profiles");
+            assert_eq!(status, 200, "{label} profile list failed: {text}");
+            let ids = s2e_ids(&json_body(&text));
+            assert!(
+                ids.iter().any(|i| i == "s2e-profile-a"),
+                "{label} must see the shared profile library, got {ids:?}"
+            );
+        }
+        let (status, text) = http!(get, server, student, "/api/v1/management/track-profiles");
+        assert_eq!(
+            status, 403,
+            "a student must not reach the profile library: {text}"
+        );
+
+        let (status, text) = http!(
+            get,
+            server,
+            b,
+            "/api/v1/management/track-profiles/s2e-profile-a"
+        );
+        assert_eq!(status, 200, "B must read A's profile: {text}");
+        assert_eq!(json_body(&text)["id"], json!("s2e-profile-a"));
+
+        // Creation binds ownership.
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/track-profiles",
+            json!({ "name": "S2e profile created by A", "session_duration_minutes": 10 })
+        );
+        assert_eq!(status, 200, "profile create failed: {text}");
+        let created_profile = json_body(&text)["id"]
+            .as_str()
+            .expect("profile id in create body")
+            .to_string();
+        assert_eq!(
+            s2e_profile_row(&ctx, &created_profile)
+                .await
+                .expect("created profile row")
+                .created_by
+                .as_deref(),
+            Some("301"),
+            "create_profile must record scope::owner_id"
+        );
+
+        // Foreign update → house body, no write.
+        let (status, text) = http!(
+            put,
+            server,
+            b,
+            "/api/v1/management/track-profiles/s2e-profile-a",
+            json!({ "name": "hijacked profile" })
+        );
+        assert_eq!(
+            status, 200,
+            "foreign profile update must answer the house body: {text}"
+        );
+        assert_eq!(
+            s2e_not_found(&json_body(&text)),
+            "Profile s2e-profile-a not found"
+        );
+        assert_eq!(
+            s2e_profile_row(&ctx, "s2e-profile-a")
+                .await
+                .expect("A's profile row")
+                .name,
+            "S2e profile A"
+        );
+
+        // Foreign junction writes → house body, no junction changes.
+        let (status, text) = http!(
+            post,
+            server,
+            b,
+            "/api/v1/management/track-profiles/s2e-profile-a/tracks",
+            json!({ "track_id": "s2e-track-b", "sort_order": 0 })
+        );
+        assert_eq!(status, 200, "foreign assign must answer 200: {text}");
+        assert_eq!(
+            s2e_not_found(&json_body(&text)),
+            "Profile s2e-profile-a not found"
+        );
+        assert_eq!(
+            s2e_junction_count(&ctx, "s2e-profile-a", "s2e-track-b").await,
+            0,
+            "a refused assign must insert no junction"
+        );
+
+        // The owner may bind a track they do not own (shared library read).
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/track-profiles/s2e-profile-a/tracks",
+            json!({ "track_id": "s2e-track-b", "sort_order": 2 })
+        );
+        assert_eq!(status, 200, "owner assign failed: {text}");
+        assert_eq!(json_body(&text)["success"], json!(true));
+        assert_eq!(
+            s2e_junction_count(&ctx, "s2e-profile-a", "s2e-track-b").await,
+            1
+        );
+
+        let (status, text) = http!(
+            delete,
+            server,
+            b,
+            "/api/v1/management/track-profiles/s2e-profile-a/tracks/s2e-track-b"
+        );
+        assert_eq!(status, 200, "foreign unassign must answer 200: {text}");
+        assert_eq!(
+            s2e_not_found(&json_body(&text)),
+            "Profile s2e-profile-a not found"
+        );
+        assert_eq!(
+            s2e_junction_count(&ctx, "s2e-profile-a", "s2e-track-b").await,
+            1,
+            "a refused unassign must remove nothing"
+        );
+
+        // Owner unassign works.
+        let (status, text) = http!(
+            delete,
+            server,
+            a,
+            "/api/v1/management/track-profiles/s2e-profile-a/tracks/s2e-track-b"
+        );
+        assert_eq!(status, 200, "owner unassign failed: {text}");
+        assert_eq!(json_body(&text)["success"], json!(true));
+        assert_eq!(
+            s2e_junction_count(&ctx, "s2e-profile-a", "s2e-track-b").await,
+            0
+        );
+
+        // Foreign delete → house body, row survives.
+        let (status, text) = http!(
+            delete,
+            server,
+            b,
+            "/api/v1/management/track-profiles/s2e-profile-a"
+        );
+        assert_eq!(
+            status, 200,
+            "foreign profile delete must answer 200: {text}"
+        );
+        assert_eq!(
+            s2e_not_found(&json_body(&text)),
+            "Profile s2e-profile-a not found"
+        );
+        assert!(s2e_profile_row(&ctx, "s2e-profile-a").await.is_some());
+
+        // Admin may delete anyone's profile; owner may delete their own.
+        let (status, text) = http!(
+            delete,
+            server,
+            admin,
+            "/api/v1/management/track-profiles/s2e-profile-a"
+        );
+        assert_eq!(status, 200, "admin profile delete failed: {text}");
+        assert_eq!(json_body(&text)["success"], json!(true));
+        assert!(s2e_profile_row(&ctx, "s2e-profile-a").await.is_none());
+
+        let own = format!("/api/v1/management/track-profiles/{created_profile}");
+        let (status, text) = http!(delete, server, a, &own);
+        assert_eq!(status, 200, "owner profile delete failed: {text}");
+        assert_eq!(json_body(&text)["success"], json!(true));
+    })
+    .await;
+}
+
+// ── 4. profile assignments are per-owner rows ───────────────────────────────
+
+/// The upsert lookup used to be **global** on `(target_type, target_id)`, so
+/// one teacher assigning a target silently overwrote another teacher's
+/// override — and every teacher listed every assignment. RED on main: two
+/// teachers share one row and see each other's rows.
+#[tokio::test]
+async fn s2e_profile_assignments_are_scoped_and_do_not_cross_tenants() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let a = mint(TEACHER_A, "teacher");
+        let b = mint(TEACHER_B, "teacher");
+        let admin = mint(ADMIN, "admin");
+        let student = mint(STUDENT_A, "student");
+
+        s2e_seed_profile(&ctx, "s2e-profile-a", "S2e assign profile A", Some("301")).await;
+        s2e_seed_profile(&ctx, "s2e-profile-b", "S2e assign profile B", Some("302")).await;
+
+        // A and B each override the SAME cohort target with their own profile.
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/profile-assignments",
+            json!({
+                "target_type": "cohort",
+                "target_id": "s2e-cohort-7b",
+                "track_profile_id": "s2e-profile-a",
+                "assigned_by": "Teacher A"
+            })
+        );
+        assert_eq!(status, 200, "A assignment create failed: {text}");
+        let a_assignment = json_body(&text)["id"].as_i64().expect("assignment id") as i32;
+
+        let (status, text) = http!(
+            post,
+            server,
+            b,
+            "/api/v1/management/profile-assignments",
+            json!({
+                "target_type": "cohort",
+                "target_id": "s2e-cohort-7b",
+                "track_profile_id": "s2e-profile-b",
+                "assigned_by": "Teacher B"
+            })
+        );
+        assert_eq!(status, 200, "B assignment create failed: {text}");
+        let b_assignment = json_body(&text)["id"].as_i64().expect("assignment id") as i32;
+        assert_ne!(
+            a_assignment, b_assignment,
+            "two teachers' overrides for the same target must be two rows"
+        );
+        assert_eq!(
+            s2e_assignment_row(&ctx, a_assignment)
+                .await
+                .expect("A's assignment")
+                .track_profile_id,
+            "s2e-profile-a",
+            "B's create must not have stolen A's row"
+        );
+        assert_eq!(
+            s2e_assignment_row(&ctx, b_assignment)
+                .await
+                .expect("B's assignment")
+                .created_by
+                .as_deref(),
+            Some("302")
+        );
+
+        // List scoping.
+        let (status, text) = http!(get, server, a, "/api/v1/management/profile-assignments");
+        assert_eq!(status, 200, "A assignment list failed: {text}");
+        let a_ids: Vec<i32> = json_body(&text)
+            .as_array()
+            .expect("assignment list array")
+            .iter()
+            .filter_map(|r| r["id"].as_i64().map(|i| i as i32))
+            .collect();
+        assert_eq!(a_ids, vec![a_assignment], "A must see only A's assignment");
+
+        let (status, text) = http!(get, server, b, "/api/v1/management/profile-assignments");
+        assert_eq!(status, 200, "B assignment list failed: {text}");
+        let b_ids: Vec<i32> = json_body(&text)
+            .as_array()
+            .expect("assignment list array")
+            .iter()
+            .filter_map(|r| r["id"].as_i64().map(|i| i as i32))
+            .collect();
+        assert_eq!(b_ids, vec![b_assignment], "B must see only B's assignment");
+
+        let (status, text) = http!(get, server, admin, "/api/v1/management/profile-assignments");
+        assert_eq!(status, 200, "admin assignment list failed: {text}");
+        let admin_count = json_body(&text).as_array().map(|v| v.len()).unwrap_or(0);
+        assert_eq!(admin_count, 2, "an admin sees every assignment");
+
+        // Legacy rows written before ownership existed (`created_by IS NULL`)
+        // are admin-only: invisible and un-deletable for a teacher.
+        let legacy =
+            s2e_seed_assignment(&ctx, "cohort", "s2e-legacy-cohort", "s2e-profile-a", None).await;
+        let (status, text) = http!(get, server, a, "/api/v1/management/profile-assignments");
+        assert_eq!(status, 200, "A assignment list failed: {text}");
+        let a_ids: Vec<i32> = json_body(&text)
+            .as_array()
+            .expect("assignment list array")
+            .iter()
+            .filter_map(|r| r["id"].as_i64().map(|i| i as i32))
+            .collect();
+        assert_eq!(
+            a_ids,
+            vec![a_assignment],
+            "an ownerless legacy assignment must not be visible to a teacher"
+        );
+        let (status, text) = http!(
+            delete,
+            server,
+            a,
+            &format!("/api/v1/management/profile-assignments/{legacy}")
+        );
+        assert_eq!(status, 200, "ownerless delete must answer 200: {text}");
+        assert_eq!(
+            json_body(&text),
+            json!({"status": "deleted"}),
+            "an ownerless assignment must answer the house body"
+        );
+        assert!(
+            s2e_assignment_row(&ctx, legacy).await.is_some(),
+            "a teacher must not delete an ownerless legacy assignment"
+        );
+        let (status, text) = http!(
+            delete,
+            server,
+            admin,
+            &format!("/api/v1/management/profile-assignments/{legacy}")
+        );
+        assert_eq!(status, 200, "admin ownerless delete failed: {text}");
+        assert!(s2e_assignment_row(&ctx, legacy).await.is_none());
+
+        // Foreign delete: identical body to a missing id, and no removal.
+        let foreign = format!("/api/v1/management/profile-assignments/{b_assignment}");
+        let missing = "/api/v1/management/profile-assignments/999999";
+        let (status, text) = http!(delete, server, a, &foreign);
+        assert_eq!(
+            status, 200,
+            "foreign assignment delete must answer 200: {text}"
+        );
+        let foreign_body = json_body(&text);
+        let (status, text) = http!(delete, server, a, missing);
+        assert_eq!(
+            status, 200,
+            "missing assignment delete must answer 200: {text}"
+        );
+        let missing_body = json_body(&text);
+        assert_eq!(
+            foreign_body, missing_body,
+            "a foreign assignment must be indistinguishable from a missing one"
+        );
+        assert!(
+            s2e_assignment_row(&ctx, b_assignment).await.is_some(),
+            "a refused delete must not remove B's row"
+        );
+
+        // Owner + admin deletes.
+        let (status, text) = http!(
+            delete,
+            server,
+            a,
+            &format!("/api/v1/management/profile-assignments/{a_assignment}")
+        );
+        assert_eq!(status, 200, "owner assignment delete failed: {text}");
+        assert!(s2e_assignment_row(&ctx, a_assignment).await.is_none());
+
+        let (status, text) = http!(delete, server, admin, &foreign);
+        assert_eq!(status, 200, "admin assignment delete failed: {text}");
+        assert!(s2e_assignment_row(&ctx, b_assignment).await.is_none());
+
+        // The assignment surface is still teacher-only.
+        let (status, text) = http!(
+            get,
+            server,
+            student,
+            "/api/v1/management/profile-assignments"
+        );
+        assert_eq!(status, 403, "a student must not list assignments: {text}");
+    })
+    .await;
+}
+
+// ── 5. student targets require visibility; legacy cohort ids survive ────────
+
+/// A numeric `student` target must be a student the caller can actually see
+/// (`scope::require_student_visible`: their own class's roster, or anyone for
+/// an admin). Non-numeric ids ("cohort"/section tokens, and the fixture ids
+/// used by existing suites) keep their legacy accepted behaviour.
+#[tokio::test]
+async fn s2e_assignments_require_visible_students_but_keep_legacy_cohort_ids() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let a = mint(TEACHER_A, "teacher");
+        let b = mint(TEACHER_B, "teacher");
+        let admin = mint(ADMIN, "admin");
+
+        s2e_seed_profile(
+            &ctx,
+            "s2e-profile-vis",
+            "S2e visibility profile",
+            Some("301"),
+        )
+        .await;
+        let (class_a, _code_a) = create_class!(server, a, "S2e visibility class A");
+        let (class_b, _code_b) = create_class!(server, b, "S2e visibility class B");
+        seed_enrollment(&ctx, &class_a, STUDENT_A).await;
+        seed_enrollment(&ctx, &class_b, STUDENT_B).await;
+
+        // Visible student → accepted.
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/profile-assignments",
+            json!({
+                "target_type": "student",
+                "target_id": STUDENT_A.to_string(),
+                "track_profile_id": "s2e-profile-vis",
+                "assigned_by": "Teacher A"
+            })
+        );
+        assert_eq!(status, 200, "visible student assignment failed: {text}");
+        assert_eq!(json_body(&text)["target_id"], json!("311"));
+
+        // Another teacher's student → the house body, no row.
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/profile-assignments",
+            json!({
+                "target_type": "student",
+                "target_id": STUDENT_B.to_string(),
+                "track_profile_id": "s2e-profile-vis",
+                "assigned_by": "Teacher A"
+            })
+        );
+        assert_eq!(
+            status, 200,
+            "foreign student assignment must answer 200: {text}"
+        );
+        let message = s2e_not_found(&json_body(&text));
+        assert_eq!(message, "Student 312 not found");
+        let leaked = {
+            use sea_orm::{ColumnTrait, QueryFilter};
+            backend::models::entities::profile_assignment::Entity::find()
+                .filter(
+                    backend::models::entities::profile_assignment::Column::TargetId
+                        .eq(STUDENT_B.to_string()),
+                )
+                .one(&ctx.db)
+                .await
+                .expect("reading assignments must succeed")
+        };
+        assert!(
+            leaked.is_none(),
+            "a foreign student target must not create an assignment row"
+        );
+
+        // An admin may assign any real student.
+        let (status, text) = http!(
+            post,
+            server,
+            admin,
+            "/api/v1/management/profile-assignments",
+            json!({
+                "target_type": "student",
+                "target_id": STUDENT_B.to_string(),
+                "track_profile_id": "s2e-profile-vis",
+                "assigned_by": "Admin"
+            })
+        );
+        assert_eq!(status, 200, "admin student assignment failed: {text}");
+        assert_eq!(json_body(&text)["target_id"], json!("312"));
+
+        // Legacy non-numeric target ids keep working (existing suites and the
+        // dashboard's cohort tokens use them).
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/profile-assignments",
+            json!({
+                "target_type": "student",
+                "target_id": "audit-test-student",
+                "track_profile_id": "s2e-profile-vis",
+                "assigned_by": "test-actor"
+            })
+        );
+        assert_eq!(
+            status, 200,
+            "a non-numeric legacy target must stay accepted: {text}"
+        );
+        assert_eq!(json_body(&text)["target_id"], json!("audit-test-student"));
+
+        // A2: the refused foreign-student write left nothing behind.
+        let (status, text) = http!(get, server, a, "/api/v1/management/profile-assignments");
+        assert_eq!(status, 200, "A assignment list failed: {text}");
+        let targets: Vec<String> = json_body(&text)
+            .as_array()
+            .expect("assignment list array")
+            .iter()
+            .filter_map(|r| r["target_id"].as_str().map(|s| s.to_string()))
+            .collect();
+        assert!(
+            !targets.iter().any(|t| t == "312"),
+            "a refused foreign-student assignment must not create a row: {targets:?}"
+        );
+    })
+    .await;
+}
+
+// ── 6. drill links are per-owner rows ───────────────────────────────────────
+
+/// Drill links are anonymous doors into a pack, so a teacher must not list or
+/// revoke another teacher's links. `created_by` held the creator's **e-mail**
+/// (not scoped, not unique), and the list/revoke handlers had no filter at
+/// all. Legacy e-mail-owned rows become admin-only.
+#[tokio::test]
+async fn s2e_drill_links_are_owner_scoped() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let a = mint(TEACHER_A, "teacher");
+        let b = mint(TEACHER_B, "teacher");
+        let admin = mint(ADMIN, "admin");
+
+        // A seed fixture so the API mint path is exercised end to end.
+        let seed_dir = s2e_tempdir("drill-seed");
+        std::fs::write(seed_dir.join("s2e-pack.apkg"), b"not-a-real-apkg")
+            .expect("writing the S2e seed fixture must succeed");
+        let previous_seed_dir = s2e_set_env(
+            "ANKITOV_SEED_DIR",
+            seed_dir.to_str().expect("utf8 temp path"),
+        );
+
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/drill-links",
+            json!({
+                "pack": "s2e-pack.apkg",
+                "deck": "S2e Deck",
+                "title": "S2e A link"
+            })
+        );
+        assert_eq!(status, 200, "A drill-link create failed: {text}");
+        let a_link = json_body(&text)["id"]
+            .as_str()
+            .expect("drill link id")
+            .to_string();
+        assert_eq!(
+            s2e_drill_row(&ctx, &a_link)
+                .await
+                .expect("A's created drill link")
+                .created_by,
+            "301",
+            "create must record scope::owner_id, not the caller's e-mail"
+        );
+
+        s2e_seed_drill_link(&ctx, "s2e-link-b", "302").await;
+        s2e_seed_drill_link(&ctx, "s2e-link-legacy", "teacher-a@test.edu").await;
+
+        // A sees only their own link.
+        let (status, text) = http!(get, server, a, "/api/v1/management/drill-links");
+        assert_eq!(status, 200, "A drill-link list failed: {text}");
+        let a_ids = s2e_ids(&json_body(&text));
+        assert_eq!(a_ids, vec![a_link.clone()], "A must see only A's link");
+
+        // B sees only theirs.
+        let (status, text) = http!(get, server, b, "/api/v1/management/drill-links");
+        assert_eq!(status, 200, "B drill-link list failed: {text}");
+        let b_ids = s2e_ids(&json_body(&text));
+        assert_eq!(
+            b_ids,
+            vec!["s2e-link-b".to_string()],
+            "B must see only B's link"
+        );
+
+        // Admin sees everything, including legacy e-mail-owned rows.
+        let (status, text) = http!(get, server, admin, "/api/v1/management/drill-links");
+        assert_eq!(status, 200, "admin drill-link list failed: {text}");
+        let admin_ids = s2e_ids(&json_body(&text));
+        for id in [a_link.as_str(), "s2e-link-b", "s2e-link-legacy"] {
+            assert!(
+                admin_ids.iter().any(|i| i == id),
+                "admin must see {id}: {admin_ids:?}"
+            );
+        }
+
+        // Revoke: foreign == missing, byte-identical body, nothing removed.
+        let foreign = "/api/v1/management/drill-links/s2e-link-b";
+        let missing = "/api/v1/management/drill-links/s2e-link-does-not-exist";
+        let (status, text) = http!(delete, server, a, foreign);
+        assert_eq!(status, 200, "foreign revoke must answer 200: {text}");
+        let foreign_body = json_body(&text);
+        let (status, text) = http!(delete, server, a, missing);
+        assert_eq!(status, 200, "missing revoke must answer 200: {text}");
+        assert_eq!(
+            foreign_body,
+            json_body(&text),
+            "a foreign drill link must be indistinguishable from a missing one"
+        );
+        assert_eq!(foreign_body, json!({ "revoked": false }));
+        assert!(
+            s2e_drill_row(&ctx, "s2e-link-b").await.is_some(),
+            "a refused revoke must not delete B's link"
+        );
+
+        // Legacy rows are admin-only.
+        let (status, text) = http!(
+            delete,
+            server,
+            a,
+            "/api/v1/management/drill-links/s2e-link-legacy"
+        );
+        assert_eq!(status, 200, "legacy revoke must answer 200: {text}");
+        assert_eq!(json_body(&text), json!({ "revoked": false }));
+
+        // Owner + admin revokes.
+        let own = format!("/api/v1/management/drill-links/{a_link}");
+        let (status, text) = http!(delete, server, a, &own);
+        assert_eq!(status, 200, "owner revoke failed: {text}");
+        assert_eq!(json_body(&text), json!({ "revoked": true }));
+
+        let (status, text) = http!(delete, server, admin, foreign);
+        assert_eq!(status, 200, "admin revoke failed: {text}");
+        assert_eq!(json_body(&text), json!({ "revoked": true }));
+
+        let (status, text) = http!(
+            delete,
+            server,
+            admin,
+            "/api/v1/management/drill-links/s2e-link-legacy"
+        );
+        assert_eq!(status, 200, "admin legacy revoke failed: {text}");
+        assert_eq!(json_body(&text), json!({ "revoked": true }));
+
+        s2e_restore_env("ANKITOV_SEED_DIR", previous_seed_dir);
+    })
+    .await;
+}
+
+// ── 7. a drill link cannot bind a foreign uploaded deck ─────────────────────
+
+/// `create` resolved a numeric `pack` through an **unscoped** deck lookup, so
+/// any teacher could publish another teacher's uploaded deck as a public
+/// anonymous drill link (the T-234 IDOR). The resolver must be owner-scoped:
+/// a foreign deck id and an id that does not exist answer the same not-found
+/// body, and neither reveals the resolver's on-disk diagnostics.
+#[tokio::test]
+async fn s2e_drill_link_pack_cannot_bind_a_foreign_deck() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let a = mint(TEACHER_A, "teacher");
+        let b = mint(TEACHER_B, "teacher");
+
+        let seed_dir = s2e_tempdir("pack-seed");
+        std::fs::write(seed_dir.join("s2e-pack.apkg"), b"not-a-real-apkg")
+            .expect("writing the S2e seed fixture must succeed");
+        let upload_dir = s2e_tempdir("pack-upload"); // deliberately empty
+        let previous_seed_dir = s2e_set_env(
+            "ANKITOV_SEED_DIR",
+            seed_dir.to_str().expect("utf8 temp path"),
+        );
+        let previous_upload_dir = s2e_set_env(
+            "ANKITOV_UPLOAD_DIR",
+            upload_dir.to_str().expect("utf8 temp path"),
+        );
+
+        // B owns an uploaded deck whose package file is not on disk.
+        let b_deck = s2e_seed_deck(&ctx, "s2e b deck", "302", Some("s2e-b.apkg")).await;
+
+        // A cannot bind it: the deck house-style not-found answer, with no
+        // resolver diagnostics — identical to what an id that does not exist
+        // produces (see the control below).
+        let foreign_message = format!("no uploaded deck with id {b_deck}");
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/drill-links",
+            json!({ "pack": b_deck.to_string(), "deck": "B deck", "title": "hijacked" })
+        );
+        assert_eq!(status, 400, "a foreign deck id must be rejected: {text}");
+        assert!(
+            text.contains(&foreign_message),
+            "a foreign deck id must answer `{foreign_message}`, got: {text}"
+        );
+        assert!(
+            !text.contains("missing from the upload directory"),
+            "the resolver's on-disk state must not leak to a foreign caller: {text}"
+        );
+
+        // Control: an id that exists nowhere answers the SAME template, so the
+        // body cannot distinguish "not yours" from "does not exist".
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/drill-links",
+            json!({ "pack": "999999", "deck": "ghost", "title": "ghost link" })
+        );
+        assert_eq!(status, 400, "an unknown deck id must be rejected: {text}");
+        assert!(
+            text.contains("no uploaded deck with id 999999"),
+            "an unknown deck id must answer the same template, got: {text}"
+        );
+
+        // Positive control: B reaching their own deck DOES get the resolver's
+        // message — proving the scoped path still resolves and reports.
+        let (status, text) = http!(
+            post,
+            server,
+            b,
+            "/api/v1/management/drill-links",
+            json!({ "pack": b_deck.to_string(), "deck": "B deck", "title": "B link" })
+        );
+        assert_eq!(status, 400, "B's own broken deck must fail at mint: {text}");
+        assert!(
+            text.contains("missing from the upload directory"),
+            "the owner must see the resolver's real diagnostic, got: {text}"
+        );
+
+        // And a link minted from the seed library still works for A.
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/drill-links",
+            json!({ "pack": "s2e-pack.apkg", "deck": "Seed deck", "title": "seed link" })
+        );
+        assert_eq!(status, 200, "a seed-pack link must still mint: {text}");
+
+        s2e_restore_env("ANKITOV_SEED_DIR", previous_seed_dir);
+        s2e_restore_env("ANKITOV_UPLOAD_DIR", previous_upload_dir);
+    })
+    .await;
+}
+
+// ── 8. generation jobs are per-caller ───────────────────────────────────────
+
+/// `generate-all` iterated **every** `role = "student"` user in the school and
+/// read each one's playground collection; `generation-jobs/latest` returned
+/// whichever job was newest for anybody (its `anomalies` embed student
+/// names). Both are now per-caller.
+#[tokio::test]
+async fn s2e_generation_jobs_are_per_caller() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let a = mint(TEACHER_A, "teacher");
+        let b = mint(TEACHER_B, "teacher");
+        let admin = mint(ADMIN, "admin");
+
+        // A cheap/no-op playground so a spawned batch cannot touch real data.
+        let playground = s2e_tempdir("playground");
+        let previous_playground = s2e_set_env(
+            "ANKIPLAYGROUND_PATH",
+            playground.to_str().expect("utf8 temp path"),
+        );
+
+        s2e_seed_job(
+            &ctx,
+            "s2e-job-a",
+            1_700_000_100,
+            Some("301"),
+            Some(r#"[{"student_fullname":"S2e Student A"}]"#),
+        )
+        .await;
+        s2e_seed_job(
+            &ctx,
+            "s2e-job-b",
+            1_700_000_200,
+            Some("302"),
+            Some(r#"[{"student_fullname":"S2e Student B"}]"#),
+        )
+        .await;
+
+        // Each teacher sees their own latest, not the globally newest.
+        let (status, text) = http!(get, server, a, "/api/v1/management/generation-jobs/latest");
+        assert_eq!(status, 200, "A latest job failed: {text}");
+        assert_eq!(json_body(&text)["id"], json!("s2e-job-a"));
+
+        let (status, text) = http!(get, server, b, "/api/v1/management/generation-jobs/latest");
+        assert_eq!(status, 200, "B latest job failed: {text}");
+        let b_body = json_body(&text);
+        assert_eq!(b_body["id"], json!("s2e-job-b"));
+        assert!(
+            !serde_json::to_string(&b_body)
+                .expect("serializing B's job")
+                .contains("S2e Student A"),
+            "B must not see A's job anomalies: {b_body}"
+        );
+
+        // Admin sees the globally newest.
+        let (status, text) = http!(
+            get,
+            server,
+            admin,
+            "/api/v1/management/generation-jobs/latest"
+        );
+        assert_eq!(status, 200, "admin latest job failed: {text}");
+        assert_eq!(json_body(&text)["id"], json!("s2e-job-b"));
+
+        // A teacher with no jobs gets null, not someone else's job.
+        let (status, text) = http!(
+            get,
+            server,
+            mint(STUDENT_A, "student"),
+            "/api/v1/management/generation-jobs/latest"
+        );
+        assert_eq!(
+            status, 403,
+            "a student must not read generation jobs: {text}"
+        );
+
+        // Triggering generation binds the new job to the caller and does not
+        // become B's "latest".
+        let (status, text) = http!(
+            post,
+            server,
+            a,
+            "/api/v1/management/capsule-sessions/generate-all"
+        );
+        assert_eq!(status, 200, "generate-all failed: {text}");
+        let new_job = json_body(&text)["id"]
+            .as_str()
+            .expect("generated job id")
+            .to_string();
+        assert_eq!(
+            s2e_job_row(&ctx, &new_job)
+                .await
+                .expect("spawned job row")
+                .created_by
+                .as_deref(),
+            Some("301"),
+            "generate-all must record scope::owner_id"
+        );
+
+        let (status, text) = http!(get, server, a, "/api/v1/management/generation-jobs/latest");
+        assert_eq!(status, 200, "A latest job after generate failed: {text}");
+        assert_eq!(json_body(&text)["id"], json!(new_job));
+
+        let (status, text) = http!(get, server, b, "/api/v1/management/generation-jobs/latest");
+        assert_eq!(
+            status, 200,
+            "B latest job after A's generate failed: {text}"
+        );
+        assert_eq!(
+            json_body(&text)["id"],
+            json!("s2e-job-b"),
+            "A's batch must not appear as B's latest job"
+        );
+
+        s2e_restore_env("ANKIPLAYGROUND_PATH", previous_playground);
+    })
+    .await;
+}
+
+// ── 9. closing matrix: every management route is accounted for ──────────────
+
+/// Assert a controller's registered route table matches its matrix constant
+/// exactly (both directions) and that the constant has no duplicates.
+fn s2e_assert_routes_match(label: &str, registered: Vec<String>, matrix: &[&str]) {
+    let mut registered = registered;
+    registered.sort();
+    let mut expected: Vec<String> = matrix.iter().map(|k| k.to_string()).collect();
+    expected.sort();
+    let mut deduped = expected.clone();
+    deduped.dedup();
+    assert_eq!(
+        deduped.len(),
+        expected.len(),
+        "T-248 S2e: the {label} scoping matrix contains duplicate entries"
+    );
+    assert_eq!(
+        registered, expected,
+        "T-248 S2e: the {label} route table and its scoping matrix drifted"
+    );
+}
+
+#[test]
+fn s2e_track_routes_match_scoping_matrix() {
+    s2e_assert_routes_match(
+        "tracks",
+        routed_keys(backend::controllers::management::tracks::routes()),
+        TRACKS_ROUTES,
+    );
+}
+
+#[test]
+fn s2e_track_profile_routes_match_scoping_matrix() {
+    s2e_assert_routes_match(
+        "track-profiles",
+        routed_keys(backend::controllers::management::track_profiles::routes()),
+        TRACK_PROFILES_ROUTES,
+    );
+}
+
+#[test]
+fn s2e_profile_assignment_routes_match_scoping_matrix() {
+    s2e_assert_routes_match(
+        "profile-assignments",
+        routed_keys(backend::controllers::management::profile_assignments::routes()),
+        PROFILE_ASSIGNMENTS_ROUTES,
+    );
+}
+
+#[test]
+fn s2e_drill_link_routes_match_scoping_matrix() {
+    s2e_assert_routes_match(
+        "drill-links",
+        routed_keys(backend::controllers::management::drill_links::routes()),
+        DRILL_LINKS_ROUTES,
+    );
+}
+
+/// The T-248 closing evidence: **every** `/api/v1/management` route documented
+/// in the served OpenAPI must appear in exactly one scoping matrix constant
+/// (this slice's four, an earlier slice's constant, or the deliberate
+/// instance-global register `OTHER_MANAGEMENT_ROUTES`). A new management
+/// route cannot ship without a recorded scoping decision, and the utoipa
+/// double-prefix bug (7 paths were served as `/api/v1/api/v1/management/…`)
+/// fails here too.
+#[test]
+fn s2e_every_management_route_is_in_the_scoping_matrix() {
+    use utoipa::OpenApi;
+
+    let mut matrix: Vec<String> = MATRIX_ROUTES
+        .iter()
+        .chain(STUDENTS_MATRIX_ROUTES)
+        .chain(STATS_ROUTES)
+        .chain(COMPLIANCE_ROUTES)
+        .chain(ASK_ROUTES)
+        .chain(DECKS_ROUTES)
+        .chain(ANKI_OPS_GLOBAL_ROUTES)
+        .chain(TRACKS_ROUTES)
+        .chain(TRACK_PROFILES_ROUTES)
+        .chain(PROFILE_ASSIGNMENTS_ROUTES)
+        .chain(DRILL_LINKS_ROUTES)
+        .chain(CAPSULE_SESSIONS_ROUTES)
+        .chain(OTHER_MANAGEMENT_ROUTES)
+        .map(|k| k.to_string())
+        .collect();
+    matrix.sort();
+    let before_dedup = matrix.len();
+    matrix.dedup();
+    assert_eq!(
+        before_dedup,
+        matrix.len(),
+        "a management route appears in more than one scoping matrix constant"
+    );
+
+    let doc = backend::openapi::ApiDoc::openapi();
+    let mut documented: Vec<String> = Vec::new();
+    for (path, methods) in doc.paths.paths.iter() {
+        if !path.contains("/management") {
+            continue;
+        }
+        for (method, op) in [
+            ("get", &methods.get),
+            ("put", &methods.put),
+            ("post", &methods.post),
+            ("delete", &methods.delete),
+            ("options", &methods.options),
+            ("head", &methods.head),
+            ("patch", &methods.patch),
+            ("trace", &methods.trace),
+        ] {
+            if op.is_none() {
+                continue;
+            }
+            documented.push(format!("{method} {path}"));
+        }
+    }
+    documented.sort();
+    documented.dedup();
+
+    let doubled: Vec<&String> = documented
+        .iter()
+        .filter(|p| p.contains("/api/v1/api/v1"))
+        .collect();
+    assert!(
+        doubled.is_empty(),
+        "management OpenAPI paths must carry exactly one /api/v1 prefix (utoipa nests \
+         ManagementOpenApi under /api/v1), got: {doubled:#?}"
+    );
+
+    assert_eq!(
+        documented.len(),
+        102,
+        "T-248 S2e: the documented management-route inventory changed — update the scoping \
+         matrix deliberately. Documented now: {documented:#?}"
+    );
+
+    let unscoped: Vec<&String> = documented.iter().filter(|k| !matrix.contains(k)).collect();
+    assert!(
+        unscoped.is_empty(),
+        "T-248 S2e: documented /management routes missing from the scoping matrix: {unscoped:#?}"
+    );
+
+    let stale: Vec<&String> = matrix.iter().filter(|k| !documented.contains(*k)).collect();
+    assert!(
+        stale.is_empty(),
+        "T-248 S2e: scoping-matrix entries that are no longer documented management routes: \
+         {stale:#?}"
+    );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// S2g — capsule sessions: caller-scoped (T-248 follow-up, card B-0077)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// `capsule_session` has **no owner column**: the owning tenant is derived from
+// `student_id` (a decimal `users.id` in text form). The contract is the S2a–S2e
+// one:
+//
+// | surface                                      | rule                     |
+// |----------------------------------------------|--------------------------|
+// | `GET  /management/capsule-sessions`          | caller's student set     |
+// | `GET  /management/capsule-sessions/{id}`     | visible student or 200 + `success:false` |
+// | `POST /management/capsule-sessions/{id}/deliver` | visible student or 404 |
+// | `POST /management/capsule-sessions/generate` | visible student, **derived** collection path |
+//
+// A foreign session and a missing session answer the same body — never 403 —
+// so a teacher cannot probe another teacher's session ids or student ids.
+
+/// Insert a capsule-session row directly (bypasses the generator).
+async fn s2g_seed_session(
+    ctx: &loco_rs::app::AppContext,
+    id: &str,
+    student_id: i64,
+    track_profile_id: &str,
+    status: &str,
+    created_at: i64,
+) {
+    let row = backend::models::entities::capsule_session::ActiveModel {
+        id: sea_orm::ActiveValue::Set(id.to_string()),
+        student_id: sea_orm::ActiveValue::Set(student_id.to_string()),
+        track_profile_id: sea_orm::ActiveValue::Set(track_profile_id.to_string()),
+        n_value: sea_orm::ActiveValue::Set(3),
+        session_duration_minutes: sea_orm::ActiveValue::Set(10),
+        card_ids: sea_orm::ActiveValue::Set("[1,2,3]".to_string()),
+        status: sea_orm::ActiveValue::Set(status.to_string()),
+        session_week: sea_orm::ActiveValue::Set("2026-W27".to_string()),
+        cards_completed: sea_orm::ActiveValue::Set(0),
+        cards_total: sea_orm::ActiveValue::Set(3),
+        created_at: sea_orm::ActiveValue::Set(created_at),
+        completed_at: sea_orm::ActiveValue::Set(None),
+    };
+    backend::models::entities::capsule_session::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded S2g capsule session must succeed");
+}
+
+/// Direct DB read of one capsule session (proves a refused write wrote nothing).
+async fn s2g_session_row(
+    ctx: &loco_rs::app::AppContext,
+    id: &str,
+) -> Option<backend::models::entities::capsule_session::Model> {
+    backend::models::entities::capsule_session::Entity::find_by_id(id.to_string())
+        .one(&ctx.db)
+        .await
+        .expect("reading a seeded S2g capsule session must succeed")
+}
+
+/// Seed the two-class world: teacher A owns a class holding `STUDENT_A`,
+/// teacher B owns a class holding `STUDENT_B`. Returns `(class_a, class_b)`.
+macro_rules! s2g_seed_world {
+    ($server:expr, $ctx:expr, $ta:expr, $tb:expr) => {{
+        seed_world($ctx).await;
+        let (class_a, _) = create_class!($server, $ta, "S2g class A");
+        let (class_b, _) = create_class!($server, $tb, "S2g class B");
+        seed_enrollment($ctx, &class_a, STUDENT_A).await;
+        seed_enrollment($ctx, &class_b, STUDENT_B).await;
+        // `capsule_session.track_profile_id` is a foreign key, so the rows the
+        // helpers seed must point at real profiles.
+        s2e_seed_profile($ctx, "s2g-profile-a", "S2g Profile A", Some("301")).await;
+        s2e_seed_profile($ctx, "s2g-profile-b", "S2g Profile B", Some("302")).await;
+        (class_a, class_b)
+    }};
+}
+
+/// `GET /management/capsule-sessions` — a teacher sees only sessions of the
+/// students in their own classes; admin sees everything. RED on main: no
+/// caller filter at all, so every teacher lists every session in the school.
+#[tokio::test]
+async fn s2g_list_is_scoped_to_the_callers_students() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        let adm = mint(ADMIN, "admin");
+        s2g_seed_world!(server, &ctx, &ta, &tb);
+
+        let now = chrono::Utc::now().timestamp();
+        s2g_seed_session(
+            &ctx,
+            "s2g-a-session",
+            STUDENT_A,
+            "s2g-profile-a",
+            "pending",
+            now,
+        )
+        .await;
+        s2g_seed_session(
+            &ctx,
+            "s2g-b-session",
+            STUDENT_B,
+            "s2g-profile-b",
+            "pending",
+            now + 1,
+        )
+        .await;
+
+        let (status, text) = http!(get, server, ta, "/api/v1/management/capsule-sessions");
+        assert_eq!(status, 200, "A's session list failed: {text}");
+        assert_eq!(
+            s2e_ids(&json_body(&text)),
+            vec!["s2g-a-session".to_string()],
+            "teacher A must see only their own student's session, got: {text}"
+        );
+
+        let (status, text) = http!(get, server, tb, "/api/v1/management/capsule-sessions");
+        assert_eq!(status, 200, "B's session list failed: {text}");
+        assert_eq!(
+            s2e_ids(&json_body(&text)),
+            vec!["s2g-b-session".to_string()],
+            "teacher B must see only their own student's session, got: {text}"
+        );
+
+        let (status, text) = http!(get, server, adm, "/api/v1/management/capsule-sessions");
+        assert_eq!(status, 200, "admin session list failed: {text}");
+        let mut admin_ids = s2e_ids(&json_body(&text));
+        admin_ids.sort();
+        assert_eq!(
+            admin_ids,
+            vec!["s2g-a-session".to_string(), "s2g-b-session".to_string()],
+            "admin must see every session, got: {text}"
+        );
+
+        // A filter is a query parameter, not a cross-tenant capability: asking
+        // for a student outside the caller's set yields an empty list, never
+        // that student's sessions.
+        let (status, text) = http!(
+            get,
+            server,
+            ta,
+            &format!(
+                "/api/v1/management/capsule-sessions?student_id={}",
+                STUDENT_B
+            )
+        );
+        assert_eq!(status, 200, "A's filtered list failed: {text}");
+        assert!(
+            s2e_ids(&json_body(&text)).is_empty(),
+            "teacher A must not be able to list B's student's sessions by filtering on the id, \
+             got: {text}"
+        );
+    })
+    .await;
+}
+
+/// `GET /management/capsule-sessions/{id}` — a foreign session answers the
+/// same 200 + `success:false` body as a missing one; the owner and admin read
+/// the row normally. RED on main: any caller reads any session by id.
+#[tokio::test]
+async fn s2g_get_session_foreign_equals_missing() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        let adm = mint(ADMIN, "admin");
+        s2g_seed_world!(server, &ctx, &ta, &tb);
+        s2g_seed_session(
+            &ctx,
+            "s2g-a-session",
+            STUDENT_A,
+            "s2g-profile-a",
+            "pending",
+            chrono::Utc::now().timestamp(),
+        )
+        .await;
+
+        // Owner reads their own session.
+        let (status, text) = http!(
+            get,
+            server,
+            ta,
+            "/api/v1/management/capsule-sessions/s2g-a-session"
+        );
+        assert_eq!(status, 200, "A's own session read failed: {text}");
+        let body = json_body(&text);
+        assert_eq!(body["id"], json!("s2g-a-session"), "got: {text}");
+        assert_eq!(
+            body["student_id"],
+            json!(STUDENT_A.to_string()),
+            "got: {text}"
+        );
+
+        // Foreign == missing, byte-shape for byte-shape.
+        let (status, foreign) = http!(
+            get,
+            server,
+            tb,
+            "/api/v1/management/capsule-sessions/s2g-a-session"
+        );
+        assert_eq!(
+            status, 200,
+            "a foreign session must not be a 403/404: {foreign}"
+        );
+        let foreign_body = json_body(&foreign);
+        assert_eq!(
+            foreign_body["success"],
+            json!(false),
+            "teacher B must not read A's session, got: {foreign}"
+        );
+        assert_eq!(
+            foreign_body["message"],
+            json!("Capsule session s2g-a-session not found"),
+            "a foreign session must be indistinguishable from a missing one, got: {foreign}"
+        );
+
+        let (status, missing) = http!(
+            get,
+            server,
+            tb,
+            "/api/v1/management/capsule-sessions/s2g-no-such-session"
+        );
+        assert_eq!(status, 200, "a missing session must answer 200: {missing}");
+        let missing_body = json_body(&missing);
+        assert_eq!(missing_body["success"], json!(false), "got: {missing}");
+        assert_eq!(
+            foreign_body
+                .as_object()
+                .map(|o| o.keys().collect::<Vec<_>>()),
+            missing_body
+                .as_object()
+                .map(|o| o.keys().collect::<Vec<_>>()),
+            "foreign and missing bodies must have the same shape: {foreign} vs {missing}"
+        );
+
+        // Admin reads any session.
+        let (status, text) = http!(
+            get,
+            server,
+            adm,
+            "/api/v1/management/capsule-sessions/s2g-a-session"
+        );
+        assert_eq!(status, 200, "admin session read failed: {text}");
+        assert_eq!(
+            json_body(&text)["id"],
+            json!("s2g-a-session"),
+            "got: {text}"
+        );
+    })
+    .await;
+}
+
+/// `POST /management/capsule-sessions/{id}/deliver` — a foreign session is
+/// 404 exactly like a missing one, and the attempt must not mutate the row.
+/// RED on main: B delivers A's pending session (status flips on success).
+#[tokio::test]
+async fn s2g_deliver_foreign_equals_missing() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        s2g_seed_world!(server, &ctx, &ta, &tb);
+        s2g_seed_session(
+            &ctx,
+            "s2g-a-session",
+            STUDENT_A,
+            "s2g-profile-a",
+            "pending",
+            chrono::Utc::now().timestamp(),
+        )
+        .await;
+
+        let (foreign_status, foreign) = http!(
+            post,
+            server,
+            tb,
+            "/api/v1/management/capsule-sessions/s2g-a-session/deliver"
+        );
+        assert_eq!(
+            foreign_status, 404,
+            "a foreign session must answer 404 (never 403), got: {foreign}"
+        );
+        let (missing_status, missing) = http!(
+            post,
+            server,
+            tb,
+            "/api/v1/management/capsule-sessions/s2g-no-such-session/deliver"
+        );
+        assert_eq!(
+            missing_status, 404,
+            "a missing session must answer 404, got: {missing}"
+        );
+        assert_eq!(
+            foreign, missing,
+            "a foreign session must be byte-identical to a missing one"
+        );
+
+        let row = s2g_session_row(&ctx, "s2g-a-session")
+            .await
+            .expect("the seeded session must still exist");
+        assert_eq!(
+            row.status, "pending",
+            "a refused delivery must not mutate the session"
+        );
+    })
+    .await;
+}
+
+/// `POST /management/capsule-sessions/generate` — the caller may only generate
+/// for a student they can see, and an unknown student is the *same* body as a
+/// foreign one (no existence oracle).
+///
+/// RED on main: the handler forwards the caller-supplied `student_id` straight
+/// into the generator, so teacher B generates capsules for teacher A's student.
+#[tokio::test]
+async fn s2g_generate_refuses_foreign_and_unknown_students() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        let adm = mint(ADMIN, "admin");
+        s2g_seed_world!(server, &ctx, &ta, &tb);
+
+        let generate_body = |student: &str| {
+            json!({
+                "student_id": student,
+                "anki2_path": "",
+                "track_profile_id": "",
+                "session_week": "2026-W27"
+            })
+        };
+
+        // Foreign student: refused with the house 200 + success:false body.
+        let (status, text) = http!(
+            post,
+            server,
+            tb,
+            "/api/v1/management/capsule-sessions/generate",
+            generate_body(&STUDENT_A.to_string())
+        );
+        assert_eq!(
+            status, 200,
+            "generate must answer 200 + success:false: {text}"
+        );
+        let foreign_body = json_body(&text);
+        assert_eq!(
+            foreign_body["success"],
+            json!(false),
+            "teacher B must not generate for A's student, got: {text}"
+        );
+        assert_eq!(
+            foreign_body["message"],
+            json!(format!("Student {} not found", STUDENT_A)),
+            "a foreign student must answer the generic not-found message, got: {text}"
+        );
+
+        // Unknown student: the same shape (and the same message modulo the id
+        // the caller supplied — no existence oracle).
+        let (status, text) = http!(
+            post,
+            server,
+            tb,
+            "/api/v1/management/capsule-sessions/generate",
+            generate_body("s2g-nosuch-student")
+        );
+        assert_eq!(
+            status, 200,
+            "generate must answer 200 + success:false: {text}"
+        );
+        let unknown_body = json_body(&text);
+        assert_eq!(unknown_body["success"], json!(false), "got: {text}");
+        assert_eq!(
+            unknown_body["message"],
+            json!("Student s2g-nosuch-student not found"),
+            "an unknown student must answer the same generic message, got: {text}"
+        );
+        assert_eq!(
+            foreign_body
+                .as_object()
+                .map(|o| o.keys().collect::<Vec<_>>()),
+            unknown_body
+                .as_object()
+                .map(|o| o.keys().collect::<Vec<_>>()),
+            "foreign and unknown bodies must have the same shape"
+        );
+
+        // The owner and an admin are NOT rejected by the visibility guard —
+        // they reach the generator (which fails here for lack of a profile).
+        for token in [&ta, &adm] {
+            let (status, text) = http!(
+                post,
+                server,
+                token,
+                "/api/v1/management/capsule-sessions/generate",
+                generate_body(&STUDENT_A.to_string())
+            );
+            assert_eq!(status, 200, "owner/admin generate failed: {text}");
+            let body = json_body(&text);
+            assert_ne!(
+                body["message"],
+                json!(format!("Student {} not found", STUDENT_A)),
+                "the owner/admin must not be rejected by the visibility guard, got: {text}"
+            );
+        }
+    })
+    .await;
+}
+
+/// `POST /management/capsule-sessions/generate` — the collection path is
+/// **derived** from the student record, never taken from the request.
+///
+/// Two calls that differ only in `anki2_path` must produce identical bodies,
+/// and neither body may echo the caller's path (or the server-side path).
+/// RED on main: the payload's `anki2_path` is used verbatim.
+#[tokio::test]
+async fn s2g_generate_derives_the_collection_path_from_the_student() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        s2g_seed_world!(server, &ctx, &ta, &tb);
+
+        // A real profile + track so generation reaches the collection read
+        // (the profile/tag lookups succeed; only the `.anki2` file is absent).
+        s2e_seed_track(&ctx, "s2g-track", "S2g Track", Some("301")).await;
+        s2e_seed_profile(&ctx, "s2g-profile", "S2g Profile", Some("301")).await;
+        s2e_seed_junction(&ctx, "s2g-profile", "s2g-track", 0).await;
+
+        let playground = s2e_tempdir("playground");
+        let playground_str = playground.to_string_lossy().to_string();
+        let previous_playground = s2e_set_env("ANKIPLAYGROUND_PATH", &playground_str);
+
+        let sentinel_a = format!("/tmp/s2g-caller-a-{}.anki2", std::process::id());
+        let sentinel_b = format!("/tmp/s2g-caller-b-{}.anki2", std::process::id());
+        let body_for = |anki2: &str| {
+            json!({
+                "student_id": STUDENT_A.to_string(),
+                "anki2_path": anki2,
+                "track_profile_id": "s2g-profile",
+                "session_week": "2026-W27"
+            })
+        };
+
+        let (status_a, text_a) = http!(
+            post,
+            server,
+            ta,
+            "/api/v1/management/capsule-sessions/generate",
+            body_for(&sentinel_a)
+        );
+        let (status_b, text_b) = http!(
+            post,
+            server,
+            ta,
+            "/api/v1/management/capsule-sessions/generate",
+            body_for(&sentinel_b)
+        );
+        s2e_restore_env("ANKIPLAYGROUND_PATH", previous_playground);
+
+        assert_eq!(status_a, 200, "generate failed: {text_a}");
+        assert_eq!(status_b, 200, "generate failed: {text_b}");
+        assert_eq!(
+            text_a, text_b,
+            "two calls differing only in anki2_path must behave identically — the request path \
+             must be ignored"
+        );
+        assert!(
+            !text_a.contains(&sentinel_a) && !text_a.contains(&sentinel_b),
+            "the caller-supplied anki2_path must never be used or echoed, got: {text_a}"
+        );
+        assert!(
+            !text_a.contains(&playground_str),
+            "the response must not leak the server-side collection path, got: {text_a}"
+        );
+        assert_eq!(
+            json_body(&text_a)["success"],
+            json!(false),
+            "with no collection file the generate must fail gracefully, got: {text_a}"
+        );
+    })
+    .await;
+}
+
+// ── S2g route matrix ────────────────────────────────────────────────────────
+
+/// Every `/management/capsule-sessions*` route **documented in the served
+/// OpenAPI** (the three listed in `ManagementOpenApi`). `deliver` is routed
+/// but has no `paths(...)` entry in `ManagementOpenApi` (a pre-existing doc
+/// gap), so it is recorded separately below to keep the documented inventory
+/// at 102 while still pinning its scoping decision.
+const CAPSULE_SESSIONS_ROUTES: &[&str] = &[
+    "get /api/v1/management/capsule-sessions",
+    "get /api/v1/management/capsule-sessions/{session_id}",
+    "post /api/v1/management/capsule-sessions/generate",
+];
+
+/// Routed but not documented in `ManagementOpenApi` (deliberately not added,
+/// so the T-248 documented inventory stays at 102). Scoped with the same rule.
+const CAPSULE_SESSIONS_UNDOCUMENTED_ROUTES: &[&str] =
+    &["post /api/v1/management/capsule-sessions/{session_id}/deliver"];
+
+#[test]
+fn s2g_capsule_session_routes_match_scoping_matrix() {
+    let mut registered = routed_keys(backend::controllers::management::capsule_sessions::routes());
+    let mut expected: Vec<String> = CAPSULE_SESSIONS_ROUTES
+        .iter()
+        .chain(CAPSULE_SESSIONS_UNDOCUMENTED_ROUTES)
+        .map(|k| k.to_string())
+        .collect();
+    registered.sort();
+    expected.sort();
+    assert_eq!(
+        registered, expected,
+        "T-248 S2g: the capsule-sessions route table and its scoping matrix drifted"
+    );
 }

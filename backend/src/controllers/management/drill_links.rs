@@ -6,6 +6,16 @@
 //! validation), list, revoke.
 //!
 //! Design: `specs/design/2026-11-23-first-60-seconds-drill-link.md` §3.2.
+//!
+//! Scoping (S2e): a drill link is a per-teacher object — `created_by` holds
+//! the creator's numeric user id, `list` shows only the caller's links (admins
+//! see all), and `revoke` of a foreign or nonexistent token answers the
+//! identical `{"revoked": false}`. Binding an uploaded deck (`pack` = numeric
+//! deck id) resolves through [`scope::find_owned_deck`], so a teacher cannot
+//! mint a public anonymous link onto another teacher's uploaded deck; a
+//! foreign deck and a missing one answer the same `no uploaded deck with id N`
+//! 400 (T-248 S2e closes the T-234 cross-tenant read). Seed-library packs stay
+//! global — they are instance content, not teacher data.
 
 use axum::Extension;
 use loco_rs::prelude::*;
@@ -17,6 +27,7 @@ use crate::middleware::auth::{ensure_role, AuthUser};
 use crate::models::entities::drill_link;
 
 use crate::services::deck_paths::{seed_packages_dir, valid_package_name};
+use crate::services::scope;
 
 const TAG: &str = "Management Console";
 /// Drill links are class-trial-adjacent: 30 days is a generous ceiling, and
@@ -85,7 +96,7 @@ pub struct DrillLinkResponse {
 /// POST /management/drill-links — mint a drill link.
 #[utoipa::path(
     post,
-    path = "/api/v1/management/drill-links",
+    path = "/management/drill-links",
     request_body = CreateDrillLinkRequest,
     responses((status = 201, description = "Created", body = DrillLinkResponse)),
     tag = TAG
@@ -101,6 +112,10 @@ pub async fn create(
     // deck (its numeric deck id). Seed wins when both could match — the
     // stored pack value is always a bare file name resolvable at spawn
     // time (seed-relative or the upload dir's persisted name).
+    //
+    // S2e: the uploaded-deck branch is owner-scoped. A foreign deck must be
+    // indistinguishable from an unknown pack, so both paths answer the same
+    // 400 message (that message is the anti-oracle body here).
     let pack =
         if valid_package_name(&payload.pack) && seed_packages_dir().join(&payload.pack).is_file() {
             payload.pack.clone()
@@ -109,9 +124,15 @@ pub async fn create(
             // typo'd/missing deck id fails at mint time, not on the visitor's
             // first click (the resolver's checksum fallback covers rows that
             // predate the package_file column).
-            super::decks::resolve_uploaded_package(&ctx, deck_id)
-                .await
-                .map_err(bad_request)?
+            //
+            // S2e: `find_owned_deck` answers `None` for a MISSING deck and for
+            // a FOREIGN one alike, and both then produce this same message —
+            // "not yours" is byte-identical to "does not exist" (`200`-style
+            // house body raised as a 400 here).
+            let deck = scope::find_owned_deck(&ctx.db, &user, deck_id)
+                .await?
+                .ok_or_else(|| bad_request(format!("no uploaded deck with id {deck_id}")))?;
+            super::decks::resolve_package_file(&deck).map_err(bad_request)?
         } else {
             return Err(bad_request(format!(
                 "pack '{}' not found in the seed library and not an uploaded deck id",
@@ -143,7 +164,7 @@ pub async fn create(
         pack: Set(pack),
         deck: Set(deck),
         title: Set(title),
-        created_by: Set(user.email.clone()),
+        created_by: Set(scope::owner_id(&user)),
         max_uses: Set(payload.max_uses),
         use_count: Set(0),
         expires_at: Set(expires_at),
@@ -159,7 +180,7 @@ pub async fn create(
 /// GET /management/drill-links — latest links.
 #[utoipa::path(
     get,
-    path = "/api/v1/management/drill-links",
+    path = "/management/drill-links",
     responses((status = 200, description = "Drill links", body = [DrillLinkResponse])),
     tag = TAG
 )]
@@ -169,6 +190,7 @@ pub async fn list(
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
     let links = drill_link::Entity::find()
+        .filter(scope::owned_scope(&user, drill_link::Column::CreatedBy))
         .order_by_desc(drill_link::Column::CreatedAt)
         .limit(LIST_LIMIT)
         .all(&ctx.db)
@@ -180,7 +202,7 @@ pub async fn list(
 /// DELETE /management/drill-links/{id} — revoke (delete) a link.
 #[utoipa::path(
     delete,
-    path = "/api/v1/management/drill-links/{id}",
+    path = "/management/drill-links/{id}",
     params(("id" = String, Path, description = "Drill-link token")),
     responses((status = 200, description = "Revoked")),
     tag = TAG
@@ -191,9 +213,16 @@ pub async fn revoke(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
-    let res = drill_link::Entity::delete_by_id(&id).exec(&ctx.db).await?;
-    let deleted = res.rows_affected > 0;
-    format::json(serde_json::json!({ "revoked": deleted }))
+    // S2e: revoking is a write — fetch first so a foreign link is
+    // indistinguishable from a missing one (`revoked: false` either way).
+    let found = drill_link::Entity::find_by_id(&id).one(&ctx.db).await?;
+    let owned = found
+        .as_ref()
+        .is_some_and(|link| scope::can_write_owned(&user, Some(link.created_by.as_str())));
+    if owned {
+        drill_link::Entity::delete_by_id(&id).exec(&ctx.db).await?;
+    }
+    format::json(serde_json::json!({ "revoked": owned }))
 }
 
 // ── helpers ─────────────────────────────────────────────────────────────────

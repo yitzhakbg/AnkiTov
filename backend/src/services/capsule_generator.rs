@@ -27,7 +27,7 @@ use std::path::Path;
 
 use sea_orm::{
     ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait,
-    QueryFilter,
+    QueryFilter, QueryOrder,
 };
 
 use crate::models::entities::{
@@ -120,6 +120,13 @@ pub struct GenerateResponse {
 /// 1. Student Override (target_type = "student", target_id = student_id)
 /// 2. Cohort Default (target_type = "cohort", target_id = user.subsection_id)
 /// 3. Fallback (First available TrackProfile)
+///
+/// T-248 S2e: assignments are owner-scoped, so `(target_type, target_id)` is no
+/// longer globally unique — two teachers may each override the same student.
+/// This resolver is per-student (not per-caller), so it cannot pick by owner;
+/// both lookups therefore order by id so the same target always resolves to the
+/// same profile (earliest assignment wins) instead of an arbitrary row.
+/// Which teacher's override *should* win is a recorded product follow-up.
 pub async fn resolve_profile_for_student(
     db: &DatabaseConnection,
     student_id: &str,
@@ -128,6 +135,7 @@ pub async fn resolve_profile_for_student(
     let student_override = pa_entity::Entity::find()
         .filter(pa_entity::Column::TargetType.eq("student"))
         .filter(pa_entity::Column::TargetId.eq(student_id))
+        .order_by_asc(pa_entity::Column::Id)
         .one(db)
         .await
         .map_err(GeneratorError::Database)?;
@@ -148,6 +156,7 @@ pub async fn resolve_profile_for_student(
             let cohort_default = pa_entity::Entity::find()
                 .filter(pa_entity::Column::TargetType.eq("cohort"))
                 .filter(pa_entity::Column::TargetId.eq(&cohort_id))
+                .order_by_asc(pa_entity::Column::Id)
                 .one(db)
                 .await
                 .map_err(GeneratorError::Database)?;

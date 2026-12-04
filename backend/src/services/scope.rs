@@ -18,6 +18,10 @@
 //!   enrollment write paths: a teacher may enroll a student only if the
 //!   student is already actively enrolled in one of the teacher's own
 //!   classes or is not actively enrolled anywhere (admins unscoped).
+//! - [`owned_scope`] / [`can_write_owned`] — the shared-library rule (S2e):
+//!   tracks and track profiles are **globally readable** but only their owner
+//!   (or an admin) may write them, and the per-owner tables (`profile_assignments`,
+//!   `drill_links`, `generation_jobs`) list only the caller's rows.
 //! - [`deck_scope`] / [`find_owned_deck`] — the deck counterparts (S2d); the
 //!   deck routes use a `200 success:false` not-found body instead of `404`, so
 //!   the guard yields `Option` and callers keep the byte-identical body.
@@ -428,5 +432,35 @@ pub async fn find_owned_deck(
         // Foreign deck, ownerless row, or a non-teacher/admin role reaching
         // past the middleware: indistinguishable from missing.
         _ => Ok(None),
+    }
+}
+
+/// The shared-library write rule: read is global, write is owner-or-admin.
+///
+/// Used by the management library tables (`tracks`, `track_profiles`), which
+/// every teacher may read (so a teacher can bind a shared track to their own
+/// profile) but only the creating teacher — or an admin — may update or
+/// delete. `created_by` is the numeric owner id ([`owner_id`]); `None` marks a
+/// legacy row from before ownership existed, which is **admin-only**: turning
+/// "ownerless" into "shared" would reopen the original hole.
+pub fn can_write_owned(user: &AuthUser, created_by: Option<&str>) -> bool {
+    if user.role.eq_ignore_ascii_case("admin") {
+        return true;
+    }
+    created_by.is_some_and(|owner| owner == owner_id(user))
+}
+
+/// Ownership filter for per-owner list queries.
+///
+/// - admin → match-all condition (sees every row);
+/// - teacher → `column == user.id` (sees only rows they created).
+///
+/// Rows with a `NULL` owner (legacy) match nobody but an admin, matching
+/// [`can_write_owned`].
+pub fn owned_scope<C: ColumnTrait>(user: &AuthUser, column: C) -> Condition {
+    if user.role.eq_ignore_ascii_case("admin") {
+        Condition::all()
+    } else {
+        Condition::all().add(column.eq(owner_id(user)))
     }
 }

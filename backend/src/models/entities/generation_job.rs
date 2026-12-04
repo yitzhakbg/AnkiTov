@@ -15,6 +15,8 @@ pub struct Model {
     pub anomalies: Option<String>, // JSON serialized warning logs
     pub completed_at: Option<i64>, // UNIX timestamp
     pub created_at: i64,           // UNIX timestamp
+    /// Owning user id (decimal string) — the teacher who triggered the batch.
+    pub created_by: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

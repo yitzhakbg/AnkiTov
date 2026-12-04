@@ -1,10 +1,31 @@
-//! Capsule Session controller — listing, inspection, and generation endpoints.
+//! Capsule Session controller — listing, inspection, generation, delivery.
 //!
 //! Capsule sessions are **generated server-side** by the Capsule Generation Service
 //! (Phase 3). This controller provides:
 //! - **POST /management/capsule-sessions/generate** — trigger capsule generation
 //! - **GET /management/capsule-sessions** — list sessions with filters
 //! - **GET /management/capsule-sessions/{session_id}** — inspect a single session
+//! - **POST /management/capsule-sessions/{session_id}/deliver** — hand a
+//!   pending capsule to the AnkiTov Session Driver addon
+//!
+//! # Tenant scoping (T-248 S2g, card B-0077)
+//!
+//! `capsule_session` carries no owner column, so the owning tenant is derived
+//! from its `student_id` (a decimal `users.id` in text form). Every route runs
+//! through [`crate::services::scope`]:
+//!
+//! - list → [`scope::student_scope`]: a teacher sees only sessions of students
+//!   actively enrolled in one of their own classes; an admin sees all.
+//! - get → a session of a student the caller cannot see answers the *same*
+//!   `200 {"success": false, "message": "Capsule session <id> not found"}` as a
+//!   missing session (no existence oracle).
+//! - deliver → a foreign session answers `404`, byte-identical to a missing one.
+//! - generate → the student reference is resolved and visibility-checked, and
+//!   the collection path is **derived from the student record** rather than
+//!   trusted from the request body.
+//!
+//! `404, never 403`: a teacher probing another teacher's session id learns
+//! nothing a nonexistent id would not tell them.
 
 use crate::middleware::auth::ensure_role;
 use crate::middleware::auth::AuthUser;
@@ -15,11 +36,18 @@ use crate::models::management::{
 };
 use crate::services::capsule_delivery::CapsuleDelivery;
 use crate::services::capsule_generator::{self, GenerateRequest};
+use crate::services::scope;
 use axum::extract::{Extension, Json, Path, Query, State};
 use loco_rs::{app::AppContext, prelude::*};
-use sea_orm::{ActiveModelTrait, ActiveValue, EntityTrait, PaginatorTrait, QueryOrder};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue, DatabaseConnection, EntityTrait, PaginatorTrait, QueryOrder,
+};
 
 const TAG: &str = "Management Console";
+
+/// Fallback playground sandbox when `ANKIPLAYGROUND_PATH` is unset — the same
+/// fallback the batch generator uses (`profile_assignments.rs`).
+const DEFAULT_PLAYGROUND_DIR: &str = "/Volumes/YBG1TB4Mac/AnkiTov/AnkiPlayGround";
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -51,11 +79,66 @@ fn entity_to_info(s: &cs_entity::Model) -> CapsuleSessionInfo {
     }
 }
 
+/// Can the caller see this capsule session?
+///
+/// Admin → yes (an admin reads every row, including legacy ones whose
+/// `student_id` is not a numeric user id). Otherwise the session's
+/// `student_id` must resolve to a student the caller reaches through an
+/// active enrollment in one of their own classes.
+///
+/// A non-numeric `student_id` is never visible to a non-admin (fail closed:
+/// there is no tenant to prove ownership against).
+async fn session_visible(
+    db: &DatabaseConnection,
+    user: &AuthUser,
+    session: &cs_entity::Model,
+) -> Result<bool, loco_rs::Error> {
+    if user.role.eq_ignore_ascii_case("admin") {
+        return Ok(true);
+    }
+
+    let Ok(student_id) = session.student_id.trim().parse::<i64>() else {
+        return Ok(false);
+    };
+
+    match scope::require_student_visible(db, user, student_id).await {
+        Ok(()) => Ok(true),
+        Err(loco_rs::Error::NotFound) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// The student's collection path inside the playground sandbox.
+///
+/// Mirrors the batch generator (`capsule_generator_job`): the directory is the
+/// student's `full_name` (falling back to `username`), *never* a
+/// caller-supplied path.
+fn derive_collection_path(student: &crate::models::entities::user::Model) -> String {
+    let playground_dir =
+        std::env::var("ANKIPLAYGROUND_PATH").unwrap_or_else(|_| DEFAULT_PLAYGROUND_DIR.to_string());
+    let dir_name = student
+        .full_name
+        .clone()
+        .unwrap_or_else(|| student.username.clone());
+    format!("{}/{}/collection.anki2", playground_dir, dir_name)
+}
+
+/// The house-style not-found body shared by the `200 + success:false` routes.
+fn session_not_found(session_id: &str) -> Result<Response> {
+    format::json(ApiResponse {
+        success: false,
+        message: format!("Capsule session {} not found", session_id),
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------------------
 
 /// List capsule sessions with optional filters (student, status, week, pagination).
+///
+/// The list is always narrowed to the caller's student set first; the query
+/// parameters can only narrow it further, never widen it.
 #[utoipa::path(
     get,
     path = "/management/capsule-sessions",
@@ -72,17 +155,27 @@ fn entity_to_info(s: &cs_entity::Model) -> CapsuleSessionInfo {
     tag = TAG
 )]
 pub async fn list_sessions(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Query(params): Query<CapsuleSessionQuery>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!(
-        "Listing capsule sessions — student={:?}, status={:?}, week={:?}",
+        "Listing capsule sessions — caller={}, student={:?}, status={:?}, week={:?}",
+        user.id,
         params.student_id,
         params.status,
         params.session_week
     );
 
+    let visible = scope::student_scope(&ctx.db, &user).await?;
+
     let mut query = cs_entity::Entity::find();
+
+    // Tenant filter first: a caller-supplied `student_id` narrows, never widens.
+    if let Some(condition) = visible.student_id_filter(cs_entity::Column::StudentId) {
+        query = query.filter(condition);
+    }
 
     if let Some(ref sid) = params.student_id {
         query = query.filter(cs_entity::Column::StudentId.eq(sid.clone()));
@@ -113,6 +206,9 @@ pub async fn list_sessions(
 }
 
 /// Get a single capsule session by ID.
+///
+/// A session belonging to a student the caller cannot see answers exactly the
+/// body a missing session answers.
 #[utoipa::path(
     get,
     path = "/management/capsule-sessions/{session_id}",
@@ -124,10 +220,15 @@ pub async fn list_sessions(
     tag = TAG
 )]
 pub async fn get_session(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Path(session_id): Path<String>,
 ) -> Result<Response> {
-    tracing::info!("Fetching capsule session: {session_id}");
+    ensure_role(&user, &["teacher", "admin"])?;
+    tracing::info!(
+        "Fetching capsule session: {session_id} (caller {})",
+        user.id
+    );
 
     let session = cs_entity::Entity::find_by_id(&session_id)
         .one(&ctx.db)
@@ -138,11 +239,8 @@ pub async fn get_session(
         })?;
 
     match session {
-        Some(s) => format::json(entity_to_info(&s)),
-        None => format::json(ApiResponse {
-            success: false,
-            message: format!("Capsule session {} not found", session_id),
-        }),
+        Some(s) if session_visible(&ctx.db, &user, &s).await? => format::json(entity_to_info(&s)),
+        _ => session_not_found(&session_id),
     }
 }
 
@@ -150,6 +248,10 @@ pub async fn get_session(
 ///
 /// This triggers the full Interleaved Mastery Pipeline:
 /// resolve profile → query due cards → FSRS sort → slice → persist.
+///
+/// The student must be visible to the caller, and the collection path is
+/// derived from the student record — a caller-supplied `anki2_path` is
+/// ignored.
 #[utoipa::path(
     post,
     path = "/management/capsule-sessions/generate",
@@ -168,14 +270,43 @@ pub async fn generate_session(
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!(
-        "Generating capsule for student {} (week: {})",
+        "Generating capsule for student {} (week: {}, caller: {})",
         payload.student_id,
-        payload.session_week
+        payload.session_week,
+        user.id
     );
 
+    // 1. Resolve the student reference (numeric id or username) to a real
+    //    student account. Unknown and non-student keys are the same refusal.
+    let student = match scope::resolve_student_key(&ctx.db, &payload.student_id).await {
+        Ok(student) => student,
+        Err(loco_rs::Error::NotFound) => {
+            return format::json(ApiResponse {
+                success: false,
+                message: format!("Student {} not found", payload.student_id),
+            })
+        }
+        Err(e) => return Err(e),
+    };
+
+    // 2. A teacher may generate only for their own students; a foreign student
+    //    answers the same body as an unknown one.
+    match scope::require_student_visible(&ctx.db, &user, student.id).await {
+        Ok(()) => {}
+        Err(loco_rs::Error::NotFound) => {
+            return format::json(ApiResponse {
+                success: false,
+                message: format!("Student {} not found", payload.student_id),
+            })
+        }
+        Err(e) => return Err(e),
+    }
+
+    // 3. Canonicalize the id and derive the collection path from the student
+    //    record — never from the request.
     let request = GenerateRequest {
-        student_id: payload.student_id,
-        anki2_path: payload.anki2_path,
+        student_id: student.id.to_string(),
+        anki2_path: derive_collection_path(&student),
         track_profile_id: payload.track_profile_id,
         session_week: payload.session_week,
         n_value: payload.n_value,
@@ -203,6 +334,17 @@ pub async fn generate_session(
                 capsule_generator::GeneratorError::RateLimited(id) => {
                     format!("Student {} already had a session generated this week", id)
                 }
+                // The FSRS sort error carries the absolute server-side path in
+                // its Display; answer a path-free message instead (AUD-S2E-8
+                // family — no filesystem disclosure to the caller).
+                capsule_generator::GeneratorError::FsrsSort(_) => {
+                    "Unable to read the student's Anki collection".to_string()
+                }
+                // `TriageError::Sort` wraps the same FSRS error, so the same
+                // disclosure risk applies one layer up.
+                capsule_generator::GeneratorError::Triage(_) => {
+                    "Unable to schedule the capsule for this student".to_string()
+                }
                 _ => format!("Capsule generation failed: {}", e),
             };
             format::json(ApiResponse {
@@ -221,6 +363,10 @@ pub async fn generate_session(
 ///
 /// The addon will create a filtered deck, tag the capsule cards, and open
 /// Anki's reviewer so the student can begin their interleaved session.
+///
+/// A session belonging to a student the caller cannot see is `404`, exactly
+/// like a missing one, and is checked *before* the status so a foreign
+/// session's state is never disclosed.
 #[utoipa::path(
     post,
     path = "/management/capsule-sessions/{session_id}/deliver",
@@ -241,12 +387,18 @@ pub async fn deliver_session(
     ensure_role(&user, &["teacher", "admin"])?;
     let db = &ctx.db;
 
-    // Find the capsule session
+    // Find the capsule session, or fail exactly as if it did not exist.
     let session = cs_entity::Entity::find_by_id(&session_id)
         .one(db)
         .await
         .map_err(|_| loco_rs::Error::InternalServerError)?
         .ok_or(loco_rs::Error::NotFound)?;
+
+    // Tenant gate before any state inspection: a foreign session must be
+    // indistinguishable from a missing one.
+    if !session_visible(db, &user, &session).await? {
+        return Err(loco_rs::Error::NotFound);
+    }
 
     // Only "pending" sessions can be delivered
     if session.status != "pending" {

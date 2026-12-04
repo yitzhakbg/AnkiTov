@@ -42,6 +42,51 @@ fn teacher_token() -> String {
         .expect("mint teacher token")
 }
 
+/// Seed an active enrollment of `student_id` in a class owned by `teacher_id`.
+///
+/// `distribute_deck` authorizes the *recipient* (T-248 S2d follow-up): a
+/// `user` target must resolve to a real student the caller may see, which for
+/// a teacher means an active enrollment in one of their own classes.
+async fn seed_student_in_owned_class(
+    ctx: &loco_rs::app::AppContext,
+    teacher_id: i64,
+    student_id: i64,
+) {
+    use backend::models::entities::{class, class_enrollment};
+    use sea_orm::{ActiveModelTrait, ActiveValue};
+
+    let now = chrono::Utc::now().timestamp();
+    let class_id = format!("decks-test-class-{teacher_id}-{student_id}");
+
+    class::ActiveModel {
+        id: ActiveValue::Set(class_id.clone()),
+        name: ActiveValue::Set(format!("Decks Test Class {student_id}")),
+        subject_area: ActiveValue::Set(Some("decks-test".to_string())),
+        teacher_id: ActiveValue::Set(teacher_id.to_string()),
+        period: ActiveValue::Set(None),
+        academic_year: ActiveValue::Set(None),
+        class_code: ActiveValue::Set(None),
+        created_at: ActiveValue::Set(now),
+        updated_at: ActiveValue::Set(now),
+    }
+    .insert(&ctx.db)
+    .await
+    .expect("inserting a seeded decks-test class must succeed");
+
+    class_enrollment::ActiveModel {
+        id: ActiveValue::NotSet,
+        class_id: ActiveValue::Set(class_id),
+        student_id: ActiveValue::Set(student_id.to_string()),
+        enrolled_at: ActiveValue::Set(now),
+        active: ActiveValue::Set(true),
+        display_name: ActiveValue::Set(Some(format!("Student {student_id}"))),
+        metadata_json: ActiveValue::Set(None),
+    }
+    .insert(&ctx.db)
+    .await
+    .expect("inserting a seeded decks-test enrollment must succeed");
+}
+
 // ---------------------------------------------------------------------------
 // AnkiConnect mock (Zone 2 import path)
 // ---------------------------------------------------------------------------
@@ -571,6 +616,10 @@ async fn delete_deck_fails_with_active_distributions() {
     let mock = start_anki_mock().await;
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         auth_seed::seed(&ctx, 999, "teacher-morris@example.edu", "teacher").await;
+        // The recipient must be a student this teacher can reach (T-248 S2d
+        // follow-up): seed the student and an active enrollment.
+        auth_seed::seed(&ctx, 1002, "decks-test-student-2@example.edu", "student").await;
+        seed_student_in_owned_class(&ctx, 999, 1002).await;
         set_anki_port(&mock);
         set_unique_upload_dir();
         // Upload
@@ -581,7 +630,7 @@ async fn delete_deck_fails_with_active_distributions() {
         // Distribute
         let dist_payload = serde_json::json!({
             "target_type": "user",
-            "target_id": "00000000-0000-0000-0000-000000000003"
+            "target_id": "1002"
         });
         let dist_resp = server
             .post(&format!("/api/v1/management/decks/{deck_id}/distribute"))
@@ -589,6 +638,12 @@ async fn delete_deck_fails_with_active_distributions() {
             .json(&dist_payload)
             .await;
         assert_eq!(dist_resp.status_code(), axum::http::StatusCode::OK);
+        let dist_j = json(&dist_resp.text());
+        assert_eq!(
+            dist_j["status"].as_str(),
+            Some("distributed"),
+            "the seeded student is reachable, so distribution must go through: {dist_j}"
+        );
 
         // Attempt delete — should fail
         let delete_resp = server
@@ -624,6 +679,10 @@ async fn distribute_deck_to_user_succeeds() {
     let mock = start_anki_mock().await;
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         auth_seed::seed(&ctx, 999, "teacher-morris@example.edu", "teacher").await;
+        // The recipient must be a student this teacher can reach (T-248 S2d
+        // follow-up): seed the student and an active enrollment.
+        auth_seed::seed(&ctx, 1001, "decks-test-student-1@example.edu", "student").await;
+        seed_student_in_owned_class(&ctx, 999, 1001).await;
         set_anki_port(&mock);
         set_unique_upload_dir();
         // Upload
@@ -634,7 +693,7 @@ async fn distribute_deck_to_user_succeeds() {
         // Distribute
         let dist_payload = serde_json::json!({
             "target_type": "user",
-            "target_id": "00000000-0000-0000-0000-000000000004"
+            "target_id": "1001"
         });
         let dist_resp = server
             .post(&format!("/api/v1/management/decks/{deck_id}/distribute"))
@@ -651,6 +710,10 @@ async fn distribute_deck_to_user_succeeds() {
         assert!(
             text.contains("\"target_type\":\"user\""),
             "should contain target_type user: {text}"
+        );
+        assert!(
+            text.contains("\"target_id\":\"1001\""),
+            "the numeric student id must be persisted verbatim: {text}"
         );
     })
     .await;

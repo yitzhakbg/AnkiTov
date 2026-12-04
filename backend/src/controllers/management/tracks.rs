@@ -9,6 +9,7 @@ use crate::models::entities::track as track_entity;
 use crate::models::entities::track_profile_track as tpt_entity;
 use crate::models::management::{ApiResponse, CreateTrackRequest, TrackInfo, UpdateTrackRequest};
 use crate::services::audit_logger;
+use crate::services::scope;
 use axum::extract::{Extension, Json, Path, State};
 use loco_rs::{app::AppContext, prelude::*};
 use sea_orm::{ActiveValue, QueryOrder};
@@ -63,7 +64,11 @@ fn entity_to_info(t: &track_entity::Model) -> TrackInfo {
     ),
     tag = TAG
 )]
-pub async fn list_tracks(State(ctx): State<AppContext>) -> Result<Response> {
+pub async fn list_tracks(
+    Extension(user): Extension<AuthUser>,
+    State(ctx): State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Listing all tracks");
     let tracks = track_entity::Entity::find()
         .order_by_asc(track_entity::Column::Name)
@@ -89,9 +94,11 @@ pub async fn list_tracks(State(ctx): State<AppContext>) -> Result<Response> {
     tag = TAG
 )]
 pub async fn get_track(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Path(track_id): Path<String>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Fetching track: {track_id}");
     let track = track_entity::Entity::find_by_id(&track_id)
         .one(&ctx.db)
@@ -140,6 +147,7 @@ pub async fn create_track(
         n_value: ActiveValue::Set(payload.n_value),
         created_at: ActiveValue::Set(ts),
         updated_at: ActiveValue::Set(ts),
+        created_by: ActiveValue::Set(Some(crate::services::scope::owner_id(&user))),
     }
     .insert(&ctx.db)
     .await
@@ -182,7 +190,11 @@ pub async fn update_track(
             loco_rs::Error::InternalServerError
         })?;
 
-    let Some(track) = existing else {
+    // Shared library: everyone may read a track, only its owner (or an admin)
+    // may write it. A foreign track answers the same body as a missing one, so
+    // the write surface is not an existence oracle.
+    let Some(track) = existing.filter(|t| scope::can_write_owned(&user, t.created_by.as_deref()))
+    else {
         return format::json(ApiResponse {
             success: false,
             message: format!("Track {} not found", track_id),
@@ -245,6 +257,26 @@ pub async fn delete_track(
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Deleting track: {track_id}");
+
+    // Ownership is checked *first*: the assignment-count message below names
+    // the track id and would otherwise confirm that a foreign track exists.
+    let existing = track_entity::Entity::find_by_id(&track_id)
+        .one(&ctx.db)
+        .await
+        .map_err(|e| {
+            tracing::error!("delete_track find error: {:?}", e);
+            loco_rs::Error::InternalServerError
+        })?;
+    if existing
+        .as_ref()
+        .map(|t| scope::can_write_owned(&user, t.created_by.as_deref()))
+        != Some(true)
+    {
+        return format::json(ApiResponse {
+            success: false,
+            message: format!("Track {} not found", track_id),
+        });
+    }
 
     // Guard: refuse deletion if track is still assigned to any profile
     let assignment_count = tpt_entity::Entity::find()

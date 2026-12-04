@@ -4170,7 +4170,7 @@ const StudySession = {
       select.innerHTML = '<option value="">' + t('label.selectClass') + '</option>' +
         classes.map(c => `<option value="${c.id}">${c.name} (${c.student_count} ${t('import.studentCount')})</option>`).join('');
       // Convert to progressive search (Phase 6)
-      // Removed duplicate convertClassSelect call
+      setTimeout(() => convertClassSelect('ss-class', t('classes.searchClasses')), 50);
     } catch {
       select.innerHTML = '<option value="">' + t('error.couldNotLoadClasses') + '</option>';
     }
@@ -7114,7 +7114,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const sel = document.getElementById('ss-class');
       if (sel && sel.options.length > 0 && sel.options[0].value === '') {
         sel.options[0].textContent = t('label.selectClass');
-        // Removed duplicate convertClassSelect call
+        setTimeout(() => convertClassSelect('ss-class', t('classes.searchClasses')), 50);
       }
     });
   }

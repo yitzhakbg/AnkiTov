@@ -25,6 +25,8 @@ pub struct Model {
     pub created_at: i64,
     /// Unix timestamp in seconds (UTC).
     pub updated_at: i64,
+    /// Owning user id (decimal string); `None` for legacy rows — admin-only writes.
+    pub created_by: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

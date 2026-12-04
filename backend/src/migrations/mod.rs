@@ -47,6 +47,7 @@ mod m20261123_add_kiosk_level;
 mod m20261124_create_drill_links;
 mod m20261126_add_deck_package_file;
 mod m20261201_add_token_version;
+mod m20261202_add_management_owner_columns;
 pub use m20261015_create_app_settings::Migration as CreateAppSettings;
 pub use m20261115_create_schedule_overrides::Migration as CreateScheduleOverrides;
 pub use m20261124_create_drill_links::Migration as CreateDrillLinks;
@@ -75,6 +76,7 @@ impl MigratorTrait for Migrator {
             Box::new(CreateDrillLinks),
             Box::new(m20261126_add_deck_package_file::Migration),
             Box::new(m20261201_add_token_version::Migration),
+            Box::new(m20261202_add_management_owner_columns::Migration),
         ]
     }
 }

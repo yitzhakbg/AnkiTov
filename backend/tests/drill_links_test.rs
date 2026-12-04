@@ -574,9 +574,13 @@ fn set_upload_dir(dir: &str) {
 /// Insert a decks row directly (the uploaded-deck stand-in for drill-link
 /// binding tests). `checksum` must be 64 hex chars; `package_file` mirrors
 /// the column (None = pre-T-234 row exercising the checksum fallback).
+/// `uploaded_by` must be the OWNER'S NUMERIC user id — that is the scoping
+/// key (`scope::owner_id`), so a link-minting teacher can only bind a deck
+/// they own.
 async fn seed_deck(
     ctx: &loco_rs::app::AppContext,
     id: i32,
+    uploaded_by: &str,
     checksum: &str,
     package_file: Option<&str>,
 ) {
@@ -589,7 +593,7 @@ async fn seed_deck(
         card_count: ActiveValue::Set(3),
         file_size_bytes: ActiveValue::Set(1024),
         checksum_sha256: ActiveValue::Set(checksum.to_string()),
-        uploaded_by: ActiveValue::Set("t@example.edu".to_string()),
+        uploaded_by: ActiveValue::Set(uploaded_by.to_string()),
         track_id: ActiveValue::Set(None),
         package_file: package_file
             .map(|s| ActiveValue::Set(Some(s.to_string())))
@@ -641,6 +645,7 @@ async fn create_binds_uploaded_deck_and_stores_persisted_name() {
         seed_deck(
             &ctx,
             442,
+            "885",
             &hex_checksum("abcd1234"),
             Some("abcd1234-uploaded-pack.apkg"),
         )
@@ -736,7 +741,14 @@ async fn create_rejects_uploaded_deck_missing_file() {
         .await;
         set_seed_dir(&make_seed_fixture());
         set_upload_dir(&make_upload_fixture()); // deliberately empty
-        seed_deck(&ctx, 443, &hex_checksum("ef567890"), Some("gone-pack.apkg")).await;
+        seed_deck(
+            &ctx,
+            443,
+            "887",
+            &hex_checksum("ef567890"),
+            Some("gone-pack.apkg"),
+        )
+        .await;
 
         let resp = server
             .post(MGMT)
@@ -785,7 +797,7 @@ async fn create_rejects_ambiguous_uploaded_package() {
             std::fs::write(std::path::Path::new(&upload).join(name), b"pack")
                 .expect("writing the staged upload must succeed");
         }
-        seed_deck(&ctx, 444, &hex_checksum("ba091234"), None).await;
+        seed_deck(&ctx, 444, "888", &hex_checksum("ba091234"), None).await;
 
         let resp = server
             .post(MGMT)
@@ -835,7 +847,7 @@ async fn create_resolves_uploaded_deck_via_checksum_fallback() {
             b"not-a-real-apkg",
         )
         .expect("writing the staged upload must succeed");
-        seed_deck(&ctx, 445, &hex_checksum("cd345678"), None).await;
+        seed_deck(&ctx, 445, "889", &hex_checksum("cd345678"), None).await;
 
         let resp = server
             .post(MGMT)

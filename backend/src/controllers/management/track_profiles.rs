@@ -3,6 +3,12 @@
 //! Instructors create profiles (e.g., "Math Rescue Mix") that blend multiple
 //! tracks into a single remediation capsule. Profiles can override target
 //! retention and N on a per-cohort or per-student basis.
+//!
+//! Scoping (S2e): the profile library is **global read** for teachers and
+//! admins, but every write (update, delete, track bind/unbind) is owner-or-admin
+//! — see [`crate::services::scope::can_write_owned`]. Refusals reuse the
+//! `"Profile {id} not found"` body so a foreign profile is indistinguishable
+//! from a missing one.
 
 use crate::middleware::auth::ensure_role;
 use crate::middleware::auth::AuthUser;
@@ -14,6 +20,7 @@ use crate::models::management::{
     TrackProfileDetail, TrackProfileInfo, UpdateTrackProfileRequest,
 };
 use crate::services::audit_logger;
+use crate::services::scope;
 use axum::extract::{Extension, Json, Path, State};
 use loco_rs::{app::AppContext, prelude::*};
 use sea_orm::{ActiveValue, QueryOrder};
@@ -126,7 +133,11 @@ async fn fetch_profile_detail(
     ),
     tag = TAG
 )]
-pub async fn list_profiles(State(ctx): State<AppContext>) -> Result<Response> {
+pub async fn list_profiles(
+    Extension(user): Extension<AuthUser>,
+    State(ctx): State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Listing all track profiles");
     let profiles = tp_entity::Entity::find()
         .order_by_asc(tp_entity::Column::Name)
@@ -165,9 +176,11 @@ pub async fn list_profiles(State(ctx): State<AppContext>) -> Result<Response> {
     tag = TAG
 )]
 pub async fn get_profile(
+    Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
     Path(profile_id): Path<String>,
 ) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Fetching profile: {profile_id}");
     let profile = tp_entity::Entity::find_by_id(&profile_id)
         .one(&ctx.db)
@@ -218,6 +231,7 @@ pub async fn create_profile(
         session_duration_minutes: ActiveValue::Set(payload.session_duration_minutes),
         created_at: ActiveValue::Set(ts),
         updated_at: ActiveValue::Set(ts),
+        created_by: ActiveValue::Set(Some(crate::services::scope::owner_id(&user))),
     }
     .insert(&ctx.db)
     .await
@@ -270,7 +284,8 @@ pub async fn update_profile(
             loco_rs::Error::InternalServerError
         })?;
 
-    let Some(profile) = existing else {
+    let Some(profile) = existing.filter(|p| scope::can_write_owned(&user, p.created_by.as_deref()))
+    else {
         return format::json(ApiResponse {
             success: false,
             message: format!("Profile {} not found", profile_id),
@@ -329,6 +344,25 @@ pub async fn delete_profile(
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Deleting profile: {profile_id}");
+
+    let existing = tp_entity::Entity::find_by_id(&profile_id)
+        .one(&ctx.db)
+        .await
+        .map_err(|e| {
+            tracing::error!("delete_profile find error: {:?}", e);
+            loco_rs::Error::InternalServerError
+        })?;
+    if existing
+        .as_ref()
+        .map(|p| scope::can_write_owned(&user, p.created_by.as_deref()))
+        != Some(true)
+    {
+        return format::json(ApiResponse {
+            success: false,
+            message: format!("Profile {} not found", profile_id),
+        });
+    }
+
     let res = tp_entity::Entity::delete_by_id(&profile_id)
         .exec(&ctx.db)
         .await
@@ -375,7 +409,7 @@ pub async fn assign_track(
         profile_id
     );
 
-    // Verify profile exists
+    // Verify profile exists and is writable by the caller
     let profile = tp_entity::Entity::find_by_id(&profile_id)
         .one(&ctx.db)
         .await
@@ -383,7 +417,11 @@ pub async fn assign_track(
             tracing::error!("assign_track find profile error: {:?}", e);
             loco_rs::Error::InternalServerError
         })?;
-    if profile.is_none() {
+    if profile
+        .as_ref()
+        .map(|p| scope::can_write_owned(&user, p.created_by.as_deref()))
+        != Some(true)
+    {
         return format::json(ApiResponse {
             success: false,
             message: format!("Profile {} not found", profile_id),
@@ -475,6 +513,27 @@ pub async fn unassign_track(
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
     tracing::info!("Unassigning track {} from profile {}", track_id, profile_id);
+
+    // Verify the profile exists and is writable by the caller before touching
+    // the junction table, so a foreign profile is indistinguishable from a
+    // missing one.
+    let profile = tp_entity::Entity::find_by_id(&profile_id)
+        .one(&ctx.db)
+        .await
+        .map_err(|e| {
+            tracing::error!("unassign_track find profile error: {:?}", e);
+            loco_rs::Error::InternalServerError
+        })?;
+    if profile
+        .as_ref()
+        .map(|p| scope::can_write_owned(&user, p.created_by.as_deref()))
+        != Some(true)
+    {
+        return format::json(ApiResponse {
+            success: false,
+            message: format!("Profile {} not found", profile_id),
+        });
+    }
 
     let res = tpt_entity::Entity::delete_many()
         .filter(tpt_entity::Column::TrackProfileId.eq(&profile_id))

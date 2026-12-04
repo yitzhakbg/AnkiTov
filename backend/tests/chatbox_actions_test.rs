@@ -248,20 +248,36 @@ async fn test_upload_deck_and_distribute() {
         let deck_id = deck_info["id"].as_str().unwrap();
         assert_eq!(deck_info["name"], "Biology-Grade7-Photosynthesis");
 
-        // Step 2: Distribute to a Class target
-        let target_uuid = uuid::Uuid::new_v4().to_string();
+        // Step 2: Distribute to a Class target. T-248 S2d follow-up: the
+        // *recipient* is authorized too, so create a class this teacher owns
+        // (a random UUID is now refused as not-found).
+        let class_resp = server
+            .post("/api/v1/management/classes")
+            .add_header("Authorization", format!("Bearer {}", teacher_token()))
+            .json(&json!({
+                "name": "Chatbox Distribute Class",
+                "subject_area": "chatbox"
+            }))
+            .await;
+        assert_eq!(class_resp.status_code(), 200);
+        let class_body = json_body(&class_resp.text());
+        let target_id = class_body["id"]
+            .as_str()
+            .expect("class id in create response")
+            .to_string();
         let dist_resp = server
             .post(&format!("/api/v1/management/decks/{deck_id}/distribute"))
             .add_header("Authorization", format!("Bearer {}", teacher_token()))
             .json(&json!({
                 "target_type": "class",
-                "target_id": target_uuid
+                "target_id": target_id
             }))
             .await;
         assert_eq!(dist_resp.status_code(), 200);
         let dist_info = json_body(&dist_resp.text());
         assert_eq!(dist_info["status"], "distributed");
         assert_eq!(dist_info["target_type"], "class");
+        assert_eq!(dist_info["target_id"], target_id.as_str());
 
         // Step 3: Deletion should be blocked while active distributions exist
         let del_resp = server

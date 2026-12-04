@@ -50,6 +50,7 @@ const TAG: &str = "Management Console";
         jev::human_to_jev,
         jev::jev_to_human,
         jev::evaluate,
+        profile_assignments::list_assignments,
         profile_assignments::create_assignment,
         profile_assignments::delete_assignment,
         profile_assignments::generate_all_sessions,

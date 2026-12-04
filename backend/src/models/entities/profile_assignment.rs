@@ -14,6 +14,8 @@ pub struct Model {
     pub priority: i32, // lower = higher priority (default: 1 student, 10 cohort)
     pub assigned_by: String,
     pub assigned_at: i64, // UNIX timestamp
+    /// Owning user id (decimal string); `None` for legacy rows — admin-only writes.
+    pub created_by: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

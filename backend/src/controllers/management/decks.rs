@@ -23,7 +23,7 @@ use axum::{
 use loco_rs::{app::AppContext, prelude::*};
 use sea_orm::{
     entity::prelude::{EntityTrait, PaginatorTrait},
-    ActiveModelTrait, ActiveValue, QueryFilter, Set,
+    ActiveModelTrait, ActiveValue, DatabaseConnection, QueryFilter, Set,
 };
 use sha2::{Digest, Sha256};
 
@@ -420,32 +420,26 @@ pub async fn upload_deck(
     })
 }
 
-/// Resolve an uploaded deck's on-disk package file name (T-234).
+/// Resolve a deck row's on-disk package file name (T-234).
 ///
-/// Looks up the `decks` row and returns the BARE persisted file name:
+/// Returns the BARE persisted file name for an already-loaded `decks` row:
 ///
 /// 1. `decks.package_file` when recorded (post-T-234 uploads) and the
 ///    file still exists in the upload dir;
 /// 2. otherwise a checksum-prefix glob `<checksum8>-*.apkg` over the
 ///    upload dir (rows created before the column existed — the sanitized
 ///    stem of the original filename is not recoverable, so exactly one
-///    match is required);
-/// 3. else an error naming both lookup paths.
+///    match is required).
+///
+/// Row lookup (and therefore ownership scoping) is the caller's job — see
+/// [`crate::services::scope::find_owned_deck`]; this helper never touches
+/// the database, so it cannot be used to reach a deck the caller may not
+/// read.
 ///
 /// Returns `Err(message)` — the caller maps it onto its own error shape
 /// (drill-link creation turns it into a 400).
-pub(super) async fn resolve_uploaded_package(
-    ctx: &AppContext,
-    deck_id: i32,
-) -> Result<String, String> {
-    let deck = deck_entity::Entity::find_by_id(deck_id)
-        .one(&ctx.db)
-        .await
-        .map_err(|e| {
-            tracing::error!("resolve_uploaded_package lookup {deck_id} failed: {:?}", e);
-            "deck lookup failed".to_string()
-        })?;
-    let deck = deck.ok_or_else(|| format!("no uploaded deck with id {deck_id}"))?;
+pub(super) fn resolve_package_file(deck: &deck_entity::Model) -> Result<String, String> {
+    let deck_id = deck.id;
 
     // 1. Direct hit: the row records the persisted file name.
     if let Some(pf) = &deck.package_file {
@@ -453,7 +447,7 @@ pub(super) async fn resolve_uploaded_package(
             return Ok(pf.clone());
         }
         tracing::warn!(
-            "resolve_uploaded_package: deck {deck_id} records package_file {pf:?} but the file is missing from the upload dir"
+            "resolve_package_file: deck {deck_id} records package_file {pf:?} but the file is missing from the upload dir"
         );
     }
 
@@ -482,6 +476,49 @@ pub(super) async fn resolve_uploaded_package(
             "uploaded package for deck {deck_id} is ambiguous ({} checksum-prefix matches) — re-upload the deck",
             matches.len()
         )),
+    }
+}
+
+/// Resolve a distribution target and prove the caller may reach it, returning
+/// the canonical id to persist.
+///
+/// - `class` → the caller must own the class (admins may reach any existing
+///   class) per [`scope::require_class_owner`]; canonical id is the class UUID.
+/// - `user` → the id **or** username must resolve to a real `student` row
+///   ([`scope::resolve_student_key`]) that the caller may see
+///   ([`scope::require_student_visible`]); canonical id is the numeric id.
+/// - anything else (notably `group`) → `None`. There is no group/cohort
+///   membership store to authorize against (cohorts are free-text
+///   `users.subsection_id` with no owner), so it fails closed.
+///
+/// `Ok(None)` covers both missing and foreign targets: the caller answers with
+/// one body either way, so the endpoint stays free of an existence oracle.
+/// Database failures propagate.
+async fn authorized_target(
+    db: &DatabaseConnection,
+    user: &AuthUser,
+    target_type: &str,
+    target_id: &str,
+) -> Result<Option<String>> {
+    match target_type {
+        "class" => match scope::require_class_owner(db, user, target_id).await {
+            Ok(class) => Ok(Some(class.id)),
+            Err(loco_rs::Error::NotFound) => Ok(None),
+            Err(e) => Err(e),
+        },
+        "user" => {
+            let student = match scope::resolve_student_key(db, target_id).await {
+                Ok(s) => s,
+                Err(loco_rs::Error::NotFound) => return Ok(None),
+                Err(e) => return Err(e),
+            };
+            match scope::require_student_visible(db, user, student.id).await {
+                Ok(()) => Ok(Some(student.id.to_string())),
+                Err(loco_rs::Error::NotFound) => Ok(None),
+                Err(e) => Err(e),
+            }
+        }
+        _ => Ok(None),
     }
 }
 
@@ -531,17 +568,6 @@ pub async fn distribute_deck(
         });
     }
 
-    // Validate target_id is a well-formed UUID
-    if uuid::Uuid::parse_str(&payload.target_id).is_err() {
-        return format::json(ApiResponse {
-            success: false,
-            message: format!(
-                "Invalid target_id: '{}' is not a valid UUID",
-                payload.target_id
-            ),
-        });
-    }
-
     let _deck = match scope::find_owned_deck(&ctx.db, &user, deck_i32).await? {
         Some(d) => d,
         // T-248 S2d: a foreign deck answers exactly like a missing one.
@@ -553,11 +579,30 @@ pub async fn distribute_deck(
         }
     };
 
+    // T-248 S2d follow-up: owning (or being allowed to see) the deck is not
+    // enough — the *recipient* must be reachable by the caller too. Foreign and
+    // missing targets answer with the same body and write no row, and the
+    // message echoes only values the caller supplied, so this is not an
+    // existence oracle.
+    let target_id =
+        match authorized_target(&ctx.db, &user, &payload.target_type, &payload.target_id).await? {
+            Some(id) => id,
+            None => {
+                return format::json(ApiResponse {
+                    success: false,
+                    message: format!(
+                        "Target {} {} not found",
+                        payload.target_type, payload.target_id
+                    ),
+                });
+            }
+        };
+
     let dist = dist_entity::ActiveModel {
         id: ActiveValue::NotSet, // pk_auto handles this
         deck_id: Set(deck_i32),
         target_type: Set(payload.target_type.clone()),
-        target_id: Set(payload.target_id.clone()),
+        target_id: Set(target_id.clone()),
         // T-248 S2d: record who actually distributed the deck (the audit
         // trail was writing the nil UUID, so every distribution looked
         // anonymous).
@@ -577,8 +622,8 @@ pub async fn distribute_deck(
     tracing::info!(
         "Deck {} distributed to {}:{}",
         deck_id,
-        payload.target_type,
-        payload.target_id
+        dist.target_type,
+        dist.target_id
     );
 
     format::json(DeckDistributionResponse {

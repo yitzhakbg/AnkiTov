@@ -218,6 +218,7 @@ async fn make_profile(db: &DatabaseConnection) {
         session_duration_minutes: Set(10),
         created_at: Set(now),
         updated_at: Set(now),
+        created_by: Set(None),
     }
     .insert(db)
     .await
@@ -232,6 +233,7 @@ async fn make_profile(db: &DatabaseConnection) {
         n_value: Set(3),
         created_at: Set(now),
         updated_at: Set(now),
+        created_by: Set(None),
     }
     .insert(db)
     .await

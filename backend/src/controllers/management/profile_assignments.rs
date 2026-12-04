@@ -15,8 +15,10 @@ use loco_rs::prelude::*;
 
 use crate::{
     models::entities::{generation_job as gj_entity, profile_assignment as pa_entity},
+    models::management::ApiResponse,
     services::audit_logger,
     services::capsule_generator_job,
+    services::scope,
 };
 
 use super::TAG;
@@ -80,14 +82,19 @@ pub fn routes() -> Routes {
 /// List all Profile Assignments.
 #[utoipa::path(
     get,
-    path = "/api/v1/management/profile-assignments",
+    path = "/management/profile-assignments",
     responses(
         (status = 200, description = "Success", body = [AssignmentResponse])
     ),
     tag = TAG
 )]
-pub async fn list_assignments(State(ctx): State<AppContext>) -> Result<Response> {
+pub async fn list_assignments(
+    Extension(user): Extension<AuthUser>,
+    State(ctx): State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let assignments = pa_entity::Entity::find()
+        .filter(scope::owned_scope(&user, pa_entity::Column::CreatedBy))
         .order_by_desc(pa_entity::Column::AssignedAt)
         .all(&ctx.db)
         .await?;
@@ -111,7 +118,7 @@ pub async fn list_assignments(State(ctx): State<AppContext>) -> Result<Response>
 /// Create or Upsert a Profile Assignment (duplication-conflict upserts).
 #[utoipa::path(
     post,
-    path = "/api/v1/management/profile-assignments",
+    path = "/management/profile-assignments",
     request_body = CreateAssignmentRequest,
     responses(
         (status = 201, description = "Created", body = AssignmentResponse)
@@ -131,10 +138,36 @@ pub async fn create_assignment(
         10
     };
 
-    // Check if duplicate assignment exists for target
+    // A numeric `student` target must be a student the caller can actually
+    // reach (their own roster, or anyone for an admin). Non-numeric ids are
+    // legacy cohort/section tokens and keep their accepted behaviour. The
+    // refusal uses the ApiResponse house body so a foreign student is
+    // indistinguishable from a nonexistent one.
+    if payload.target_type == "student" {
+        if let Ok(student_id) = payload.target_id.trim().parse::<i64>() {
+            match scope::require_student_visible(&ctx.db, &user, student_id).await {
+                Ok(()) => {}
+                Err(loco_rs::Error::InternalServerError) => {
+                    return Err(loco_rs::Error::InternalServerError)
+                }
+                Err(_) => {
+                    return format::json(ApiResponse {
+                        success: false,
+                        message: format!("Student {} not found", student_id),
+                    })
+                }
+            }
+        }
+    }
+
+    let owner = scope::owner_id(&user);
+
+    // The upsert key is (owner, target): two teachers overriding the same
+    // target keep two independent rows (the owner-scoped unique index).
     let existing = pa_entity::Entity::find()
         .filter(pa_entity::Column::TargetType.eq(&payload.target_type))
         .filter(pa_entity::Column::TargetId.eq(&payload.target_id))
+        .filter(pa_entity::Column::CreatedBy.eq(&owner))
         .one(&ctx.db)
         .await?;
 
@@ -155,6 +188,7 @@ pub async fn create_assignment(
             priority: ActiveValue::Set(priority),
             assigned_by: ActiveValue::Set(payload.assigned_by),
             assigned_at: ActiveValue::Set(chrono::Utc::now().timestamp()),
+            created_by: ActiveValue::Set(Some(owner)),
         };
         active.insert(&ctx.db).await?
     };
@@ -194,7 +228,7 @@ pub async fn create_assignment(
 /// Delete a Profile Assignment override.
 #[utoipa::path(
     delete,
-    path = "/api/v1/management/profile-assignments/{id}",
+    path = "/management/profile-assignments/{id}",
     responses(
         (status = 200, description = "Deleted")
     ),
@@ -209,8 +243,18 @@ pub async fn delete_assignment(
     Path(id): Path<i32>,
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
-    // Fetch assignment before deleting for audit trail
-    if let Some(assignment) = pa_entity::Entity::find_by_id(id).one(&ctx.db).await? {
+
+    // Ownership gate. A foreign row and a missing row answer the exact same
+    // body, so the endpoint is not an existence oracle.
+    let found = pa_entity::Entity::find_by_id(id).one(&ctx.db).await?;
+    let owned = match found {
+        Some(assignment) if scope::can_write_owned(&user, assignment.created_by.as_deref()) => {
+            Some(assignment)
+        }
+        _ => None,
+    };
+
+    if let Some(assignment) = owned {
         let student_id = if assignment.target_type == "student" {
             &assignment.target_id
         } else {
@@ -224,16 +268,16 @@ pub async fn delete_assignment(
             &assignment.track_profile_id,
         )
         .await;
+        pa_entity::Entity::delete_by_id(id).exec(&ctx.db).await?;
     }
 
-    pa_entity::Entity::delete_by_id(id).exec(&ctx.db).await?;
     format::json(serde_json::json!({ "status": "deleted" }))
 }
 
 /// Trigger sequential batch-generation of capsules for all active students (Background mode).
 #[utoipa::path(
     post,
-    path = "/api/v1/management/capsule-sessions/generate-all",
+    path = "/management/capsule-sessions/generate-all",
     responses(
         (status = 202, description = "Batch Generation Triggered", body = GenerationJobResponse)
     ),
@@ -245,6 +289,7 @@ pub async fn generate_all_sessions(
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
     let job_id = Uuid::new_v4().to_string();
+    let owner = scope::owner_id(&user);
 
     // Persist a pending job
     let active_job = gj_entity::ActiveModel {
@@ -256,8 +301,13 @@ pub async fn generate_all_sessions(
         anomalies: ActiveValue::NotSet,
         completed_at: ActiveValue::NotSet,
         created_at: ActiveValue::Set(chrono::Utc::now().timestamp()),
+        created_by: ActiveValue::Set(Some(owner)),
     };
     active_job.insert(&ctx.db).await?;
+
+    // The batch may only touch students the caller can see; a teacher's
+    // "generate all" used to iterate every student in the school.
+    let student_ids = scope::student_scope(&ctx.db, &user).await?.ids();
 
     // Spawn sequential worker in background
     let db_clone = ctx.db.clone();
@@ -268,9 +318,13 @@ pub async fn generate_all_sessions(
         .unwrap_or_else(|_| "/Volumes/YBG1TB4Mac/AnkiTov/AnkiPlayGround".to_string());
 
     tokio::spawn(async move {
-        let _ =
-            capsule_generator_job::run_batch_generation(&db_clone, &job_id_clone, &playground_dir)
-                .await;
+        let _ = capsule_generator_job::run_batch_generation(
+            &db_clone,
+            &job_id_clone,
+            &playground_dir,
+            student_ids,
+        )
+        .await;
     });
 
     // Emits 202 Accepted status check instantly
@@ -291,14 +345,19 @@ pub async fn generate_all_sessions(
 /// Poll the latest Background Generation Job.
 #[utoipa::path(
     get,
-    path = "/api/v1/management/generation-jobs/latest",
+    path = "/management/generation-jobs/latest",
     responses(
         (status = 200, description = "Success", body = GenerationJobResponse)
     ),
     tag = TAG
 )]
-pub async fn latest_generation_job(State(ctx): State<AppContext>) -> Result<Response> {
+pub async fn latest_generation_job(
+    Extension(user): Extension<AuthUser>,
+    State(ctx): State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["teacher", "admin"])?;
     let latest = gj_entity::Entity::find()
+        .filter(scope::owned_scope(&user, gj_entity::Column::CreatedBy))
         .order_by_desc(gj_entity::Column::CreatedAt)
         .one(&ctx.db)
         .await?;
