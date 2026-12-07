@@ -1,13 +1,13 @@
 # SYNC-MANIFEST
 
-- monorepo ref: qkzpznrsxkzz/7b2c2a7755f2
-- exported at: 2026-12-06T03:11:53Z
+- monorepo ref: pzqvrprzskow/53193ebfa70c
+- exported at: 2026-12-07T03:12:30Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
 ## sha256 checksums
 ```
-b928c3c07db585f44949933dfb62d49ae43f87c82f94613c2383413d88caca3e  .github/workflows/release.yml
+a24bdc33bd577e5256e3e2b9597a0febc2c00275ba5ceb697161153dc795a319  .github/workflows/release.yml
 3255a61586bf5af874b423fb9ddf62d3da06bbbeb11365a5e1b4e0ce47c52406  .gitignore
 ada47362899add07df543de3051b80e6d9532fca7131b7fe5701fb754aa65ee2  Caddyfile
 695ceba97748058fd102c62d099533c5e595cf9d4340a9921cc6fd47cff2828a  Cargo.lock
