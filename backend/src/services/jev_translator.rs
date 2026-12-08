@@ -30,8 +30,7 @@
 //! The HTTP call to the *Jev* API itself is done by the caller with
 //! [`JEV_ENDPOINT`]; this module only shapes the request/response bodies.
 
-use rig::client::{CompletionClient, ProviderClient};
-use rig::completion::Prompt;
+use rig::AgentBuilder;
 use rig::providers::deepseek;
 use rig::providers::openai;
 use serde::{Deserialize, Serialize};
@@ -304,23 +303,21 @@ async fn call_freetoken(preamble: &str, user_content: &str) -> Result<serde_json
     let model =
         std::env::var("ANKITOV_FREETOKEN_MODEL").unwrap_or_else(|_| "Qwen3.6-35B-A3B".into());
 
-    let client = openai::CompletionsClient::builder()
-        .base_url(&base_url)
-        .api_key("freetoken")
-        .build()
-        .map_err(|e| format!("Failed to create FreeToken client: {e}"))?;
+    let client = openai::OpenAIConfig::new("freetoken")
+        .with_base_url(&base_url)
+        .client();
 
-    let agent = client
-        .agent(&model)
+    let agent = AgentBuilder::new(client.chat(model.as_str()))
         .preamble(preamble)
         .temperature(0.0)
         .build();
 
     let user_prompt = format!("User question: \"{user_content}\"");
     let response: String = agent
-        .prompt(&user_prompt)
+        .prompt(user_prompt.as_str())
         .await
-        .map_err(|e| format!("FreeToken call failed: {e}"))?;
+        .map_err(|e| format!("FreeToken call failed: {e}"))?
+        .output();
 
     let json_str = strip_code_fences(&response);
     serde_json::from_str(&json_str)
@@ -331,20 +328,20 @@ async fn call_freetoken(preamble: &str, user_content: &str) -> Result<serde_json
 async fn call_deepseek(preamble: &str, user_content: &str) -> Result<serde_json::Value, String> {
     let model = std::env::var("ANKITOV_RIG_MODEL").unwrap_or_else(|_| "deepseek-chat".into());
 
-    let client = deepseek::Client::from_env()
+    let client = deepseek::from_env()
         .map_err(|e| format!("Failed to create DeepSeek client: {e}"))?;
 
-    let agent = client
-        .agent(&model)
+    let agent = AgentBuilder::new(client.chat(model.as_str()))
         .preamble(preamble)
         .temperature(0.0)
         .build();
 
     let user_prompt = format!("User question: \"{user_content}\"");
     let text: String = agent
-        .prompt(&user_prompt)
+        .prompt(user_prompt.as_str())
         .await
-        .map_err(|e| format!("DeepSeek call failed: {e}"))?;
+        .map_err(|e| format!("DeepSeek call failed: {e}"))?
+        .output();
 
     let json_str = strip_code_fences(&text);
     serde_json::from_str(&json_str)

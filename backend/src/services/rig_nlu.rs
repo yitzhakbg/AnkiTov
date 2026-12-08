@@ -23,8 +23,7 @@
 //! The legacy DeepSeek model is overridable via:
 //!   `ANKITOV_RIG_MODEL` (default `deepseek-chat`)
 
-use rig::client::{CompletionClient, ProviderClient};
-use rig::completion::Prompt;
+use rig::AgentBuilder;
 use rig::providers::deepseek;
 use rig::providers::openai;
 use serde::{Deserialize, Serialize};
@@ -137,23 +136,21 @@ async fn try_freetoken_nlu(query: &str) -> Result<NluIntent, String> {
     let model =
         std::env::var("ANKITOV_FREETOKEN_MODEL").unwrap_or_else(|_| "Qwen3.6-35B-A3B".into());
 
-    let client = openai::CompletionsClient::builder()
-        .base_url(&base_url)
-        .api_key("freetoken") // FreeToken doesn't validate API keys
-        .build()
-        .map_err(|e| format!("Failed to create FreeToken client: {e}"))?;
+    let client = openai::OpenAIConfig::new("freetoken") // FreeToken doesn't validate API keys
+        .with_base_url(&base_url)
+        .client();
 
-    let agent = client
-        .agent(&model)
+    let agent = AgentBuilder::new(client.chat(model.as_str()))
         .preamble(NLU_PREAMBLE)
         .temperature(0.0) // deterministic for intent parsing
         .build();
 
     let user_prompt = format!("User question: \"{query}\"");
     let response = agent
-        .prompt(&user_prompt)
+        .prompt(user_prompt.as_str())
         .await
-        .map_err(|e| format!("FreeToken call failed: {e}"))?;
+        .map_err(|e| format!("FreeToken call failed: {e}"))?
+        .output();
 
     // Parse the JSON response — strip any accidental markdown fences
     let json_str = response
@@ -188,20 +185,20 @@ async fn try_rig_nlu(query: &str) -> Result<NluIntent, String> {
     // Allow overriding the model via env
     let model = std::env::var("ANKITOV_RIG_MODEL").unwrap_or_else(|_| "deepseek-chat".into());
 
-    let client = deepseek::Client::from_env()
+    let client = deepseek::from_env()
         .map_err(|e| format!("Failed to create DeepSeek client: {e}"))?;
 
-    let agent = client
-        .agent(&model)
+    let agent = AgentBuilder::new(client.chat(model.as_str()))
         .preamble(NLU_PREAMBLE)
         .temperature(0.0) // deterministic for intent parsing
         .build();
 
     let user_prompt = format!("User question: \"{query}\"");
     let response = agent
-        .prompt(&user_prompt)
+        .prompt(user_prompt.as_str())
         .await
-        .map_err(|e| format!("LLM call failed: {e}"))?;
+        .map_err(|e| format!("LLM call failed: {e}"))?
+        .output();
 
     // Parse the JSON response — strip any accidental markdown fences
     let json_str = response
