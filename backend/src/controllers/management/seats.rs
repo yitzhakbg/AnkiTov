@@ -48,30 +48,22 @@ pub async fn start(
     ensure_role(&user, &["teacher", "admin"])?;
     // Per-student seat profile (owner decision 2026-11-23): kiosk level
     // lives on users.kiosk_level; the email feeds telemetry attribution.
-    // SeatManager itself stays DB-free — the controller resolves and passes.
-    let (kiosk_level, email) = resolve_student_seat_profile(&ctx, &student).await;
+    // 2026-12-09 durable-seat flow: the student's class may carry its own
+    // idle override (classes.idle_secs). SeatManager itself stays DB-free —
+    // the controller resolves and passes.
+    let profile = crate::services::seat_policy::resolve(&ctx.db, &student).await;
     let launch = SeatLaunch {
-        kiosk_level,
-        student_email: email,
+        kiosk_level: profile.kiosk_level,
+        student_email: profile.email,
+        idle_secs: profile.idle_secs,
         // deck/packs unset → inherit the backend env (pre-T-215 behavior).
         ..SeatLaunch::default()
     };
+    // Idempotent (E1): a live seat is RETURNED by start_seat, not an error,
+    // so "start" on an already-running student reports the same seat.
     match SeatManager::global().start_seat(&student, &launch).await {
         Ok(info) => {
             format::json(serde_json::json!({ "status": "running", "seat": seat_json(&info) }))
-        }
-        Err(crate::services::seat_manager::SeatError::AlreadyRunning) => {
-            // Idempotent: report the existing seat.
-            let existing = SeatManager::global()
-                .list()
-                .into_iter()
-                .find(|s| s.student_id == student);
-            match existing {
-                Some(info) => format::json(
-                    serde_json::json!({ "status": "running", "seat": seat_json(&info) }),
-                ),
-                None => format::json(serde_json::json!({ "status": "running" })),
-            }
         }
         Err(e) => Err(loco_rs::Error::BadRequest(e.to_string())),
     }
@@ -116,24 +108,4 @@ pub fn routes() -> Routes {
         .add("/", get(list))
         .add("/{student}/start", post(start))
         .add("/{student}", delete(stop))
-}
-
-/// Resolve a student's seat settings from the DB: `(kiosk_level, email)`.
-///
-/// Lenient by design — unknown or non-numeric ids (army-style synthetic
-/// students, legacy seats) fall back to the locked-down kiosk (level 0)
-/// rather than failing the start. The seat is keyed by the same id either
-/// way, so the proxy authz binding is unaffected.
-async fn resolve_student_seat_profile(ctx: &AppContext, student: &str) -> (i32, Option<String>) {
-    const DEFAULT_LEVEL: i32 = 0;
-    let Ok(id) = student.parse::<i64>() else {
-        return (DEFAULT_LEVEL, None);
-    };
-    match crate::models::entities::user::Entity::find_by_id(id)
-        .one(&ctx.db)
-        .await
-    {
-        Ok(Some(u)) => (u.kiosk_level.clamp(0, 2), Some(u.email)),
-        _ => (DEFAULT_LEVEL, None),
-    }
 }

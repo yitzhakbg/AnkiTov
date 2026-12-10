@@ -85,6 +85,14 @@ from .kiosk import setup_kiosk
 
 setup_kiosk(session_manager)
 
+# Input-activity heartbeat (durable seat flow, 2026-12-09, E5): keeps a seat
+# alive while the student is actually interacting with Anki. Inert outside a
+# seat — it needs ANKITOV_SEAT_TOKEN + ANKITOV_SEAT_PORT, both exported by
+# SeatManager into the sandbox.
+from .activity import setup_activity_heartbeat
+
+setup_activity_heartbeat()
+
 print(
     f"[ankitov-session-driver] Initialized — listening on 127.0.0.1:{port}"
 )

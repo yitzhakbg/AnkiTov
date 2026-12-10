@@ -239,6 +239,9 @@ pub async fn create(
         academic_year: sea_orm::ActiveValue::Set(payload.academic_year),
         created_at: sea_orm::ActiveValue::Set(now),
         updated_at: sea_orm::ActiveValue::Set(now),
+        // Per-class seat idle override (durable-seat flow §3.1): left unset on
+        // create so the manager default applies until a teacher sets one.
+        idle_secs: sea_orm::ActiveValue::NotSet,
     };
 
     class::Entity::insert(active_model)

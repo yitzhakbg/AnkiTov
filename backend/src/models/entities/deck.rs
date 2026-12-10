@@ -23,6 +23,13 @@ pub struct Model {
     /// decks (never persisted). Lets drill links and seat staging recover
     /// the on-disk package from the row alone.
     pub package_file: Option<String>,
+    /// Provenance: the deck-library package filename this row was imported
+    /// from (e.g. `english-vocabulary-en.apkg`). Written **only** by the
+    /// deck-library import path and never accepted from a request payload,
+    /// so it is the trustworthy "this package is already in the shared
+    /// collection" marker (T-248 S2d follow-up). NULL for manual uploads,
+    /// producer-verified decks, and rows that predate the column.
+    pub imported_package: Option<String>,
     /// Unix timestamp in seconds (UTC).
     pub created_at: i64,
     /// Unix timestamp in seconds (UTC).

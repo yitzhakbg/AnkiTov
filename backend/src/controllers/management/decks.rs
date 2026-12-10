@@ -393,6 +393,8 @@ pub async fn upload_deck(
         // T-234: record the persisted bare file name so drill links and
         // seat staging can recover the on-disk package from the row.
         package_file: Set(Some(package_file)),
+        // A manual upload is not library provenance.
+        imported_package: ActiveValue::NotSet,
     }
     .insert(&ctx.db)
     .await

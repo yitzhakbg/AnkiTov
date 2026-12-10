@@ -115,6 +115,9 @@ pub async fn drill(
         student_email: Some(format!("drill-{}@drill.local", &id[..8])),
         deck: Some(link.deck.clone()),
         packs: Some(link.pack.clone()),
+        // Preview tier reaps at its own 120 s budget — a drill click has no
+        // per-class policy (E3 override applies to full-tier seats only).
+        idle_secs: None,
     };
     match SeatManager::global().start_seat(&seat_id, &launch).await {
         Ok(info) => {

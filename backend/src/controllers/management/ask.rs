@@ -25,10 +25,12 @@
 //!   teacher asking about a foreign class or student gets the same answer as
 //!   for one that does not exist (empty), never a 403 — no existence oracle.
 //! - `count_question` counts students and classes inside the caller's scope and
-//!   reports "teachers" as the caller themselves for a teacher. The shared deck
-//!   library stays school-wide (S2d deliberately keeps deck reads unscoped —
-//!   decks are a shared resource, and the counts must match what the Decks tab
-//!   shows).
+//!   reports "teachers" as the caller themselves for a teacher. Deck and card
+//!   totals are drawn through [`crate::services::scope::deck_scope`], the same
+//!   filter `GET /management/decks` uses, so the chatbox numbers always equal
+//!   the caller's Decks tab: a teacher counts only their own decks, an admin
+//!   the whole school. (S2f originally kept this school-wide because decks
+//!   were unscoped then; S2d scoped them, and this follows.)
 //! - Admins stay unscoped (`StudentScope::All`, `class_scope` = all).
 //!
 //! Scoping is a SQL filter applied *after* intent parsing. The prompt only ever
@@ -468,10 +470,11 @@ async fn count_question(
     let month_ago = now - 30 * 24 * 3600;
     let is_admin = user.role == "admin";
 
-    // Live counts from the database. Students, teachers and classes are scoped
-    // to the caller: a teacher's overview must never move when a foreign
-    // teacher's workspace grows. Decks and cards are the shared library and
-    // stay school-wide (S2d keeps deck reads unscoped).
+    // Live counts from the database. Students, teachers, classes and decks are
+    // all scoped to the caller: a teacher's overview must never move when a
+    // foreign teacher's workspace grows — and the deck/card totals must match
+    // the caller's own Decks tab (S2d scopes `GET /management/decks` through
+    // `scope::deck_scope`, reused here).
     let mut students_find = user::Entity::find().filter(user::Column::Role.eq("student"));
     if let Some(cond) = visible.student_id_filter(user::Column::Id) {
         students_find = students_find.filter(cond);
@@ -496,9 +499,16 @@ async fn count_question(
         .filter(scope::class_scope(user))
         .count(&ctx.db)
         .await? as u64;
-    let decks_total = deck::Entity::find().count(&ctx.db).await? as u64;
+    // S2d: the deck list is ownership-scoped, so the deck and card totals are
+    // drawn through the same filter — otherwise the chatbox reports the size of
+    // every other teacher's catalogue.
+    let decks_total = deck::Entity::find()
+        .filter(scope::deck_scope(user))
+        .count(&ctx.db)
+        .await? as u64;
 
     let cards_total = deck::Entity::find()
+        .filter(scope::deck_scope(user))
         .all(&ctx.db)
         .await?
         .iter()
@@ -531,6 +541,7 @@ async fn count_question(
         .count(&ctx.db)
         .await? as u64;
     let decks_new = deck::Entity::find()
+        .filter(scope::deck_scope(user))
         .filter(deck::Column::CreatedAt.gte(month_ago))
         .count(&ctx.db)
         .await? as u64;

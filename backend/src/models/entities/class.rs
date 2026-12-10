@@ -22,6 +22,10 @@ pub struct Model {
     pub academic_year: Option<String>,
     /// 6-character alphanumeric code for student self-enrollment.
     pub class_code: Option<String>,
+    /// Per-class seat idle override in seconds (2026-12-09 durable-seat
+    /// flow §3.1). NULL = no override — the manager default
+    /// (`ANKITOV_SEAT_IDLE_SECS`, 900 s) applies.
+    pub idle_secs: Option<i32>,
     /// Unix timestamp in seconds (UTC).
     pub created_at: i64,
     /// Unix timestamp in seconds (UTC).

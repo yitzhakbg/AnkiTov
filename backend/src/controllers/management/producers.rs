@@ -406,6 +406,7 @@ pub async fn upload_producer_deck(
         // Producer decks are verified from a temp upload that is then
         // deleted — never persisted to a package library (T-234).
         package_file: ActiveValue::NotSet,
+        imported_package: ActiveValue::NotSet,
     }
     .insert(&ctx.db)
     .await

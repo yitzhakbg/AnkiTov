@@ -89,6 +89,7 @@ pub(crate) async fn deck_insert(
         created_at: Set(payload.created_at.unwrap_or(now)),
         updated_at: Set(payload.updated_at.unwrap_or(now)),
         package_file: ActiveValue::NotSet,
+        imported_package: ActiveValue::NotSet,
     };
 
     model.insert(&ctx.db).await.map_err(|e| {
@@ -132,6 +133,7 @@ pub(crate) async fn deck_insert_minimal(
         created_at: Set(0),
         updated_at: Set(0),
         package_file: ActiveValue::NotSet,
+        imported_package: ActiveValue::NotSet,
     };
 
     model.insert(&ctx.db).await.map_err(|e| {

@@ -15,6 +15,10 @@ pub mod telemetry;
 // access is the per-seat token; see seats_stream.rs)
 pub mod seats_stream;
 
+// Student-facing seat entry (durable seat flow, 2026-12-09): POST
+// /api/v1/seats/start — session-authenticated, starts the CALLER's own seat.
+pub mod seats;
+
 // Drill-link front door (public by design — the token IS the credential;
 // see drill.rs / T-215)
 pub mod drill;

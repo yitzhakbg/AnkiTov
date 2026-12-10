@@ -31,11 +31,16 @@ use crate::controllers;
         controllers::locale::get_locale_info,
         controllers::locale::list_locales,
         controllers::locale::set_locale,
+        // Durable seat flow (2026-12-09): the signed-in student's own seat
+        // entry and the in-seat activity heartbeat.
+        controllers::seats::start,
+        controllers::seats_stream::heartbeat,
     ),
     tags(
         (name = "Auth", description = "Registration, login, and session teardown"),
         (name = "Locale", description = "i18n data served to the frontend"),
         (name = "Drill", description = "Anonymous drill-link front door (T-215)"),
+        (name = "Seats", description = "Signed-in seat entry and stream authorization (durable seat flow)"),
     )
 )]
 pub struct PublicOpenApi;

@@ -84,3 +84,5 @@ pub mod jev_translator;
 // Selkies + bwrap seat runtime (Product Law 2026-11-18: practice = real Anki)
 pub mod scope;
 pub mod seat_manager;
+// DB → SeatLaunch policy bridge (kiosk level, telemetry email, per-class idle)
+pub mod seat_policy;

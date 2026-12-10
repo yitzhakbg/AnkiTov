@@ -1991,9 +1991,12 @@ async fn seed_sync_status(
         .expect("inserting a seeded sync status must succeed");
 }
 
-/// Insert a library deck row (the chatbox counts decks/cards from the shared
-/// library, which is not teacher-owned — see the S2f note in OUTBOX).
-async fn seed_s2f_deck(ctx: &loco_rs::app::AppContext, name: &str, card_count: i32) {
+/// Insert a deck row owned by `owner` (numeric user id, stored decimal).
+///
+/// S2d made the deck list ownership-scoped (`scope::deck_scope`), so the
+/// chatbox totals must count the same rows the Decks tab lists — the seed
+/// therefore has to record a real owner instead of a placeholder.
+async fn seed_s2f_deck(ctx: &loco_rs::app::AppContext, name: &str, card_count: i32, owner: i64) {
     let now = chrono::Utc::now().timestamp();
     let row = backend::models::entities::deck::ActiveModel {
         id: sea_orm::ActiveValue::NotSet,
@@ -2002,9 +2005,10 @@ async fn seed_s2f_deck(ctx: &loco_rs::app::AppContext, name: &str, card_count: i
         card_count: sea_orm::ActiveValue::Set(card_count),
         file_size_bytes: sea_orm::ActiveValue::Set(0),
         checksum_sha256: sea_orm::ActiveValue::Set(format!("t248-s2f-{name}")),
-        uploaded_by: sea_orm::ActiveValue::Set("1".to_string()),
+        uploaded_by: sea_orm::ActiveValue::Set(owner.to_string()),
         track_id: sea_orm::ActiveValue::Set(None),
         package_file: sea_orm::ActiveValue::Set(None),
+        imported_package: sea_orm::ActiveValue::NotSet,
         created_at: sea_orm::ActiveValue::Set(now),
         updated_at: sea_orm::ActiveValue::Set(now),
     };
@@ -2336,7 +2340,8 @@ async fn ask_recent_exceptions_is_scoped_per_teacher() {
 async fn ask_count_question_is_scoped_per_teacher() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         seed_s2f_world!(server, ctx);
-        seed_s2f_deck(&ctx, "T248 S2F Shared Deck", 12).await;
+        // Owned by teacher A (S2d): B must not see it in its totals.
+        seed_s2f_deck(&ctx, "T248 S2F Deck A", 12, TEACHER_A).await;
         let ta = mint(TEACHER_A, "teacher");
         let tb = mint(TEACHER_B, "teacher");
         let adm = mint(ADMIN, "admin");
@@ -2374,9 +2379,13 @@ async fn ask_count_question_is_scoped_per_teacher() {
         assert_eq!(
             a,
             (1, 1, 1, 1, 12),
-            "teacher A: own student, self, own class; shared library deck/cards"
+            "teacher A: own student, self, own class, own deck + its cards"
         );
-        assert_eq!(b, (1, 1, 1, 1, 12), "teacher B mirrors teacher A");
+        assert_eq!(
+            b,
+            (1, 1, 1, 0, 0),
+            "teacher B owns no deck — totals must match B's (empty) Decks tab"
+        );
         assert_eq!(admin, (2, 2, 2, 1, 12), "admin sees the school");
 
         // A's numbers must not move when a third teacher exists / another
@@ -2407,6 +2416,112 @@ async fn ask_count_question_is_scoped_per_teacher() {
 }
 
 // ── 7. prompt injection ──────────────────────────────────────────────────────
+
+/// The chatbox's deck and card totals must equal what the caller's own Decks
+/// tab lists.
+///
+/// S2f kept `count_question`'s deck/card totals school-wide because decks were
+/// unscoped then; S2d has since scoped `GET /management/decks` to
+/// `scope::deck_scope`. A teacher reading "12 decks" in the chatbox while the
+/// Decks tab shows 2 is a bug on both sides of the same number — and it leaks
+/// the size of every other teacher's catalogue. RED on main: both teachers get
+/// the school total (3 decks / 112 cards).
+#[tokio::test]
+async fn ask_deck_totals_match_the_scoped_deck_list() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_s2f_world!(server, ctx);
+        // Teacher A owns two decks (5 + 7 cards); teacher B owns one (100).
+        seed_s2f_deck(&ctx, "T248 S2D Deck A1", 5, TEACHER_A).await;
+        seed_s2f_deck(&ctx, "T248 S2D Deck A2", 7, TEACHER_A).await;
+        seed_s2f_deck(&ctx, "T248 S2D Deck B1", 100, TEACHER_B).await;
+
+        /// `(decks listed, cards summed)` from the caller's Decks tab.
+        macro_rules! deck_tab {
+            ($server:expr, $token:expr) => {{
+                let (status, text) = http!(
+                    get,
+                    $server,
+                    $token,
+                    "/api/v1/management/decks?per_page=100"
+                );
+                assert_eq!(status, 200, "decks tab must answer 200: {text}");
+                let body = json_body(&text);
+                let rows = body
+                    .as_array()
+                    .unwrap_or_else(|| panic!("decks tab must be an array: {body}"));
+                (
+                    rows.len() as u64,
+                    rows.iter()
+                        .map(|d| {
+                            d["card_count"]
+                                .as_u64()
+                                .unwrap_or_else(|| panic!("card_count must be a number: {d}"))
+                        })
+                        .sum::<u64>(),
+                )
+            }};
+        }
+
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        let adm = mint(ADMIN, "admin");
+
+        for (token, label) in [(&ta, "teacher A"), (&tb, "teacher B"), (&adm, "admin")] {
+            let (decks, cards) = deck_tab!(server, token);
+            let body = ask!(server, token, "how many decks and cards are there?");
+            assert_eq!(
+                count_row(&body, "Decks"),
+                decks,
+                "{label}: chatbox deck total must equal the Decks tab"
+            );
+            assert_eq!(
+                count_row(&body, "Cards"),
+                cards,
+                "{label}: chatbox card total must equal the Decks tab"
+            );
+        }
+
+        // Pin the absolute numbers too, so a change that break both sides in
+        // the same direction cannot pass the equality above.
+        let a = ask!(server, ta, "how many decks and cards are there?");
+        assert_eq!(count_row(&a, "Decks"), 2, "teacher A owns two decks: {a}");
+        assert_eq!(
+            count_row(&a, "Cards"),
+            12,
+            "teacher A owns 5 + 7 cards: {a}"
+        );
+        let b = ask!(server, tb, "how many decks and cards are there?");
+        assert_eq!(count_row(&b, "Decks"), 1, "teacher B owns one deck: {b}");
+        assert_eq!(count_row(&b, "Cards"), 100, "teacher B owns 100 cards: {b}");
+        let admin = ask!(server, adm, "how many decks and cards are there?");
+        assert_eq!(
+            count_row(&admin, "Decks"),
+            3,
+            "admin sees every deck: {admin}"
+        );
+        assert_eq!(
+            count_row(&admin, "Cards"),
+            112,
+            "admin sees every card: {admin}"
+        );
+
+        // The "this month" variant runs its own `decks_new` query and must be
+        // scoped the same way (every row in this world was created now).
+        let a_month = ask!(server, ta, "how many decks this month?");
+        assert_eq!(
+            count_row(&a_month, "Decks"),
+            2,
+            "teacher A's monthly deck count is their own two: {a_month}"
+        );
+        let b_month = ask!(server, tb, "how many decks this month?");
+        assert_eq!(
+            count_row(&b_month, "Decks"),
+            1,
+            "teacher B's monthly deck count is their own one: {b_month}"
+        );
+    })
+    .await;
+}
 
 /// Scoping is enforced in SQL, never in the prompt: an instruction planted in a
 /// student's roster nickname, or in a foreign class name, or typed straight
@@ -2667,6 +2782,7 @@ async fn seed_s2d_deck_with_description(
         uploaded_by: sea_orm::ActiveValue::Set(uploaded_by.to_string()),
         track_id: sea_orm::ActiveValue::Set(None),
         package_file: sea_orm::ActiveValue::Set(None),
+        imported_package: sea_orm::ActiveValue::NotSet,
         created_at: sea_orm::ActiveValue::Set(now),
         updated_at: sea_orm::ActiveValue::Set(now),
     };
@@ -2675,6 +2791,40 @@ async fn seed_s2d_deck_with_description(
         .await
         .expect("inserting a seeded S2d deck must succeed");
     inserted.last_insert_id
+}
+
+/// Seed a deck row carrying **library provenance** — the marker the
+/// deck-library import path writes (`imported_package`), which is the only
+/// legitimate cross-owner adoption signal. The facts are deliberately wrong
+/// so a test can prove adoption derives its own instead of copying them.
+async fn seed_s2d_library_deck(
+    ctx: &loco_rs::app::AppContext,
+    name: &str,
+    package: &str,
+    uploaded_by: &str,
+) -> i32 {
+    let now = chrono::Utc::now().timestamp();
+    let row = backend::models::entities::deck::ActiveModel {
+        id: sea_orm::ActiveValue::NotSet,
+        name: sea_orm::ActiveValue::Set(name.to_string()),
+        description: sea_orm::ActiveValue::Set(Some(format!(
+            "Imported from deck library ({package})"
+        ))),
+        card_count: sea_orm::ActiveValue::Set(4242),
+        file_size_bytes: sea_orm::ActiveValue::Set(4242),
+        checksum_sha256: sea_orm::ActiveValue::Set("f".repeat(64)),
+        uploaded_by: sea_orm::ActiveValue::Set(uploaded_by.to_string()),
+        track_id: sea_orm::ActiveValue::Set(None),
+        package_file: sea_orm::ActiveValue::Set(None),
+        imported_package: sea_orm::ActiveValue::Set(Some(package.to_string())),
+        created_at: sea_orm::ActiveValue::Set(now),
+        updated_at: sea_orm::ActiveValue::Set(now),
+    };
+    backend::models::entities::deck::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded library deck must succeed")
+        .last_insert_id
 }
 
 /// Direct DB read of one deck row (bypasses the API — used to prove a refused
@@ -3464,11 +3614,12 @@ async fn deck_library_import_is_per_caller() {
         let previous = std::env::var("ANKITOV_SEED_DIR").ok();
         std::env::set_var("ANKITOV_SEED_DIR", &dir);
 
-        // Teacher A has already registered this package.
-        let a_row = seed_s2d_deck_with_description(
+        // Teacher A has already imported this package through the library
+        // (the row carries `imported_package` provenance).
+        let a_row = seed_s2d_library_deck(
             &ctx,
             "S2d Library Deck (en)",
-            Some(&format!("Imported from deck library ({package})")),
+            package,
             &TEACHER_A.to_string(),
         )
         .await;
@@ -3518,9 +3669,39 @@ async fn deck_library_import_is_per_caller() {
             "the adopted row must belong to the caller"
         );
         assert_eq!(b_model.name, "S2d Library Deck (en)");
+        // The adopted row's facts come from the package file + seed manifest
+        // (no manifest in this fixture dir ⇒ card_count 0), never from A's row.
         assert_eq!(
             b_model.card_count, 0,
-            "the adoption copies the existing row's metadata"
+            "adoption must derive the card count (manifest), not copy A's row"
+        );
+        assert_eq!(
+            b_model.file_size_bytes,
+            b"fixture-not-a-real-apkg".len() as i64,
+            "adoption must derive the file size from the package on disk"
+        );
+        assert_eq!(
+            b_model.imported_package.as_deref(),
+            Some(package),
+            "the adopted row must record its own provenance"
+        );
+        assert_eq!(
+            b_model.checksum_sha256.len(),
+            64,
+            "the adopted checksum must be a sha256 of the package on disk"
+        );
+        assert!(
+            b_model
+                .checksum_sha256
+                .chars()
+                .all(|c| c.is_ascii_hexdigit()),
+            "the adopted checksum must be hex: {}",
+            b_model.checksum_sha256
+        );
+        assert_ne!(
+            b_model.checksum_sha256,
+            "f".repeat(64),
+            "adoption must never copy the source row's checksum"
         );
 
         // A's row is untouched, and A's re-import resolves A's own row.
@@ -3554,6 +3735,164 @@ async fn deck_library_import_is_per_caller() {
             Some(v) => std::env::set_var("ANKITOV_SEED_DIR", v),
             None => std::env::remove_var("ANKITOV_SEED_DIR"),
         }
+    })
+    .await;
+}
+
+/// The deck-library adoption marker must be **provenance**, not text that a
+/// caller can plant. On main the adoption branch matches any row whose
+/// description mentions the package or whose name equals the expected deck
+/// title, and copies that row's `card_count` / `file_size_bytes` /
+/// `checksum_sha256` into the caller's new row. A teacher can plant exactly
+/// such a row through the probe write path (`POST /management/probe/deck-insert`
+/// accepts attacker-chosen name / card_count / checksum) — so another
+/// teacher's import would inherit the attacker's facts.
+///
+/// Correct behaviour: a row without library provenance is not adoption
+/// evidence, so the import falls through to the real `importPackage` path
+/// (here: anki_unreachable → 503, because the package fixture is not a real
+/// `.apkg`). Either way the planted facts must never appear in B's row.
+#[tokio::test]
+async fn deck_library_import_does_not_trust_a_planted_row() {
+    // Claim a port with nothing behind it so the fall-through path is
+    // deterministic (no Anki on the test host) — same trick as
+    // management_decks_test::upload_deck_anki_unreachable_returns_503.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a probe port");
+    let dead_port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let previous_port = std::env::var("ANKICONNECT_PORT").ok();
+    std::env::set_var("ANKICONNECT_PORT", dead_port.to_string());
+
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+
+        let dir = std::env::temp_dir().join(format!("t248-s2d-planted-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("creating the temp seed dir must succeed");
+        let package = "s2d-library-deck-en.apkg";
+        std::fs::write(dir.join(package), b"fixture-not-a-real-apkg")
+            .expect("writing the fixture package must succeed");
+        let previous = std::env::var("ANKITOV_SEED_DIR").ok();
+        std::env::set_var("ANKITOV_SEED_DIR", &dir);
+
+        // Teacher A plants a row indistinguishable from a genuine library
+        // import under the legacy text heuristics: it carries the expected
+        // deck title plus attacker-chosen facts.
+        let (status, text) = http!(
+            post,
+            server,
+            mint(TEACHER_A, "teacher"),
+            "/api/v1/management/probe/deck-insert",
+            json!({
+                "name": "S2d Library Deck (en)",
+                "card_count": 9999,
+                "file_size_bytes": 999_999,
+                "checksum_sha256": "a".repeat(64),
+            })
+        );
+        assert_eq!(
+            status, 200,
+            "planting the lookalike row must succeed: {text}"
+        );
+
+        // B imports the same package. The planted row must never be adopted.
+        let (status, text) = http!(
+            post,
+            server,
+            mint(TEACHER_B, "teacher"),
+            &format!("/api/v1/management/decks/available/{package}/import")
+        );
+        if status == 200 {
+            let body = json_body(&text);
+            let id: i32 = body["id"]
+                .as_str()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or_else(|| panic!("a successful import must return a DeckInfo id: {text}"));
+            let row = s2d_deck_row(&ctx, id)
+                .await
+                .expect("the caller-owned row must exist");
+            assert_eq!(row.uploaded_by, TEACHER_B.to_string(), "{text}");
+            assert_eq!(row.name, "S2d Library Deck (en)", "{text}");
+            assert_ne!(
+                row.card_count, 9999,
+                "T-248 S2d: adoption must never copy a planted row's card_count: {text}"
+            );
+            assert_ne!(
+                row.checksum_sha256,
+                "a".repeat(64),
+                "T-248 S2d: adoption must never copy a planted row's checksum: {text}"
+            );
+            assert_ne!(
+                row.file_size_bytes, 999_999,
+                "T-248 S2d: adoption must never copy a planted row's file_size: {text}"
+            );
+            assert_eq!(
+                row.imported_package.as_deref(),
+                Some(package),
+                "a library-created row must record its own provenance: {text}"
+            );
+        } else {
+            assert_eq!(
+                status, 503,
+                "the only non-200 outcome is the real import path failing on AnkiConnect: {text}"
+            );
+            assert!(
+                json_body(&text).to_string().contains("anki_unreachable"),
+                "a fall-through import must report anki_unreachable, got: {text}"
+            );
+        }
+
+        // No side effect on A's planted row either.
+        let planted = backend::models::entities::deck::Entity::find()
+            .all(&ctx.db)
+            .await
+            .expect("listing seeded decks must succeed")
+            .into_iter()
+            .find(|d| d.name == "S2d Library Deck (en)")
+            .expect("A's planted row must still exist");
+        assert_eq!(
+            planted.card_count, 9999,
+            "the planted row itself is untouched"
+        );
+
+        match previous {
+            Some(v) => std::env::set_var("ANKITOV_SEED_DIR", v),
+            None => std::env::remove_var("ANKITOV_SEED_DIR"),
+        }
+    })
+    .await;
+
+    match previous_port {
+        Some(v) => std::env::set_var("ANKICONNECT_PORT", v),
+        None => std::env::remove_var("ANKICONNECT_PORT"),
+    }
+}
+
+/// Migration test: the `decks.imported_package` provenance column must exist
+/// on a freshly migrated database. Adoption keys on it, so a missing column
+/// would silently reopen the cross-owner adoption hole (the entity field
+/// exists either way — this asserts the migration actually ran).
+#[tokio::test]
+async fn decks_table_has_imported_package_column() {
+    use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
+
+    testing::request::request::<backend::App, _, _>(|_server, ctx| async move {
+        let rows = ctx
+            .db
+            .query_all_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "PRAGMA table_info(decks)",
+                [],
+            ))
+            .await
+            .expect("PRAGMA table_info(decks) must succeed");
+        let columns: Vec<String> = rows
+            .iter()
+            .filter_map(|r| r.try_get::<String>("", "name").ok())
+            .collect();
+        assert!(
+            columns.iter().any(|c| c == "imported_package"),
+            "decks must carry the imported_package provenance column, got: {columns:?}"
+        );
     })
     .await;
 }
@@ -4017,6 +4356,7 @@ async fn s2e_seed_deck(
         uploaded_by: sea_orm::ActiveValue::Set(uploaded_by.to_string()),
         track_id: sea_orm::ActiveValue::Set(None),
         package_file: sea_orm::ActiveValue::Set(package_file.map(|s| s.to_string())),
+        imported_package: sea_orm::ActiveValue::NotSet,
         created_at: sea_orm::ActiveValue::Set(now),
         updated_at: sea_orm::ActiveValue::Set(now),
     };

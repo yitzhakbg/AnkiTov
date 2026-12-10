@@ -1,6 +1,9 @@
 [package]
 name = "backend"
-version = "0.6.1"
+# T-258: inherit the workspace number (root Cargo.toml [workspace.package]),
+# which scripts/release/check-versions.sh pins to the repo-root VERSION file.
+# `env!("CARGO_PKG_VERSION")` in health.rs/app.rs is therefore derived, not a copy.
+version.workspace = true
 edition = "2021"
 license = "FSL-1.1-ALv2"
 publish = false

@@ -48,6 +48,8 @@ mod m20261124_create_drill_links;
 mod m20261126_add_deck_package_file;
 mod m20261201_add_token_version;
 mod m20261202_add_management_owner_columns;
+mod m20261209_add_class_idle_secs;
+mod m20261209_add_deck_imported_package;
 pub use m20261015_create_app_settings::Migration as CreateAppSettings;
 pub use m20261115_create_schedule_overrides::Migration as CreateScheduleOverrides;
 pub use m20261124_create_drill_links::Migration as CreateDrillLinks;
@@ -77,6 +79,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20261126_add_deck_package_file::Migration),
             Box::new(m20261201_add_token_version::Migration),
             Box::new(m20261202_add_management_owner_columns::Migration),
+            Box::new(m20261209_add_class_idle_secs::Migration),
+            Box::new(m20261209_add_deck_imported_package::Migration),
         ]
     }
 }

@@ -286,6 +286,51 @@ pub async fn require_auth_for_management(
     }
 }
 
+/// Whether a path is a session-authenticated (JWT) seat action.
+///
+/// Only `POST /api/v1/seats/start` — the durable student entry
+/// (2026-12-09 durable-seat flow, E2) — sits here. Its siblings under the
+/// same prefix are deliberately NOT session-gated:
+///
+/// * `/api/v1/seats/authz` is Caddy's `forward_auth` target: the caller is a
+///   browser NAVIGATION carrying the per-seat stream token, never a session
+///   JWT (`seats_stream` owns that contract).
+/// * `/api/v1/seats/heartbeat` is posted by the in-seat activity watcher,
+///   which holds the same per-seat token, not a session.
+fn is_seat_session_path(path: &str) -> bool {
+    let p = path.strip_prefix("/api/v1").unwrap_or(path);
+    p.trim_end_matches('/') == "/seats/start"
+}
+
+/// Axum middleware: require a valid session credential for seat actions that
+/// belong to the caller, and inject [`AuthUser`].
+///
+/// Unlike [`require_auth_for_management`] there is no role gate: every
+/// signed-in account may start **its own** seat (students practice, teachers
+/// preview), and the handler derives the seat id from the credential rather
+/// than from the path, so no account can reach another's seat through it.
+///
+/// Applied with `Router::layer` in `after_routes` for the same reason as the
+/// management gate: a nested router does not survive Loco's layer chain.
+pub async fn require_auth_for_seat_actions(
+    State(db): State<DatabaseConnection>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, std::convert::Infallible> {
+    if !is_seat_session_path(req.uri().path()) {
+        // Public path (seat authz / heartbeat / everything else) — pass
+        // through without touching the credential.
+        return Ok(next.run(req).await);
+    }
+    match authenticate_request(&db, &mut req).await {
+        Ok(user) => {
+            req.extensions_mut().insert(user);
+            Ok(next.run(req).await)
+        }
+        Err(response) => Ok(*response),
+    }
+}
+
 /// Optional auth: injects [`AuthUser`] when a valid credential is present, but
 /// lets unauthenticated requests through.
 ///
@@ -348,6 +393,26 @@ pub fn ensure_role(user: &AuthUser, allowed: &[&str]) -> Result<(), loco_rs::Err
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// E2: only the durable seat entry is session-gated. The proxy-facing
+    /// seat endpoints must stay on their per-seat token contract — gating
+    /// them here would break Caddy forward_auth and the in-seat watcher.
+    #[test]
+    fn only_seat_start_requires_a_session() {
+        assert!(is_seat_session_path("/api/v1/seats/start"));
+        assert!(is_seat_session_path("/api/v1/seats/start/"));
+        assert!(is_seat_session_path("/seats/start"));
+        assert!(!is_seat_session_path("/api/v1/seats/authz"));
+        assert!(!is_seat_session_path("/api/v1/seats/heartbeat"));
+        assert!(!is_seat_session_path("/api/v1/seats/start-extra"));
+        assert!(!is_seat_session_path("/api/v1/management/seats/11/start"));
+        assert!(!is_seat_session_path("/api/v1/health"));
+
+        // The two gates must not overlap: management stays teacher/admin,
+        // the seat entry stays any-role, and neither claims the other's path.
+        assert!(is_management_path("/api/v1/management/seats/11/start"));
+        assert!(!is_management_path("/api/v1/seats/start"));
+    }
 
     #[test]
     fn loopback_hosts_are_equivalent() {

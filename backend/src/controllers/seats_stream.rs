@@ -39,7 +39,14 @@ const COOKIE_NAME: &str = "ankitov_seat_token";
 const COOKIE_MAX_AGE_SECS: i64 = 3600;
 
 pub fn routes() -> Routes {
-    Routes::new().prefix("/seats").add("/authz", get(authz))
+    Routes::new()
+        .prefix("/seats")
+        .add("/authz", get(authz))
+        // Durable-seat heartbeat (§3.2): the in-seat activity watcher proves
+        // token↔port exactly like the browser does below, then touches the
+        // seat so mouse/keyboard activity resets the idle timer. GET is the
+        // documented shape and is idempotent by nature (a ping).
+        .add("/heartbeat", get(heartbeat))
 }
 
 /// GET /seats/authz — forward_auth target. NOT JWT-gated: the caller is
@@ -58,7 +65,7 @@ pub async fn authz(headers: HeaderMap) -> Response {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
     let Some(port) = seat_port_from_uri(orig) else {
-        return deny("missing or malformed seat path");
+        return deny("missing or malformed seat path", false);
     };
 
     // 2. A live seat must exist on exactly this port (token↔port binding).
@@ -67,7 +74,9 @@ pub async fn authz(headers: HeaderMap) -> Response {
         .into_iter()
         .find(|s| s.port == port)
     else {
-        return deny("no live seat on this port");
+        // The seat is GONE (reaped / stopped): this is the re-exchange case,
+        // not a bad credential — the 401 says so (`stale: true`).
+        return deny("no live seat on this port", true);
     };
 
     // 3. Credential: cookie or X-Seat-Token header → direct verdict;
@@ -79,7 +88,81 @@ pub async fn authz(headers: HeaderMap) -> Response {
     if query_param(orig, "seat_token").as_deref() == Some(seat.token.as_str()) {
         return exchange_for_cookie(&headers, orig, &seat.token);
     }
-    deny("seat token required")
+    deny("seat token required", false)
+}
+
+/// One heartbeat request's query. The watcher always sends its own port.
+#[derive(Debug, serde::Deserialize)]
+pub struct HeartbeatQuery {
+    pub port: Option<u16>,
+}
+
+/// GET /seats/heartbeat?port=<port> — in-seat activity touch (§3.2).
+///
+/// The seat-local watcher samples mouse/keyboard activity every 30 s and
+/// calls this when it changed. Validation is EXACTLY the authz contract —
+/// a live seat must exist on this port and the caller must present that
+/// seat's stream token (`X-Seat-Token` header; the cookie is path-scoped to
+/// `/seat` and never rides along here) — so this adds no new unauthenticated
+/// surface: the seat already holds its own token.
+///
+/// Fail-safe by design: any rejection is a cheap 401/400 and touches
+/// nothing, so a watcher that loses the backend degrades to answer-only
+/// activity detection (the pre-heartbeat behaviour) rather than disturbing
+/// the seat.
+#[utoipa::path(
+    get,
+    path = "/seats/heartbeat",
+    params(("port" = u16, Query, description = "Seat stream port the watcher serves")),
+    responses(
+        (status = 204, description = "Seat touched"),
+        (status = 400, description = "Missing port"),
+        (status = 401, description = "No live seat on that port, or wrong token"),
+    ),
+    tag = "Seats"
+)]
+pub async fn heartbeat(
+    headers: HeaderMap,
+    axum::extract::Query(q): axum::extract::Query<HeartbeatQuery>,
+) -> Response {
+    let Some(port) = q.port else {
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({ "ok": false, "reason": "port required" })),
+        )
+            .into_response();
+    };
+    let Some(seat) = SeatManager::global()
+        .list()
+        .into_iter()
+        .find(|s| s.port == port)
+    else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            axum::Json(serde_json::json!({
+                "ok": false,
+                "stale": true,
+                "reason": "no live seat on this port",
+            })),
+        )
+            .into_response();
+    };
+    let presented = cookie_value(&headers, COOKIE_NAME).or_else(|| header_token(&headers));
+    if presented.as_deref() != Some(seat.token.as_str()) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            axum::Json(serde_json::json!({
+                "ok": false,
+                "stale": false,
+                "reason": "seat token required",
+            })),
+        )
+            .into_response();
+    }
+    // Port ↔ seat binding is resolved inside the manager, so the watcher
+    // never needs to know which student it serves.
+    SeatManager::global().touch_port(port);
+    StatusCode::NO_CONTENT.into_response()
 }
 
 /// 302 back to the same path minus the token, setting the scoped cookie.
@@ -117,15 +200,30 @@ fn exchange_for_cookie(headers: &HeaderMap, orig_uri: &str, token: &str) -> Resp
 }
 
 /// 401 with a human-readable page (students land here on stale links).
-fn deny(msg: &str) -> Response {
+///
+/// `stale` distinguishes the two failure modes a client must react to
+/// differently (E6): the seat is GONE (`stale: true` — re-open the durable
+/// entry to get a fresh seat/token) versus a bad/absent credential on a LIVE
+/// seat (`stale: false` — the cookie or token is wrong). The machine-readable
+/// marker rides in the body as JSON and in the `X-Seat-Stale` header, so a
+/// kiosk watchdog can branch without parsing prose.
+fn deny(msg: &str, stale: bool) -> Response {
+    let marker = serde_json::json!({ "stale": stale, "reason": msg });
     (
         StatusCode::UNAUTHORIZED,
-        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (
+                header::HeaderName::from_static("x-seat-stale"),
+                if stale { "true" } else { "false" },
+            ),
+        ],
         format!(
             "<html><body style=\"font-family:sans-serif;text-align:center;padding-top:8vh\">\
              <h2>Seat access denied</h2>\
              <p>{msg}.</p>\
              <p>Open the practice link your teacher gave you, or ask them to restart your seat.</p>\
+             <script type=\"application/json\" id=\"ankitov-seat-status\">{marker}</script>\
              </body></html>"
         ),
     )
@@ -189,5 +287,41 @@ mod tests {
         );
         assert_eq!(query_param("/seat/8100/", "seat_token"), None);
         assert_eq!(query_param("/seat/8100/?a=1", "seat_token"), None);
+    }
+
+    /// E6: the 401 must tell a client whether the seat is GONE (re-exchange)
+    /// or the credential is wrong (denied) — both in a header and in the
+    /// body as a JSON marker a kiosk watchdog can regex.
+    #[tokio::test]
+    async fn deny_marks_stale_only_when_the_seat_is_gone() {
+        let gone = deny("no live seat on this port", true);
+        assert_eq!(gone.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            gone.headers()
+                .get("x-seat-stale")
+                .and_then(|v| v.to_str().ok()),
+            Some("true")
+        );
+        let body = axum::body::to_bytes(gone.into_body(), 8192)
+            .await
+            .expect("deny body");
+        let text = String::from_utf8_lossy(&body);
+        assert!(
+            text.contains("\"stale\":true"),
+            "body must carry the stale marker: {text}"
+        );
+
+        let denied = deny("seat token required", false);
+        assert_eq!(
+            denied
+                .headers()
+                .get("x-seat-stale")
+                .and_then(|v| v.to_str().ok()),
+            Some("false")
+        );
+        let body = axum::body::to_bytes(denied.into_body(), 8192)
+            .await
+            .expect("deny body");
+        assert!(String::from_utf8_lossy(&body).contains("\"stale\":false"));
     }
 }

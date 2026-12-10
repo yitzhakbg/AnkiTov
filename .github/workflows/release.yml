@@ -62,10 +62,40 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # T-258 — version gate. VERSION is the single source of truth, so this runs
+  # before any build: a tag that disagrees with the manifests must never
+  # produce artifacts. Foldable into T-256's ci.yml when that lands.
+  # ---------------------------------------------------------------------------
+  version-gate:
+    if: github.repository == 'yitzhakbg/AnkiTov'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Every version source must equal VERSION
+        run: bash scripts/release/check-versions.sh
+
+      - name: Release tag must equal VERSION
+        if: github.event_name == 'push'
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          want="$(tr -d '[:space:]' < VERSION)"
+          if [ "$tag" != "$want" ]; then
+            echo "::error::tag v$tag does not match VERSION $want — bump VERSION and its sources together (T-258)"
+            exit 1
+          fi
+          echo "tag v$tag == VERSION $want"
+
+      - name: Gate self-test
+        run: bash scripts/release/check-versions.test.sh
+  # ---------------------------------------------------------------------------
   # Linux x86_64: static musl backend → .deb + .rpm + .tar.gz
   # ---------------------------------------------------------------------------
   build-linux-x86_64:
     if: github.repository == 'yitzhakbg/AnkiTov'
+    needs: version-gate
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -126,6 +156,7 @@ jobs:
   # ---------------------------------------------------------------------------
   build-linux-aarch64:
     if: github.repository == 'yitzhakbg/AnkiTov'
+    needs: version-gate
     permissions:
       contents: read
     runs-on: ubuntu-24.04-arm

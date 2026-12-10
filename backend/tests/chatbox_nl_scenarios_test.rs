@@ -75,6 +75,7 @@ async fn test_teacher_plain_language_scenarios() {
             class_code: ActiveValue::Set(None),
             created_at: ActiveValue::Set(now),
             updated_at: ActiveValue::Set(now),
+            idle_secs: ActiveValue::NotSet,
         }
         .insert(&ctx.db)
         .await

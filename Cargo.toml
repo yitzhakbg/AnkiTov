@@ -5,7 +5,9 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.1.0"
+# T-258: the public-mirror template's workspace version tracks the product
+# line; asserted equal to the repo-root VERSION by scripts/release/check-versions.sh.
+version = "0.6.1"
 edition = "2021"
 license = "FSL-1.1-ALv2"
 repository = "https://github.com/ankitov/ankitov-core"

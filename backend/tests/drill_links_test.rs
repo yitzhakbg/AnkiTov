@@ -598,6 +598,7 @@ async fn seed_deck(
         package_file: package_file
             .map(|s| ActiveValue::Set(Some(s.to_string())))
             .unwrap_or(ActiveValue::NotSet),
+        imported_package: ActiveValue::NotSet,
         created_at: ActiveValue::Set(now),
         updated_at: ActiveValue::Set(now),
     };

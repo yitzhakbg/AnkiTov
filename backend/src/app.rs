@@ -129,6 +129,10 @@ impl Hooks for App {
             .add_route(controllers::setup::routes())
             .add_route(controllers::telemetry::routes())
             .add_route(controllers::seats_stream::routes())
+            // Durable seat flow (2026-12-09): the student's own seat entry.
+            // JWT-gated by `require_auth_for_seat_actions` below — the
+            // management layer's path scope does not cover this prefix.
+            .add_route(controllers::seats::routes())
             .add_route(controllers::sync::routes())
             .add_route(controllers::management::decks::routes())
             .add_route(controllers::management::stats::routes())
@@ -156,6 +160,7 @@ impl Hooks for App {
 
     async fn after_routes(router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
         use crate::middleware::auth::require_auth_for_management;
+        use crate::middleware::auth::require_auth_for_seat_actions;
         use axum::routing::{get, post};
         use axum::Router;
 
@@ -295,6 +300,16 @@ impl Hooks for App {
             .layer(axum::middleware::from_fn_with_state(
                 ctx.db.clone(),
                 require_auth_for_management,
+            ))
+            // Durable seat flow (2026-12-09): the student seat entry is NOT
+            // under `/api/v1/management`, so the layer above never sees it.
+            // This gate enforces a valid session for `POST /api/v1/seats/start`
+            // (any role — the handler starts the CALLER's own seat) and passes
+            // every other path through, leaving the per-seat-token endpoints
+            // (`/seats/authz`, `/seats/heartbeat`) public as designed.
+            .layer(axum::middleware::from_fn_with_state(
+                ctx.db.clone(),
+                require_auth_for_seat_actions,
             ))
             // T-249b: enforcing CSP on every text/html response, with a
             // sha256 hash for each inline script/handler the dashboard ships.

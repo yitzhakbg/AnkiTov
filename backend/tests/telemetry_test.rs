@@ -61,6 +61,7 @@ async fn seed_visible_student(ctx: &loco_rs::app::AppContext, id: i64, username:
         class_code: ActiveValue::Set(None),
         created_at: ActiveValue::Set(now),
         updated_at: ActiveValue::Set(now),
+        idle_secs: ActiveValue::NotSet,
     })
     .exec(&ctx.db)
     .await

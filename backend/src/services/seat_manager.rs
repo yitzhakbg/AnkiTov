@@ -34,7 +34,8 @@
 //! | `ANKITOV_SEAT_BWRAP` | `bwrap` | bubblewrap binary |
 //! | `ANKITOV_SEAT_BASE_PORT` | `8100` | First Selkies stream port |
 //! | `ANKITOV_SEAT_MAX` | `64` | Concurrent seat cap |
-//! | `ANKITOV_SEAT_IDLE_SECS` | `300` | Idle seconds before a seat is reaped |
+//! | `ANKITOV_SEAT_IDLE_SECS` | `900` | Idle seconds before a full-tier seat is reaped (owner decision 2026-12-09: 300 → 900; a student reading a card must not be reaped mid-session). Per-class override via [`SeatLaunch::idle_secs`]. Preview seats use their own 120 s budget. |
+//! | `ANKITOV_SEAT_RESERVE` | `2` | Free-slot reserve for the capacity-pressure rule (2026-12-09): while free slots exceed this, only seats past their full idle budget are reaped; at or below it, full seats idle > 120 s yield oldest-first (§3.3 of `specs/design/2026-12-09-durable-seat-flow.md`). |
 //! | `ANKITOV_SEAT_RUNTIME_DIR` | `/srv/ankitov-seat/runtime` | Per-seat writable scratch root (s6 service dirs) + the `seat.pid` files the boot-time orphan reconcile scans (T-220) |
 //! | `ANKITOV_BACKEND_URL` | `http://127.0.0.1:5150` | Told to the seat for telemetry |
 //! | `ANKITOV_PUBLIC_URL` | `http://127.0.0.1` | Public base URL the browser-facing `stream_url` is built from (e.g. `https://practice.ankitov.com`); the reverse proxy terminates TLS and routes `/seat/<port>/` to the seat |
@@ -57,8 +58,15 @@ use crate::services::deck_paths;
 const REAP_CHECK: Duration = Duration::from_secs(30);
 
 /// Preview-tier idle budget (T-215): anonymous drill seats reap faster
-/// than the manager default (300 s) so scratch collections don't linger.
+/// than the manager default (900 s) so scratch collections don't linger.
 const PREVIEW_IDLE: Duration = Duration::from_secs(120);
+
+/// Capacity-pressure yield threshold (owner decision 2026-12-09, §3.3 of
+/// `specs/design/2026-12-09-durable-seat-flow.md`): a full-tier seat idle
+/// longer than this is "yield-eligible" and gives its slot to a student
+/// who wants one — but only while free slots are at or below the reserve.
+/// With capacity to spare nothing reaps before its full 900 s budget.
+const SEAT_YIELD_IDLE: Duration = Duration::from_secs(120);
 
 /// A running seat.
 #[derive(Debug, Clone)]
@@ -134,13 +142,22 @@ pub struct SeatLaunch {
     pub packs: Option<String>,
     /// Seat tier (see [`SeatTier`]); default `Full`.
     pub tier: SeatTier,
+    /// Per-class idle override (seconds) for a FULL-tier seat — the caller
+    /// resolves it from `classes.idle_secs` (nullable) and falls back to
+    /// the manager default. Ignored for preview tier, which always reaps
+    /// at [`PREVIEW_IDLE`].
+    pub idle_secs: Option<u64>,
 }
 
 #[derive(Debug)]
 pub enum SeatError {
     NotConfigured(String),
     CapReached,
-    AlreadyRunning,
+    /// A start for this student is already in flight in another request
+    /// (double-click / retry while the first spawn is still staging).
+    /// Distinct from `CapReached`: the caller should retry shortly and will
+    /// then get the finished seat back (idempotent start).
+    Starting,
     NotFound,
     Spawn(String),
     Stop(String),
@@ -151,7 +168,7 @@ impl std::fmt::Display for SeatError {
         match self {
             Self::NotConfigured(r) => write!(f, "seat runtime not configured: {r}"),
             Self::CapReached => write!(f, "seat cap reached — no free slot"),
-            Self::AlreadyRunning => write!(f, "seat already running for this student"),
+            Self::Starting => write!(f, "seat is already starting for this student"),
             Self::NotFound => write!(f, "no running seat for this student"),
             Self::Spawn(e) => write!(f, "failed to spawn seat: {e}"),
             Self::Stop(e) => write!(f, "failed to stop seat: {e}"),
@@ -176,9 +193,18 @@ pub struct SeatManager {
     max_seats: usize,
     /// Concurrent preview-tier cap (drill seats; T-215).
     preview_max: usize,
+    /// Free-slot reserve for the capacity-pressure rule (§3.3): while free
+    /// slots exceed this, reaping honors full idle budgets only.
+    reserve: usize,
     idle_timeout: Duration,
     backend_url: String,
     seats: Mutex<HashMap<String, SeatRecord>>,
+    /// Students whose `start_seat` is staging right now. Prevents a second
+    /// concurrent request (double-click, retry after a lost response) from
+    /// spawning a duplicate sandbox for the same student: the idempotency
+    /// check in `start_seat` can only see seats that are already INSERTED,
+    /// and staging takes seconds.
+    starting: Mutex<std::collections::HashSet<String>>,
 }
 
 static MANAGER: OnceLock<SeatManager> = OnceLock::new();
@@ -226,10 +252,13 @@ impl SeatManager {
             base_port: env_u16("ANKITOV_SEAT_BASE_PORT", 8100),
             max_seats: env_u16("ANKITOV_SEAT_MAX", 64) as usize,
             preview_max: env_u16("ANKITOV_SEAT_PREVIEW_MAX", 4) as usize,
-            idle_timeout: Duration::from_secs(env_u16("ANKITOV_SEAT_IDLE_SECS", 300) as u64),
+            // 2026-12-09 durable-seat flow: 300 → 900 s (owner decision).
+            reserve: env_u16("ANKITOV_SEAT_RESERVE", 2) as usize,
+            idle_timeout: Duration::from_secs(env_u16("ANKITOV_SEAT_IDLE_SECS", 900) as u64),
             backend_url: std::env::var("ANKITOV_BACKEND_URL")
                 .unwrap_or_else(|_| "http://127.0.0.1:5150".to_string()),
             seats: Mutex::new(HashMap::new()),
+            starting: Mutex::new(std::collections::HashSet::new()),
         }
     }
 
@@ -261,6 +290,17 @@ impl SeatManager {
 
     /// Start (or return the already-running) seat for a student.
     ///
+    /// **Idempotent** (E1, `specs/design/2026-12-09-durable-seat-flow.md`):
+    /// if this student already has a live seat, the EXISTING record is
+    /// returned — same port, same pid, same current stream token — and the
+    /// idle clock is reset (a sign-in IS activity). A student reconnecting
+    /// from a reload, a second tab, or a second device therefore re-attaches
+    /// to their seat instead of being refused.
+    ///
+    /// Choices made for the returning request: launch parameters (deck,
+    /// packs, kiosk level, email) are NOT re-applied — the live sandbox
+    /// keeps what it booted with; changing them requires a stop+start.
+    ///
     /// All seat policy comes from the caller via [`SeatLaunch`] —
     /// SeatManager itself stays DB-free (same principle as the kiosk-level
     /// handoff, owner decision 2026-11-23). `None` deck/packs inherit the
@@ -281,11 +321,27 @@ impl SeatManager {
 
         self.reap_idle().await;
 
+        // E1: a live seat means "return it", not an error. Read under the
+        // lock, touch outside it (touch() takes the same lock).
+        let existing = self.lock().get(&safe).map(|r| r.info.clone());
+        if let Some(info) = existing {
+            self.touch(&safe);
+            tracing::info!(
+                "seat start is a no-op (already running): student={safe} port={} pid={}",
+                info.port,
+                info.pid
+            );
+            return Ok(info);
+        }
+
+        // Concurrent-start guard: staging takes seconds and the record only
+        // becomes visible at the END, so without this a double-click could
+        // spawn two sandboxes for one student. The guard is released by the
+        // `StartingGuard` when this function returns on ANY path.
+        let _starting = StartingGuard::acquire(self, &safe)?;
+
         {
             let seats = self.lock();
-            if seats.contains_key(&safe) {
-                return Err(SeatError::AlreadyRunning);
-            }
             if seats.len() >= self.max_seats {
                 return Err(SeatError::CapReached);
             }
@@ -346,6 +402,7 @@ impl SeatManager {
             port,
             gpu,
             &password,
+            &token,
             kiosk_level,
             launch.student_email.as_deref(),
             launch.deck.as_deref(),
@@ -382,11 +439,7 @@ impl SeatManager {
             SeatRecord {
                 info: info.clone(),
                 last_activity: Instant::now(),
-                idle_timeout: if preview {
-                    PREVIEW_IDLE
-                } else {
-                    self.idle_timeout
-                },
+                idle_timeout: effective_idle(preview, launch.idle_secs, self.idle_timeout),
             },
         );
         Ok(info)
@@ -434,8 +487,16 @@ impl SeatManager {
     }
 
     /// Stop seats idle beyond their own timeout (preview seats reap at
-    /// `PREVIEW_IDLE`, full seats at `ANKITOV_SEAT_IDLE_SECS`). Returns how
-    /// many were reaped.
+    /// `PREVIEW_IDLE`, full seats at their launch-resolved budget), then —
+    /// under capacity pressure — yield-eligible full seats (§3.3).
+    ///
+    /// Capacity-pressure rule (owner decision 2026-12-09): an idle seat
+    /// should surrender its slot to a student who wants one, but must not
+    /// die on a stopwatch while capacity is free. While `free > reserve`
+    /// only full-budget idle seats reap (the classic behavior); at or below
+    /// the reserve, full-tier seats idle past `SEAT_YIELD_IDLE` (120 s)
+    /// also reap, oldest `last_activity` first, until the reserve is
+    /// restored. Returns how many seats were reaped.
     pub async fn reap_idle(&self) -> usize {
         let mut seats = self.lock();
         let stale: Vec<String> = seats
@@ -457,6 +518,40 @@ impl SeatManager {
                 reaped += 1;
             }
         }
+
+        // §3.3 capacity pressure: only when the reserve is at risk.
+        let mut free = self.max_seats.saturating_sub(seats.len());
+        if free <= self.reserve {
+            let mut yieldable: Vec<(String, Instant)> = seats
+                .iter()
+                .filter(|(_, r)| !r.info.preview && r.last_activity.elapsed() > SEAT_YIELD_IDLE)
+                .map(|(k, r)| (k.clone(), r.last_activity))
+                .collect();
+            // Oldest activity yields first (LRU).
+            yieldable.sort_by_key(|(_, last)| *last);
+            for (id, _) in yieldable {
+                if free > self.reserve {
+                    break;
+                }
+                if let Some(rec) = seats.remove(&id) {
+                    wipe_preview_scratch(&rec.info, &self.runtime_root);
+                    let _ = std::fs::remove_file(pidfile_path(&self.runtime_root, &id));
+                    let _ = Command::new("kill")
+                        .arg("-TERM")
+                        .arg(rec.info.pid.to_string())
+                        .output();
+                    tracing::info!(
+                        "seat yielded (capacity pressure): student={} pid={} free={} reserve={}",
+                        id,
+                        rec.info.pid,
+                        free,
+                        self.reserve
+                    );
+                    free += 1;
+                    reaped += 1;
+                }
+            }
+        }
         reaped
     }
 
@@ -467,6 +562,23 @@ impl SeatManager {
             if let Some(rec) = self.lock().get_mut(&safe) {
                 rec.last_activity = Instant::now();
             }
+        }
+    }
+
+    /// Touch the seat bound to `port`, if one is live there.
+    ///
+    /// The durable-seat heartbeat (§3.2) authenticates on the per-seat stream
+    /// token, and the token↔port binding is resolved from this same table —
+    /// so the caller passes the port it proved and never needs to know a
+    /// student id. Returns whether a live seat was touched.
+    pub fn touch_port(&self, port: u16) -> bool {
+        let mut seats = self.lock();
+        match seats.values_mut().find(|r| r.info.port == port) {
+            Some(rec) => {
+                rec.last_activity = Instant::now();
+                true
+            }
+            None => false,
         }
     }
 
@@ -611,6 +723,12 @@ impl SeatManager {
         port: u16,
         gpu: bool,
         password: &str,
+        // Per-seat stream token, exported into the sandbox as
+        // `ANKITOV_SEAT_TOKEN`: the in-seat activity watcher (durable-seat
+        // flow §3.2) presents it to `GET /api/v1/seats/heartbeat`, which
+        // validates it exactly like the proxy authz path validates the
+        // browser cookie — the watcher needs no session credential.
+        token: &str,
         kiosk_level: i32,
         student_email: Option<&str>,
         deck: Option<&str>,
@@ -672,6 +790,11 @@ impl SeatManager {
             .env("ANKITOV_SEAT_PORT", port.to_string())
             .env("ANKITOV_SEAT_STUDENT", safe_id)
             .env("ANKITOV_BACKEND_URL", &self.backend_url)
+            // Per-seat stream token (durable-seat flow §3.2): the in-seat
+            // activity watcher posts it to /api/v1/seats/heartbeat so mouse/
+            // keyboard activity keeps the seat alive. Scoped to THIS seat's
+            // port — it grants nothing beyond the stream the student sees.
+            .env("ANKITOV_SEAT_TOKEN", token)
             // Selkies config refusals (EX_CONFIG 78) seen live 2026-11-23:
             // basic auth ON with no password env refuses to start (army
             // docker set PASSWD per container; seats inherit backend env),
@@ -782,6 +905,50 @@ impl SeatManager {
                 tracing::info!("seat reaped: student={id} pid={}", rec.info.pid);
             }
         }
+    }
+}
+
+/// RAII release of the in-flight start reservation held by [`SeatManager::start_seat`].
+///
+/// Deregisters on drop, so an early `?` return (bad config, cap reached,
+/// spawn failure) never wedges the student out of future starts.
+struct StartingGuard<'a> {
+    mgr: &'a SeatManager,
+    id: String,
+}
+
+impl<'a> StartingGuard<'a> {
+    fn acquire(mgr: &'a SeatManager, id: &str) -> Result<Self, SeatError> {
+        let mut starting = mgr.starting.lock().unwrap_or_else(|p| p.into_inner());
+        if !starting.insert(id.to_string()) {
+            return Err(SeatError::Starting);
+        }
+        Ok(Self {
+            mgr,
+            id: id.to_string(),
+        })
+    }
+}
+
+impl Drop for StartingGuard<'_> {
+    fn drop(&mut self) {
+        let mut starting = self.mgr.starting.lock().unwrap_or_else(|p| p.into_inner());
+        starting.remove(&self.id);
+    }
+}
+
+/// Idle budget for one seat record (E3): preview tier always reaps at
+/// [`PREVIEW_IDLE`]; a full-tier seat honors the caller's per-class override
+/// ([`SeatLaunch::idle_secs`]) and otherwise the manager default (900 s).
+/// `Some(0)` is treated as "no override" — a zero budget would reap a seat
+/// on the next tick, which no class should be able to configure by accident.
+fn effective_idle(preview: bool, launch_secs: Option<u64>, default: Duration) -> Duration {
+    if preview {
+        return PREVIEW_IDLE;
+    }
+    match launch_secs {
+        None | Some(0) => default,
+        Some(secs) => Duration::from_secs(secs),
     }
 }
 
@@ -1031,19 +1198,53 @@ mod tests {
         assert!(sanitize_student_id("a.b_c-9").is_some());
     }
 
-    #[test]
-    fn free_port_skips_used() {
-        let mgr = SeatManager {
-            rootfs: PathBuf::from("/srv/ankitov-seat/rootfs"),
-            runtime_root: PathBuf::from("/srv/ankitov-seat/runtime"),
+    /// A manager wired to temp paths, for tests that exercise table/policy
+    /// logic and never spawn a sandbox. `pid: 1` seats are "alive" on every
+    /// target (init/launchd), so the dead-pid branch never interferes.
+    fn test_manager(
+        max_seats: usize,
+        reserve: usize,
+        idle_secs: u64,
+        root: &std::path::Path,
+    ) -> SeatManager {
+        SeatManager {
+            rootfs: root.join("rootfs"),
+            runtime_root: root.join("runtime"),
             bwrap: "bwrap".into(),
             base_port: 8100,
-            max_seats: 64,
+            max_seats,
             preview_max: 4,
-            idle_timeout: Duration::from_secs(300),
+            reserve,
+            idle_timeout: Duration::from_secs(idle_secs),
             backend_url: "http://127.0.0.1:5150".into(),
             seats: Mutex::new(HashMap::new()),
-        };
+            starting: Mutex::new(std::collections::HashSet::new()),
+        }
+    }
+
+    fn seat_record(id: &str, port: u16, idle_ago: u64, budget_secs: u64) -> SeatRecord {
+        SeatRecord {
+            info: SeatInfo {
+                student_id: id.into(),
+                port,
+                // pid 1 is alive on every target — the idle branch decides.
+                pid: 1,
+                started_at: Instant::now() - Duration::from_secs(idle_ago),
+                gpu: false,
+                password: "p".into(),
+                token: format!("tok-{id}"),
+                kiosk_level: 1,
+                preview: false,
+            },
+            last_activity: Instant::now() - Duration::from_secs(idle_ago),
+            idle_timeout: Duration::from_secs(budget_secs),
+        }
+    }
+
+    #[test]
+    fn free_port_skips_used() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-freeport-test");
+        let mgr = test_manager(64, 2, 900, &tmp);
         let mut seats = HashMap::new();
         let mk = |port: u16| SeatRecord {
             info: SeatInfo {
@@ -1198,6 +1399,7 @@ mod tests {
             student_email: Some("drill-test@drill.local".into()),
             deck: Some("D".into()),
             packs: Some("p.apkg".into()),
+            idle_secs: None,
         };
         match mgr.start_seat("drill-captest-aa01", &preview).await {
             Err(SeatError::CapReached) => {}
@@ -1329,6 +1531,210 @@ mod tests {
         // Cleanup the sleeper so the test leaks nothing.
         let _ = child.kill();
         let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    // ── E1 durable-seat flow: idempotent start ──────────────────────────
+
+    /// E1: starting a student who already has a live seat returns THAT seat
+    /// — same port, pid and stream token — instead of an error, and counts
+    /// the request as activity so a just-signed-in student is not reaped
+    /// under them. No sandbox is spawned on this path (the fixture rootfs
+    /// does not exist; a spawn attempt would fail with Spawn, not Ok).
+    #[tokio::test]
+    #[serial]
+    async fn start_seat_returns_the_live_seat_instead_of_erroring() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-idempotent-start");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mgr = test_manager(64, 2, 900, &tmp);
+        // Idle 600 s with a 900 s budget: must survive the pre-start reap.
+        mgr.lock()
+            .insert("student-1".into(), seat_record("student-1", 8107, 600, 900));
+
+        let launch = SeatLaunch {
+            tier: SeatTier::Full,
+            kiosk_level: 2,
+            ..SeatLaunch::default()
+        };
+        let info = mgr
+            .start_seat("student-1", &launch)
+            .await
+            .expect("a live seat must be returned, not refused");
+        assert_eq!(info.port, 8107, "same seat port");
+        assert_eq!(info.pid, 1, "same sandbox pid");
+        assert_eq!(info.token, "tok-student-1", "same current stream token");
+
+        // The start counts as activity: the idle clock was reset.
+        let seats = mgr.lock();
+        let rec = seats.get("student-1").expect("seat still registered");
+        assert!(
+            rec.last_activity.elapsed() < Duration::from_secs(5),
+            "start must touch the seat (activity reset)"
+        );
+        assert_eq!(
+            seats.len(),
+            1,
+            "no second record — start is idempotent, not additive"
+        );
+        drop(seats);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// E1 guard: while one request is staging a student's seat, a second
+    /// concurrent request is told to retry (`Starting`) instead of racing a
+    /// duplicate sandbox into existence.
+    #[tokio::test]
+    #[serial]
+    async fn start_seat_rejects_a_concurrent_start_while_staging() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-starting-guard");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mgr = test_manager(64, 2, 900, &tmp);
+        // Simulate the first request being mid-stage.
+        mgr.starting
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert("student-2".into());
+
+        match mgr.start_seat("student-2", &SeatLaunch::default()).await {
+            Err(SeatError::Starting) => {}
+            other => panic!("concurrent start must be retryable, got {other:?}"),
+        }
+        // The failed attempt must NOT release the in-flight reservation
+        // held by the first request.
+        assert!(mgr
+            .starting
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains("student-2"));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// E3: preview tier always reaps at 120 s; a full seat honors a
+    /// per-class override, ignores `Some(0)`, and otherwise falls back to
+    /// the 900 s default.
+    #[test]
+    fn effective_idle_honours_per_class_override() {
+        let default = Duration::from_secs(900);
+        assert_eq!(effective_idle(true, Some(60), default), PREVIEW_IDLE);
+        assert_eq!(effective_idle(false, None, default), default);
+        assert_eq!(
+            effective_idle(false, Some(0), default),
+            default,
+            "a zero override must never reap a seat on the next tick"
+        );
+        assert_eq!(
+            effective_idle(false, Some(1200), default),
+            Duration::from_secs(1200)
+        );
+    }
+
+    // ── E4 capacity-pressure LRU (§3.3) ────────────────────────────────
+
+    /// At low load nothing reaps before its full budget, and past the full
+    /// budget the seat goes (the classic path stays intact).
+    #[tokio::test]
+    #[serial]
+    async fn reap_idle_low_load_keeps_seats_until_full_budget() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-reap-lowload");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mgr = test_manager(64, 2, 900, &tmp);
+        mgr.lock()
+            .insert("student-a".into(), seat_record("student-a", 8100, 800, 900));
+        assert_eq!(
+            mgr.reap_idle().await,
+            0,
+            "800 s idle with 63 free slots must NOT reap"
+        );
+        assert!(mgr.lock().contains_key("student-a"));
+
+        // Same seat, now past its 900 s budget.
+        mgr.lock().insert(
+            "student-a".into(),
+            seat_record("student-a", 8100, 1000, 900),
+        );
+        assert_eq!(mgr.reap_idle().await, 1, "past the full budget it reaps");
+        assert!(!mgr.lock().contains_key("student-a"));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// Under capacity pressure (free ≤ reserve) an idle >120 s full seat
+    /// yields — oldest activity first — and only until the reserve is
+    /// restored; a fresh seat is never taken.
+    #[tokio::test]
+    #[serial]
+    async fn reap_idle_pressure_yields_oldest_full_seat_only() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-reap-pressure");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        // cap 4 − 2 live = 2 free ≤ reserve 2 → pressure. One yield makes
+        // free 3 > reserve, which must stop the loop.
+        let mgr = test_manager(4, 2, 900, &tmp);
+        {
+            let mut seats = mgr.lock();
+            // Oldest is yield-eligible (>120 s, under its 900 s budget).
+            seats.insert(
+                "student-old".into(),
+                seat_record("student-old", 8100, 400, 900),
+            );
+            // A fresh seat is NOT yield-eligible — it must survive even
+            // while the reserve is short.
+            seats.insert(
+                "student-fresh".into(),
+                seat_record("student-fresh", 8101, 10, 900),
+            );
+        }
+        assert_eq!(
+            mgr.reap_idle().await,
+            1,
+            "one yield restores free to 3 > reserve 2"
+        );
+        {
+            let seats = mgr.lock();
+            assert!(
+                !seats.contains_key("student-old"),
+                "the only yield-eligible seat must go"
+            );
+            assert!(
+                seats.contains_key("student-fresh"),
+                "a seat idle 10 s is never yield-eligible"
+            );
+            drop(seats);
+        }
+
+        // Still short after the first yield: two yield-eligible seats at
+        // cap 4 must BOTH go before free (4−1=3) exceeds reserve 2.
+        std::fs::create_dir_all(&tmp).unwrap();
+        {
+            let mut seats = mgr.lock();
+            seats.insert(
+                "student-old".into(),
+                seat_record("student-old", 8100, 400, 900),
+            );
+            seats.insert(
+                "student-new".into(),
+                seat_record("student-new", 8102, 200, 900),
+            );
+            seats.insert(
+                "student-fresh".into(),
+                seat_record("student-fresh", 8103, 10, 900),
+            );
+        }
+        assert_eq!(
+            mgr.reap_idle().await,
+            2,
+            "the loop reaps until free exceeds the reserve, not just once"
+        );
+        let seats = mgr.lock();
+        assert!(!seats.contains_key("student-old"), "oldest goes first");
+        assert!(
+            !seats.contains_key("student-new"),
+            "second yield-eligible seat goes because one yield left free == reserve"
+        );
+        assert!(seats.contains_key("student-fresh"));
+        drop(seats);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

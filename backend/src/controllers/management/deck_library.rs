@@ -23,8 +23,11 @@
 //!    Idempotent **per caller**: re-importing a package you already own
 //!    returns your record. The Anki collection is shared, so a package
 //!    imported by another teacher is adopted — a caller-owned metadata row
-//!    is registered without re-running `importPackage`, and the caller never
-//!    sees the other owner's deck id.
+//!    is registered without re-running `importPackage`. Adoption keys on the
+//!    `decks.imported_package` provenance marker (written only here, never
+//!    accepted from a payload) and derives the row's facts from the package
+//!    file and seed manifest, so no other owner's row id or metadata is ever
+//!    exposed.
 //!
 //! ## Safety
 //!
@@ -52,13 +55,25 @@ const TAG: &str = "Management Console";
 use crate::services::deck_paths::{seed_packages_dir, valid_package_name};
 use crate::services::scope;
 
-/// Does this deck row already cover the given library package? Rows written
-/// by the library carry the package name in their description; older manual
-/// imports fall back to the expected title match.
-fn covers_package(deck: &deck_entity::Model, name: &str, expected_name: &str) -> bool {
+/// Provenance marker written by this module: the row was created by importing
+/// exactly this library package. Only the import path sets it (never a request
+/// payload), so it cannot be planted by a caller — which makes it the only
+/// trustworthy "already in the shared collection" signal (T-248 S2d
+/// follow-up).
+fn has_library_provenance(deck: &deck_entity::Model, package: &str) -> bool {
+    deck.imported_package.as_deref() == Some(package)
+}
+
+/// Legacy (pre-`imported_package`) "already imported" heuristic: rows written
+/// before the provenance column carry the package name in their description,
+/// or their name equals the expected deck title. Kept for the display-only
+/// `imported` flag and for a caller's **own** pre-migration row — never as
+/// cross-owner adoption evidence, because a caller can plant such a row
+/// through the probe write path.
+fn covers_package_legacy(deck: &deck_entity::Model, package: &str, expected_name: &str) -> bool {
     deck.description
         .as_deref()
-        .map(|desc| desc.contains(name))
+        .map(|desc| desc.contains(package))
         .unwrap_or(false)
         || deck.name == expected_name
 }
@@ -232,15 +247,12 @@ pub(crate) async fn available_decks(ctx: &AppContext) -> Result<Vec<AvailableDec
             .and_then(|m| m.title.clone())
             .unwrap_or_else(|| friendly_deck_name(&stem));
         let card_count = meta.and_then(|m| m.card_count);
-        // Imported = a registered deck carries this package's marker in its
-        // description, or its name matches the expected deck title/stem.
+        // Imported = a registered deck carries this package's provenance, or
+        // (display-only, pre-migration rows) its description/name looks like
+        // this package. Nothing is copied from these rows — the flag only
+        // drives the "already imported" badge.
         let imported = existing.iter().any(|d| {
-            d.description
-                .as_deref()
-                .map(|desc| desc.contains(&package))
-                .unwrap_or(false)
-                || d.name == name
-                || d.name == stem
+            has_library_provenance(d, &package) || covers_package_legacy(d, &package, &name)
         });
         entries.push(AvailableDeck {
             package,
@@ -315,11 +327,14 @@ pub async fn import_available_deck(
     let owner = scope::owner_id(&user);
 
     // Per-caller idempotency: re-importing a package you already own returns
-    // your own record (never another owner's id).
-    if let Some(own) = all_decks
-        .iter()
-        .find(|d| d.uploaded_by == owner && covers_package(d, &name, &expected_name))
-    {
+    // your own record (never another owner's id). A caller's own pre-migration
+    // row (no provenance column) still resolves via the legacy text match.
+    if let Some(own) = all_decks.iter().find(|d| {
+        d.uploaded_by == owner
+            && (has_library_provenance(d, &name)
+                || (d.imported_package.is_none()
+                    && covers_package_legacy(d, &name, &expected_name)))
+    }) {
         return format::json(DeckInfo {
             id: own.id.to_string(),
             name: own.name.clone(),
@@ -332,28 +347,34 @@ pub async fn import_available_deck(
     }
 
     // The collection is shared (one Anki instance serves every teacher), so
-    // the package may already be imported under another owner. Adopt it:
-    // register a caller-owned metadata row from the existing record's facts
-    // and leave AnkiConnect alone — no second `importPackage`, no duplicate
-    // cards, and no leakage of the other owner's row id.
-    if let Some(source) = all_decks
-        .iter()
-        .find(|d| covers_package(d, &name, &expected_name))
-    {
+    // the package may already be imported under another owner. Adopt it ONLY
+    // on library provenance (`imported_package`), never on text that a caller
+    // could plant. The adopted row's facts are derived from the package
+    // itself (checksum + size from the file on disk, card count from the seed
+    // manifest) — nothing is copied out of the other owner's row.
+    if let Some(source) = all_decks.iter().find(|d| has_library_provenance(d, &name)) {
+        let file_data = std::fs::read(&path).map_err(|e| {
+            tracing::error!("deck library adoption read {:?} failed: {:?}", path, e);
+            loco_rs::Error::InternalServerError
+        })?;
+        let checksum = hex::encode(Sha256::digest(&file_data));
+        let file_size = file_data.len() as i64;
+        let card_count = manifest.get(&name).and_then(|m| m.card_count).unwrap_or(0) as i32;
         let now_ts = chrono::Utc::now().timestamp();
         let adopted = deck_entity::ActiveModel {
             id: ActiveValue::NotSet,
-            name: Set(source.name.clone()),
+            name: Set(expected_name.clone()),
             description: Set(Some(format!("Imported from deck library ({name})"))),
-            card_count: Set(source.card_count),
-            file_size_bytes: Set(source.file_size_bytes),
-            checksum_sha256: Set(source.checksum_sha256.clone()),
+            card_count: Set(card_count),
+            file_size_bytes: Set(file_size),
+            checksum_sha256: Set(checksum),
             uploaded_by: Set(owner.clone()),
             created_at: Set(now_ts),
             updated_at: Set(now_ts),
             // A new row starts unbound: `track_id` is per-owner state (S2e).
             track_id: ActiveValue::NotSet,
             package_file: ActiveValue::NotSet,
+            imported_package: Set(Some(name.clone())),
         }
         .insert(&ctx.db)
         .await
@@ -507,6 +528,8 @@ pub async fn import_available_deck(
         // Seed packages resolve by name against the seed library at seat
         // spawn — no persisted-file record (T-234).
         package_file: ActiveValue::NotSet,
+        // Library provenance: this row was created by importing this package.
+        imported_package: Set(Some(name.clone())),
     }
     .insert(&ctx.db)
     .await

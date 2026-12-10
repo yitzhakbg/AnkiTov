@@ -459,6 +459,7 @@ async fn test_chatbox_queries_with_actions() {
             class_code: ActiveValue::Set(None),
             created_at: ActiveValue::Set(now),
             updated_at: ActiveValue::Set(now),
+            idle_secs: ActiveValue::NotSet,
         }
         .insert(&ctx.db)
         .await
