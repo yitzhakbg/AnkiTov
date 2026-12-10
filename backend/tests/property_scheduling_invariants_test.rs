@@ -1,10 +1,24 @@
-//! T-115 — property-based scheduling invariants (proptest).
+//! T-115 — property-based scheduling invariants (proptest), re-anchored on
+//! the fsrs-rs production path.
 //!
-//! Extends `property_fsrs_sort_test.rs` (which covers INVARIANT I on
-//! `compute_approximate_recall` alone) to the DB-bound invariants L/M/N/O,
-//! determinism (K) and cross-domain independence (J) over **synthetic
-//! review histories**, plus FSRS recall/interval bounds and card-pair
-//! interference mixing (capsule slicing, IMP-18 presence guarantee).
+//! Before T-260c these properties drove `compute_approximate_recall` (the
+//! in-house half-life model) and `fetch_and_sort` (the in-house entry point).
+//! Owner ruling D12 retired both: FSRS-6 retrievability via `fsrs-rs` is the
+//! sole production scorer, so every property here now exercises
+//! [`fetch_and_sort_fsrs`] — the same `query_due_cards` → `recall` →
+//! `rank_and_sort` pipeline that [`fetch_and_sort_cached`] runs in production,
+//! with memory states supplied by the test instead of derived from a revlog.
+//!
+//! Keeping the state injection explicit is deliberate: it makes recall a
+//! function of the *injected* FSRS parameters, so invariant I (urgency order)
+//! and invariant J (cross-track independence) still have something non-trivial
+//! to check. The cache-aside derivation layer (`ensure_states`) is covered by
+//! `fsrs_state_persistence_test.rs`, not here.
+//!
+//! Invariants covered: L (due filter), M (empty tags), N (track counts),
+//! K (determinism), I (NaN-free, ascending recall, bounds), J (cross-domain
+//! independence), O (missing DB). Recall monotonicity in elapsed time moved to
+//! `property_fsrs_sort_test.rs`, where it lives next to the model properties.
 //!
 //! Invariant source of truth: `specs/audits/fsrs-sort-invariants.txt`.
 //!
@@ -13,10 +27,11 @@
 //! state transitions per property).
 
 use backend::services::capsule_slicer::{compute_capsule_size, slice_capsule};
-use backend::services::fsrs_sort::{compute_approximate_recall, fetch_and_sort};
+use backend::services::fsrs_sort::{fetch_and_sort_cached, fetch_and_sort_fsrs, FsrsSortError};
+use backend::services::fsrs_state::{DerivedState, StateSource};
 use proptest::prelude::*;
 use rusqlite::Connection;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use tempfile::TempDir;
 
 // ---------------------------------------------------------------------------
@@ -104,6 +119,55 @@ fn build_collection(crt: i64, cards: &[CardSpec]) -> TempDir {
         .expect("insert card");
     }
     dir
+}
+
+/// Open a synthetic collection read-only the way the service does, run the
+/// production ranking pipeline over it with injected memory states, and return
+/// the full result.
+fn rank(
+    dir: &TempDir,
+    tags: &[String],
+    states: &HashMap<i64, DerivedState>,
+) -> Result<backend::services::fsrs_sort::SortResult, FsrsSortError> {
+    let path = dir.path().join("collection.anki2");
+    let conn = Connection::open(&path).expect("reopen synthetic collection");
+    let result = fetch_and_sort_fsrs(&conn, tags, 30, states);
+    drop(conn);
+    result
+}
+
+/// Deterministic, varied memory state per card.
+///
+/// `last_review_secs: None` makes elapsed time a day-precision function of
+/// `due`/`ivl` (`elapsed = overdue + ivl`), so recall never depends on the
+/// wall clock — the reason these properties can assert exact equality across
+/// calls. Stability and difficulty are derived from the card spec so recalls
+/// genuinely spread out instead of collapsing into one tie.
+fn injected_states(cards: &[CardSpec]) -> HashMap<i64, DerivedState> {
+    cards
+        .iter()
+        .map(|(id, _tags, ivl, _ctype, due, _queue)| {
+            (
+                *id,
+                DerivedState {
+                    stability: 1.0 + ivl.rem_euclid(1_000) as f64,
+                    difficulty: 1.0 + due.rem_euclid(9) as f64,
+                    last_review_secs: None,
+                    revlog_head: Some(1),
+                    source: StateSource::Revlog,
+                },
+            )
+        })
+        .collect()
+}
+
+/// Map `card_id → approximate_recall` for a ranked result.
+fn recalls_by_id(result: &backend::services::fsrs_sort::SortResult) -> HashMap<i64, f64> {
+    result
+        .ranked
+        .iter()
+        .map(|c| (c.card_id, c.approximate_recall))
+        .collect()
 }
 
 /// The collection creation date used by the generator: 100 days ago, so
@@ -208,14 +272,13 @@ fn expected_admitted(cards: &[CardSpec], tags: &[String]) -> BTreeSet<i64> {
 proptest! {
     #[test]
     fn due_filter_matches_spec(cards in card_vec_strategy(0, 40)) {
-        let crt = synthetic_crt();
-        let dir = build_collection(crt, &cards);
-        let path = dir.path().join("collection.anki2");
+        let dir = build_collection(synthetic_crt(), &cards);
+        let tags = vec!["alpha".to_string(), "beta".to_string()];
 
-        let result = fetch_and_sort(&path, &["alpha".to_string(), "beta".to_string()], 30)
-            .expect("fetch_and_sort on synthetic collection");
+        // States are irrelevant to admission — the filter runs first.
+        let result = rank(&dir, &tags, &HashMap::new()).expect("ranking pipeline");
         let got: BTreeSet<i64> = result.ranked.iter().map(|c| c.card_id).collect();
-        let want = expected_admitted(&cards, &["alpha".to_string(), "beta".to_string()]);
+        let want = expected_admitted(&cards, &tags);
         prop_assert_eq!(got, want, "admitted set diverges from the L predicate");
     }
 }
@@ -229,15 +292,18 @@ proptest! {
     fn empty_tags_short_circuits(cards in card_vec_strategy(1, 20)) {
         let dir = build_collection(synthetic_crt(), &cards);
 
-        // Existing file: empty tags → Ok, empty, no panic.
-        let result = fetch_and_sort(dir.path().join("collection.anki2"), &[], 30)
-            .expect("empty tags must be Ok");
+        // Existing collection: empty tags → Ok, empty, no panic.
+        let result = rank(&dir, &[], &HashMap::new()).expect("empty tags must be Ok");
         prop_assert!(result.ranked.is_empty());
         prop_assert!(result.track_counts.is_empty());
 
-        // Even a nonexistent path must short-circuit before any file I/O.
-        let missing = fetch_and_sort("/nonexistent/t115/missing.anki2", &[], 30);
-        prop_assert!(missing.is_ok(), "empty tags must not touch the filesystem");
+        // Stronger form of "no file I/O": a connection with NO schema at all
+        // must still return Ok/empty. Reaching `snapshot_ctx` would fail with
+        // "no such table: col", so this fails loudly if the short-circuit ever
+        // moves below the first query.
+        let bare = Connection::open_in_memory().expect("bare connection");
+        let missing = fetch_and_sort_fsrs(&bare, &[], 30, &HashMap::new());
+        prop_assert!(missing.is_ok(), "empty tags must short-circuit before any query");
         prop_assert!(missing.unwrap().ranked.is_empty());
     }
 }
@@ -246,13 +312,47 @@ proptest! {
 // INVARIANT O — missing database → CannotOpen, never panic
 // ---------------------------------------------------------------------------
 
-proptest! {
-    #[test]
-    fn missing_db_is_cannot_open(tags in prop::collection::vec("[a-z]{3,8}", 1..4)) {
-        let result = fetch_and_sort("/nonexistent/t115/missing.anki2", &tags, 30);
+/// A migrated in-memory backend DB. `fetch_and_sort_cached` needs one in its
+/// signature even though a missing collection fails before it is touched.
+async fn fresh_db() -> sea_orm::DatabaseConnection {
+    use sea_orm_migration::MigratorTrait;
+    let db = sea_orm::Database::connect("sqlite::memory:")
+        .await
+        .expect("connect");
+    backend::migrations::Migrator::up(&db, None)
+        .await
+        .expect("migrate");
+    db
+}
+
+/// Not a proptest: the tags cannot influence whether the file opens, and one
+/// migrated DB per case would dominate the run. Every tag shape below must
+/// surface as `CannotOpen` — never a panic, never a different variant.
+#[tokio::test]
+async fn missing_db_is_cannot_open() {
+    let db = fresh_db().await;
+    let tag_sets: Vec<Vec<String>> = vec![
+        vec!["alpha".to_string()],
+        vec!["alpha".to_string(), "beta".to_string(), "gamma".to_string()],
+        vec!["math::fractions".to_string()],
+        vec!["x".to_string(), "y".to_string()],
+    ];
+    for tags in tag_sets {
+        let result = fetch_and_sort_cached(
+            &db,
+            "student-property",
+            "/nonexistent/t115/missing.anki2",
+            &tags,
+            30,
+        )
+        .await;
         match result {
-            Err(backend::services::fsrs_sort::FsrsSortError::CannotOpen(_, _)) => {}
-            other => prop_assert!(false, "expected CannotOpen, got {:?}", other.map(|r| r.ranked.len())),
+            Err(FsrsSortError::CannotOpen(_, _)) => {}
+            other => panic!(
+                "expected CannotOpen for tags {:?}, got {:?}",
+                tags,
+                other.map(|r| r.ranked.len())
+            ),
         }
     }
 }
@@ -265,11 +365,11 @@ proptest! {
     #[test]
     fn deterministic_urgency_ordered_tie_broken(cards in card_vec_strategy(2, 40)) {
         let dir = build_collection(synthetic_crt(), &cards);
-        let path = dir.path().join("collection.anki2");
         let tags = vec!["alpha".to_string(), "beta".to_string(), "gamma".to_string()];
+        let states = injected_states(&cards);
 
-        let a = fetch_and_sort(&path, &tags, 30).expect("first run");
-        let b = fetch_and_sort(&path, &tags, 30).expect("second run");
+        let a = rank(&dir, &tags, &states).expect("first run");
+        let b = rank(&dir, &tags, &states).expect("second run");
 
         // K — identical order across runs.
         let ids_a: Vec<i64> = a.ranked.iter().map(|c| c.card_id).collect();
@@ -279,10 +379,10 @@ proptest! {
         // I — ascending recall; exactly-equal recalls tie-broken by
         // overdue desc, then card id asc. A "tie" is EXACT equality —
         // the production sort compares with `partial_cmp`, so distinct
-        // tiny recalls (e.g. 0.0 vs 1.4e-201 from ivl=0 vs ivl=31 at
-        // ~20k days overdue) are legitimately ordered by recall, not
-        // by the tie-break chain. Epsilon-proximity here misclassified
-        // those as ties (regression: cards [(1000,…,31,…), (1001,…,0,…)]).
+        // tiny recalls (e.g. 0.0 vs 1.4e-201 from two different FSRS
+        // states) are legitimately ordered by recall, not by the
+        // tie-break chain. Epsilon-proximity here misclassified those as
+        // ties (regression: cards [(1000,…,31,…), (1001,…,0,…)]).
         for w in a.ranked.windows(2) {
             prop_assert!(
                 !w[0].approximate_recall.is_nan() && !w[1].approximate_recall.is_nan(),
@@ -307,6 +407,32 @@ proptest! {
 }
 
 // ---------------------------------------------------------------------------
+// INVARIANT I — every ranked recall is a probability
+// ---------------------------------------------------------------------------
+
+proptest! {
+    #[test]
+    fn ranked_recalls_are_probabilities(cards in card_vec_strategy(1, 40)) {
+        let dir = build_collection(synthetic_crt(), &cards);
+        let tags = vec!["alpha".to_string(), "beta".to_string(), "gamma".to_string()];
+        let states = injected_states(&cards);
+
+        let result = rank(&dir, &tags, &states).expect("ranking pipeline");
+        for card in &result.ranked {
+            prop_assert!(
+                card.approximate_recall.is_finite(),
+                "non-finite recall for card {}", card.card_id
+            );
+            prop_assert!(
+                (0.0..=1.0).contains(&card.approximate_recall),
+                "recall {} outside [0,1] for card {}",
+                card.approximate_recall, card.card_id
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // INVARIANT N — track counts consistent with the ranked set
 // ---------------------------------------------------------------------------
 
@@ -314,17 +440,17 @@ proptest! {
     #[test]
     fn track_counts_match_truth(cards in card_vec_strategy(1, 40)) {
         let dir = build_collection(synthetic_crt(), &cards);
-        let path = dir.path().join("collection.anki2");
         let tags = vec!["alpha".to_string(), "beta".to_string()];
+        let states = injected_states(&cards);
 
-        let result = fetch_and_sort(&path, &tags, 30).expect("fetch_and_sort");
+        let result = rank(&dir, &tags, &states).expect("ranking pipeline");
 
         let total: usize = result.track_counts.values().sum();
         prop_assert_eq!(total, result.ranked.len(), "track_counts sum != ranked.len()");
 
         // Per-tag ground truth from the specs.
         let want = expected_admitted(&cards, &["alpha".to_string(), "beta".to_string()]);
-        let mut per_tag: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut per_tag: HashMap<String, usize> = HashMap::new();
         for (id, note_tags, ..) in &cards {
             if want.contains(id) {
                 let matched = ["alpha", "beta"]
@@ -355,6 +481,7 @@ proptest! {
     ) {
         // Card A (alpha) and card B (beta). Mutating A's scheduling state
         // must never change B's recall VALUE (J: no cross-track leakage).
+        // `injected_states` is clock-free, so the comparison is exact.
         let base = vec![
             (1001i64, "alpha".to_string(), a_ivl, 2i64, a_due, 2i64),
             (1002i64, "beta".to_string(), b_ivl, 2, b_due, 2),
@@ -363,56 +490,21 @@ proptest! {
             (1001i64, "alpha".to_string(), 36500 - a_ivl, 2, 80 - a_due, 2),
             (1002i64, "beta".to_string(), b_ivl, 2, b_due, 2),
         ];
+        let states_base = injected_states(&base);
+        let states_mutated = injected_states(&mutated);
 
         let dir_a = build_collection(synthetic_crt(), &base);
         let dir_b = build_collection(synthetic_crt(), &mutated);
+        let beta = vec!["beta".to_string()];
 
-        let ra = fetch_and_sort(dir_a.path().join("collection.anki2"), &["beta".to_string()], 30)
-            .expect("base run");
-        let rb = fetch_and_sort(dir_b.path().join("collection.anki2"), &["beta".to_string()], 30)
-            .expect("mutated run");
+        let ra = rank(&dir_a, &beta, &states_base).expect("base run");
+        let rb = rank(&dir_b, &beta, &states_mutated).expect("mutated run");
 
         prop_assert_eq!(
-            ra.ranked.iter().map(|c| c.approximate_recall).collect::<Vec<_>>(),
-            rb.ranked.iter().map(|c| c.approximate_recall).collect::<Vec<_>>(),
+            recalls_by_id(&ra).get(&1002).copied(),
+            recalls_by_id(&rb).get(&1002).copied(),
             "mutating card A changed card B's recall"
         );
-    }
-}
-
-// ---------------------------------------------------------------------------
-// FSRS recall bounds + monotonicity over synthetic histories
-// ---------------------------------------------------------------------------
-
-proptest! {
-    #[test]
-    fn recall_bounds_and_monotonicity(
-        overdue in -100i32..=1000,
-        ivl in 0i64..=36500,
-        overdue2 in -100i32..=1000,
-        ivl2 in 0i64..=36500,
-    ) {
-        let r = compute_approximate_recall(overdue, ivl);
-        prop_assert!(r.is_finite(), "non-finite recall");
-        prop_assert!((0.0..=1.0).contains(&r), "recall {r} out of [0,1]");
-        if overdue > 0 {
-            prop_assert!(r <= 0.90, "due-card recall {r} above the 0.90 base");
-            prop_assert!(r > 0.0, "due-card recall must be positive");
-        } else {
-            prop_assert_eq!(r, 0.95, "not-due recall must be the 0.95 base");
-        }
-
-        // Monotonic non-increasing in overdue (fixed ivl).
-        let r2 = compute_approximate_recall(overdue2, ivl);
-        if overdue <= overdue2 {
-            prop_assert!(r >= r2, "recall increased with overdue: {r} -> {r2}");
-        }
-
-        // Monotonic non-decreasing in ivl (fixed positive overdue).
-        if overdue > 0 && ivl <= ivl2 {
-            let r3 = compute_approximate_recall(overdue, ivl2);
-            prop_assert!(r <= r3, "recall decreased with interval: {r} -> {r3}");
-        }
     }
 }
 
@@ -476,7 +568,7 @@ proptest! {
         target in 0usize..=30,
     ) {
         // Track counts consistent with the ranked pool.
-        let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut counts: HashMap<String, usize> = HashMap::new();
         for (_, tag) in &ranked {
             *counts.entry(tag.clone()).or_insert(0) += 1;
         }

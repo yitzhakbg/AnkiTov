@@ -1,9 +1,9 @@
 //! Schedule triage — B-0035 sporadic-continuity scheduler
 //! (spec `specs/design/2026-11-14-sporadic-continuity-scheduler.md`).
 //!
-//! Two moves, applied at session assembly in `capsule_generator` (which has a
-//! DB handle in BOTH scheduler branches, so the in-house rollback path stays
-//! behaviour-identical — spec §4):
+//! Two moves, applied at session assembly in `capsule_generator` (which holds
+//! a DB handle, so schedule triage shares the exact memory states the ranker
+//! uses — spec §4):
 //!
 //! **Move #1 — backlog triage (deferral overlay).** After the due set is
 //! ranked (R ascending) and the slicer has selected the session budget, the
@@ -60,8 +60,8 @@ pub const DEFAULT_FILL_R_MIN: f64 = 0.85;
 pub const DEFAULT_FILL_INTERVAL_FRACTION: f64 = 0.5;
 
 /// Env kill-switch: `ANKITOV_SCHEDULER_TRIAGE=off` disables both moves
-/// instantly (mirrors the `ANKITOV_SCHEDULER` pattern — unknown values are
-/// ignored, never an error).
+/// instantly (unknown values are ignored, never an error). Independent of the
+/// retired `ANKITOV_SCHEDULER` scheduler switch.
 pub const ENV_KILL_SWITCH: &str = "ANKITOV_SCHEDULER_TRIAGE";
 
 /// Reason stamped on deferral rows written by the backlog triage.
@@ -378,9 +378,9 @@ pub fn select_fill(
         .filter(|c| c.recall >= r_min && c.elapsed_days >= interval_fraction * c.ivl as f64)
         .collect();
 
-    // R descending; card_id ascending breaks ties deterministically. The
-    // in-house recall model returns a constant 0.95 for every not-yet-due
-    // card, so the tie-break is what makes the in-house fill order stable.
+    // R descending; card_id ascending breaks ties deterministically. Equal
+    // recall is common for not-yet-due cards scored near the sentinel, so the
+    // card_id tie-break is what makes the fill order stable.
     eligible.sort_by(|a, b| {
         b.recall
             .partial_cmp(&a.recall)
@@ -396,14 +396,14 @@ pub fn select_fill(
 }
 
 /// Query not-yet-due cards, derive their memory states (merged revlog +
-/// `web_review_log` — the same states both scheduler modes rank with), and
-/// select up to `shortfall` early-review fillers.
+/// `web_review_log` — the same states the ranker scores with), and select up
+/// to `shortfall` early-review fillers.
 ///
 /// The rusqlite connection is confined to a sync block and dropped before any
 /// `.await` (Send requirement, same pattern as `fetch_and_sort_cached`).
-/// `ensure_states` runs in BOTH scheduler modes: the interval-fraction gate
-/// must see web-reviewer answers on the in-house path too, or the two modes
-/// would diverge on which cards are fill-eligible (spec §4 parity).
+/// `ensure_states` runs on the fill path too: the interval-fraction gate must
+/// see web-reviewer answers, or fill-eligibility would diverge from ranking
+/// (spec §4 parity).
 pub(crate) async fn fill_session(
     db: &DatabaseConnection,
     student_id: &str,
@@ -428,7 +428,6 @@ pub(crate) async fn fill_session(
         return Ok(Vec::new());
     }
 
-    let mode = fsrs_sort::scheduler_mode();
     let states = fsrs_state::ensure_states(db, student_id, &mut snapshot).await?;
 
     let candidates: Vec<FillCandidate> = facts
@@ -438,26 +437,18 @@ pub(crate) async fn fill_session(
             // fraction — excluded (gate unprovable).
             let last_review_secs = states.get(&f.card_id)?.last_review_secs?;
 
-            let recall = match mode {
-                fsrs_sort::SchedulerMode::FsrsRs => fsrs_sort::fsrs_recall(
-                    &fsrs_sort::CardFacts {
-                        card_id: f.card_id,
-                        note_id: f.note_id,
-                        note_tags: f.note_tags.clone(),
-                        ivl: f.ivl,
-                        card_type: 2,
-                        due: f.due,
-                    },
-                    &ctx,
-                    &states,
-                ),
-                // In-house recall is constant 0.95 for not-yet-due cards
-                // (overdue_days <= 0 branch) — the card_id tie-break in
-                // `select_fill` provides the deterministic order.
-                fsrs_sort::SchedulerMode::InHouse => {
-                    fsrs_sort::compute_approximate_recall(-1, f.ivl)
-                }
-            };
+            let recall = fsrs_sort::fsrs_recall(
+                &fsrs_sort::CardFacts {
+                    card_id: f.card_id,
+                    note_id: f.note_id,
+                    note_tags: f.note_tags.clone(),
+                    ivl: f.ivl,
+                    card_type: 2,
+                    due: f.due,
+                },
+                &ctx,
+                &states,
+            );
 
             let elapsed_days = (ctx.now_secs - last_review_secs) as f64 / DAY_SECS;
             Some(FillCandidate {
@@ -699,7 +690,7 @@ mod tests {
             candidate(2, 0.95, 6.0, 10),
             candidate(7, 0.95, 6.0, 10),
         ];
-        // Equal recall (the in-house constant-0.95 case) → card_id ascending.
+        // Equal recall (sentinel-scored not-yet-due cards) → card_id ascending.
         let picked = select_fill(&candidates, 2, 0.85, 0.5);
         assert_eq!(picked, vec![2, 7]);
     }

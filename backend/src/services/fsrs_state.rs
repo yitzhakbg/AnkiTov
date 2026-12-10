@@ -23,8 +23,8 @@
 //!    consistent with the gate-test anchors).
 //!
 //! New cards (`type = 0`) are **not** derived or persisted: the ranking layer
-//! scores them with the new-card sentinel recall, identical to the in-house
-//! model's tier, so new-card ordering is the same under both schedulers.
+//! scores them with the new-card sentinel recall, keeping new-card ordering
+//! independent of the derived-state model parameters.
 //!
 //! ## Cache-aside refresh
 //!
@@ -76,8 +76,7 @@ pub const SOURCE_SM2: &str = "sm2";
 pub const SOURCE_FIRST_TRANSITION: &str = "first_transition";
 
 /// Desired retention used for SM-2 approximation and first-transition
-/// seeding. Matches the in-house model's 0.90 base recall and the FSRS
-/// default desired retention.
+/// seeding. Matches the FSRS default desired retention.
 pub const DESIRED_RETENTION: f32 = 0.9;
 
 /// Sane SM-2 ease-factor window (permille). Anki's default is 2500; anything

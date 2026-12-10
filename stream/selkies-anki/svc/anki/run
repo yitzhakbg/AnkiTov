@@ -161,8 +161,30 @@ col.close()
   fi
 done
 
-/opt/anki/python/bin/python3 -u /stream/boot.py -b /home/ubuntu/.local/share/Anki2 &
+# ── Diagnostics: keep a host-readable copy of Anki's stderr ────────────────
+# s6 routes the run script's own stderr to a log socket nobody can read from
+# outside the sandbox, and the in-app crash hook leaves crash.log at 0 bytes —
+# so a modal "Anki encountered a problem" was previously invisible to the
+# operator. AnkiData is bind-mounted to the host collection dir, so a file
+# under it is readable from the host (preview: data/collections/preview/<id>/).
+STDERR_LOG="$ANKI_DATA/anki-stderr.log"
+: > "$STDERR_LOG"
+
+/opt/anki/python/bin/python3 -u /stream/boot.py -b "$ANKI_DATA" 2>>"$STDERR_LOG" &
 ANKI=$!
+
+# Diagnostics: every 15 s, dump the X root window tree into STDERR_LOG so an
+# operator can see from the host whether Anki's window is actually mapped
+# (black stream + mapped window = capture bug; no window = Anki never showed).
+(
+  while kill -0 "$ANKI" 2>/dev/null; do
+    sleep 15
+    {
+      echo "===== xwininfo $(date +%T)"
+      DISPLAY="${DISPLAY:-:20}" xwininfo -root -tree 2>&1 | head -40
+    } >> "$STDERR_LOG"
+  done
+) &
 # make s6-svc -r / docker stop actually reap Anki (no orphans)
 trap 'kill -TERM "$ANKI" 2>/dev/null' TERM INT EXIT
 

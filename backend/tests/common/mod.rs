@@ -556,7 +556,7 @@ pub struct CollectionStats {
 }
 
 /// A WAL-checkpointed copy of a playground collection, safe for
-/// `immutable=1` readers (`ForensicReader`, `fetch_and_sort`).
+/// `immutable=1` readers (`ForensicReader`, `fetch_and_sort_cached`).
 pub struct CollectionSnapshot {
     dir: tempfile::TempDir,
 }
@@ -571,7 +571,7 @@ impl CollectionSnapshot {
 /// Copy a profile's `collection.anki2` (+ WAL sidecar) into a temp dir and
 /// checkpoint the WAL into the main file.
 ///
-/// `ForensicReader` and `fetch_and_sort` open with `immutable=1`, which
+/// `ForensicReader` and `fetch_and_sort_cached` open with `immutable=1`, which
 /// ignores `-wal` sidecars — without the checkpoint the snapshot would
 /// silently miss every review Anki has not yet checkpointed.
 pub fn snapshot_collection(profile_dir: &Path) -> Result<CollectionSnapshot, String> {
@@ -692,47 +692,6 @@ pub fn note_tags(anki2_path: &Path) -> Result<Vec<String>, String> {
     }
     tags.sort();
     Ok(tags)
-}
-
-/// Sample `(overdue_days, ivl)` pairs from review-state cards (`type=2`),
-/// mirroring `fetch_and_sort`'s day arithmetic against `col.crt`.
-pub fn sample_recall_pairs(anki2_path: &Path, max_pairs: usize) -> Result<Vec<(i32, i64)>, String> {
-    let conn = rusqlite::Connection::open_with_flags(
-        anki2_path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
-            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX
-            | rusqlite::OpenFlags::SQLITE_OPEN_URI,
-    )
-    .map_err(|e| format!("open {}: {e}", anki2_path.display()))?;
-
-    let crt: i64 = conn
-        .query_row("SELECT crt FROM col LIMIT 1", [], |row| row.get(0))
-        .map_err(|e| format!("col.crt: {e}"))?;
-    let now_secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| format!("clock: {e}"))?
-        .as_secs() as i64;
-    let today_day = (now_secs - crt) / 86400;
-
-    let mut stmt = conn
-        .prepare(
-            "SELECT due, ivl FROM cards WHERE type = 2 AND queue >= 0 \
-             ORDER BY id LIMIT ?1",
-        )
-        .map_err(|e| format!("cards query: {e}"))?;
-    let rows = stmt
-        .query_map([max_pairs as i64], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
-        })
-        .map_err(|e| format!("cards map: {e}"))?;
-
-    let mut pairs = Vec::new();
-    for row in rows {
-        let (due_day, ivl) = row.map_err(|e| format!("card row: {e}"))?;
-        let overdue = (today_day - due_day) as i32;
-        pairs.push((overdue, ivl));
-    }
-    Ok(pairs)
 }
 
 #[cfg(test)]

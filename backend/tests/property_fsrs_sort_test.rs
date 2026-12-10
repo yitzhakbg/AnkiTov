@@ -1,215 +1,321 @@
-//! Property tests — FSRS urgency-sort invariants.
+//! Property tests — recall-model invariants on the production scheduling path.
 //!
 //! Source of truth: `specs/audits/fsrs-sort-invariants.txt` (INVARIANT I—O).
 //! Spec: `specs/harness/2026-10-04-test-gates.md` §4.
 //!
-//! Covers the computable core — `compute_approximate_recall` — which is where
-//! the urgency ordering actually comes from. Invariants L, M, N and O are
-//! DB-bound (`fetch_and_sort` against a real `.anki2`) and are deferred to
-//! M2; the pattern for that already exists in `tests/anki_zones_test.rs`.
+//! Since T-260c (owner ruling D12) there is no in-house recall model and no
+//! `ANKITOV_SCHEDULER` switch: FSRS-6 retrievability via `fsrs-rs` is the sole
+//! production scorer. These properties therefore anchor on
+//! [`fetch_and_sort_fsrs`], the public entry point that runs the *real*
+//! pipeline (due filter → recall → urgency sort) over an open snapshot with
+//! caller-supplied memory states. That keeps the invariant list below pointed
+//! at shipping code instead of at a model that no longer exists.
 //!
-//! Run: `cargo nextest run property_fsrs_sort`
-//! Stress: `PROPTEST_CASES=10000 cargo nextest run property_fsrs_sort`
+//! DB-bound pipeline invariants (L due filter, M empty tags, N track counts,
+//! O missing DB) live in `property_scheduling_invariants_test.rs`; this file
+//! covers the recall/scoring core (I, J, K) plus the new-card sentinel.
+//!
+//! Run: `cargo nextest run -p backend --test property_fsrs_sort_test`
+//! Stress: `PROPTEST_CASES=10000 cargo nextest run -p backend --test property_fsrs_sort_test`
 
-use backend::services::fsrs_sort::compute_approximate_recall;
+use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use backend::services::fsrs_sort::fetch_and_sort_fsrs;
+use backend::services::fsrs_state::{DerivedState, StateSource};
 use proptest::prelude::*;
+use rusqlite::{params, Connection};
 
-/// The base recall returned for a card that is not yet due (`overdue_days <= 0`).
-const NOT_DUE_RECALL: f64 = 0.95;
+/// Recall assigned to cards that carry no memory state (new cards, and the
+/// defensive missing-state branch). Part of the public ranking contract.
+///
+/// Mirrors `NEW_CARD_SENTINEL_RECALL` in `services/fsrs_sort.rs`, which is
+/// `pub(crate)` and therefore unreachable from an integration test. The
+/// equality assertions below fail loudly if the production value ever drifts.
+const NEW_CARD_SENTINEL_RECALL: f64 = 0.95;
+
+/// Minimal `.anki2` schema: the columns the due-card query reads. `revlog` is
+/// deliberately absent — `compute_avg_time_per_card` treats a failed revlog
+/// query as "no history" and falls back to the cold-start estimate, so timing
+/// is irrelevant to recall properties.
+const SCHEMA: &str = "
+    CREATE TABLE col (id INTEGER PRIMARY KEY, crt INTEGER NOT NULL);
+    CREATE TABLE cards (
+        id INTEGER PRIMARY KEY,
+        nid INTEGER NOT NULL,
+        type INTEGER NOT NULL DEFAULT 0,
+        queue INTEGER NOT NULL DEFAULT 0,
+        due INTEGER NOT NULL DEFAULT 0,
+        ivl INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE notes (id INTEGER PRIMARY KEY, tags TEXT NOT NULL DEFAULT '');
+";
+
+/// One card in a synthetic collection: `(card_id, note_tags, type, queue, due, ivl)`.
+type CardSpec = (i64, &'static str, i64, i64, i64, i64);
+
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock after epoch")
+        .as_secs() as i64
+}
+
+/// Build an in-memory collection with `crt = now` (so `today_day == 0`).
+///
+/// Review cards therefore need `due <= 0` to be admitted, and a review card
+/// with `last_review_secs == None` gets `elapsed_days == ivl` exactly — the
+/// clock-free configuration the purity properties rely on.
+fn collection(cards: &[CardSpec]) -> Connection {
+    let conn = Connection::open_in_memory().expect("open in-memory collection");
+    conn.execute_batch(SCHEMA)
+        .expect("create minimal anki2 schema");
+    conn.execute(
+        "INSERT INTO col (id, crt) VALUES (1, ?1)",
+        params![now_secs()],
+    )
+    .expect("insert col.crt");
+    for &(id, tags, ctype, queue, due, ivl) in cards {
+        conn.execute(
+            "INSERT INTO notes (id, tags) VALUES (?1, ?2)",
+            params![id, tags],
+        )
+        .expect("insert note");
+        conn.execute(
+            "INSERT INTO cards (id, nid, type, queue, due, ivl) \
+             VALUES (?1, ?1, ?2, ?3, ?4, ?5)",
+            params![id, ctype, queue, due, ivl],
+        )
+        .expect("insert card");
+    }
+    conn
+}
+
+const TAGS: [&str; 1] = ["alpha"];
+
+fn track_tags() -> Vec<String> {
+    TAGS.iter().map(|t| (*t).to_string()).collect()
+}
+
+/// Memory state for a review card reviewed `elapsed_days` ago.
+fn review_state(stability: f64, difficulty: f64, elapsed_days: f64) -> DerivedState {
+    DerivedState {
+        stability,
+        difficulty,
+        last_review_secs: Some(now_secs() - (elapsed_days * 86_400.0) as i64),
+        revlog_head: Some(1),
+        source: StateSource::Revlog,
+    }
+}
+
+/// Memory state with no review timestamp: elapsed is derived at day precision
+/// from `due`/`ivl`, so recall is a pure function of the derived parameters and
+/// carries no wall-clock input. This is what makes bitwise cross-call
+/// comparison legitimate.
+fn timeless_state(stability: f64, difficulty: f64) -> DerivedState {
+    DerivedState {
+        stability,
+        difficulty,
+        last_review_secs: None,
+        revlog_head: Some(1),
+        source: StateSource::Revlog,
+    }
+}
+
+/// Run the production pipeline once and return `card_id → recall`.
+fn recall_by_card(conn: &Connection, states: &HashMap<i64, DerivedState>) -> HashMap<i64, f64> {
+    let tags = track_tags();
+    let result = fetch_and_sort_fsrs(conn, &tags, 30, states).expect("fetch_and_sort_fsrs");
+    result
+        .ranked
+        .iter()
+        .map(|c| (c.card_id, c.approximate_recall))
+        .collect()
+}
 
 proptest! {
-    // ── INVARIANT I — never NaN ────────────────────────────────────────────
+    // ── INVARIANT I — recall is finite and inside [0, 1] ────────────────────
+    // FSRS-6 retrievability is a probability; the pipeline clamps to [0,1] so
+    // a degenerate memory state can never produce a NaN that would poison the
+    // `partial_cmp` sort. Swept across the whole practical stability range.
     #[test]
-    fn recall_is_never_nan(overdue_days in any::<i32>(), ivl in any::<i64>()) {
-        let r = compute_approximate_recall(overdue_days, ivl);
-        prop_assert!(!r.is_nan(), "NaN recall for (overdue={}, ivl={})", overdue_days, ivl);
-        prop_assert!(r.is_finite(), "non-finite recall for (overdue={}, ivl={})", overdue_days, ivl);
-    }
+    fn recall_is_finite_and_bounded(
+        stability in 0.01f64..=10_000.0,
+        difficulty in 1.0f64..=10.0,
+        elapsed_days in 0.0f64..=100_000.0,
+    ) {
+        let conn = collection(&[(1, "alpha", 2, 2, 0, 10)]);
+        let mut states = HashMap::new();
+        states.insert(1i64, review_state(stability, difficulty, elapsed_days));
 
-    // ── INVARIANT I — inside the documented 0.0–1.0 range ──────────────────
-    #[test]
-    fn recall_within_unit_range(overdue_days in any::<i32>(), ivl in any::<i64>()) {
-        let r = compute_approximate_recall(overdue_days, ivl);
+        let recalls = recall_by_card(&conn, &states);
+        let r = recalls[&1];
+        prop_assert!(r.is_finite(), "non-finite recall {r} for S={stability} D={difficulty} t={elapsed_days}");
         prop_assert!(
             (0.0..=1.0).contains(&r),
-            "recall {} outside [0,1] for (overdue={}, ivl={})", r, overdue_days, ivl
+            "recall {r} outside [0,1] for S={stability} D={difficulty} t={elapsed_days}"
         );
-        // A due card decays from the FSRS 0.90 base retention, never above it.
-        if overdue_days > 0 {
-            prop_assert!(r <= 0.90, "due-card recall {} exceeded the 0.90 base", r);
-        }
     }
 
-    // ── INVARIANT I — monotonic: more overdue ⇒ no higher recall ────────────
+    // ── INVARIANT I — more elapsed time never raises recall ─────────────────
+    // Both cards are scored inside ONE pipeline call, so they share the exact
+    // same snapshot clock and the comparison isolates elapsed time. The
+    // tolerance admits only float rounding in `powf`, never a real inversion.
     #[test]
-    fn recall_non_increasing_in_overdue_days(
-        earlier in any::<i32>(),
-        gap in any::<u32>(),
-        ivl in any::<i64>(),
+    fn recall_non_increasing_in_elapsed_days(
+        stability in 0.5f64..=3_650.0,
+        difficulty in 1.0f64..=10.0,
+        earlier in 0.0f64..=5_000.0,
+        gap in 1.0f64..=5_000.0,
     ) {
-        // No `prop_assume!(earlier <= later)`. Filtering is not free: proptest
-        // gives a rejection budget of 1024 for the whole test, and a ~50 %
-        // reject rate blows it once PROPTEST_CASES is raised — the failure
-        // surfaces as "Test aborted: Too many global rejects", which reads like
-        // a flaky assertion but is really the reject budget running out.
-        // Generating the gap instead of filtering makes the precondition hold by
-        // construction, so this test scales to any case count.
-        let later = earlier.saturating_add(gap.min(i32::MAX as u32) as i32);
-        let a = compute_approximate_recall(earlier, ivl);
-        let b = compute_approximate_recall(later, ivl);
+        let later = earlier + gap;
+        let conn = collection(&[
+            (1, "alpha", 2, 2, 0, 10), // older review → more elapsed
+            (2, "alpha", 2, 2, 0, 10), // more recent review
+        ]);
+        let mut states = HashMap::new();
+        states.insert(1i64, review_state(stability, difficulty, later));
+        states.insert(2i64, review_state(stability, difficulty, earlier));
+
+        let recalls = recall_by_card(&conn, &states);
+        let r_older = recalls[&1];
+        let r_newer = recalls[&2];
+        // More elapsed time ⇒ lower retrievability, never higher.
         prop_assert!(
-            a >= b,
-            "recall increased with overdue_days: f({})={} > f({})={}",
-            earlier, a, later, b
+            r_older <= r_newer + 1e-12,
+            "recall increased with elapsed time: t={later} → {r_older} > t={earlier} → {r_newer}"
         );
     }
 
-    // ── INVARIANT I — strictly decreasing once a card is due ───────────────
-    // This is what makes the sort total: two due cards can never tie on recall
-    // unless their overdue days are equal.
-    //
-    // Domain note (measured, not assumed): recall = 0.90 * 0.5^(days/ivl), and
-    // `0.5^x` falls off the bottom of f64 at x > ~1074. The strict claim is
-    // therefore asserted over the domain the urgency sort actually operates in —
-    // up to 1000x the card's interval — and the saturation boundary gets its own
-    // test (`recall_saturates_at_zero_past_the_f64_floor`). Over `any::<i64>()`
-    // intervals two adjacent days can differ by 1e-18 in the exponent, which is
-    // far below f64 resolution, so "strictly" would be false by rounding alone.
+    // ── INVARIANT J — scoring is pure and domains do not interfere ──────────
+    // Two cards with identical derived state must score bitwise-identically,
+    // and a third card from a wildly different domain in the same batch must
+    // not perturb either of them. Repeating the batch proves the result is a
+    // function of the inputs alone — no hidden cache or counter survives
+    // between calls. `last_review_secs == None` removes the clock from the
+    // computation, which is what allows exact cross-call comparison.
     #[test]
-    fn recall_strictly_decreasing_when_overdue(
-        earlier in 1i32..=1_000,
-        gap in 1u32..=1_000,
-        ivl in 1i64..=100,
+    fn recall_is_pure_across_calls_and_domains(
+        stability_a in 0.5f64..=3_650.0,
+        difficulty_a in 1.0f64..=10.0,
+        ivl_a in 1i64..=365,
+        stability_c in 0.5f64..=3_650.0,
+        difficulty_c in 1.0f64..=10.0,
+        ivl_c in 1i64..=365,
     ) {
-        // `gap` starts at 1 so `later > earlier` holds by construction — see the
-        // note in `recall_non_increasing_in_overdue_days` about reject budgets.
-        let later = earlier.saturating_add(gap as i32);
-        let a = compute_approximate_recall(earlier, ivl);
-        let b = compute_approximate_recall(later, ivl);
-        prop_assert!(a > b, "recall not strictly decreasing: f({})={} <= f({})={}", earlier, a, later, b);
+        let mut states = HashMap::new();
+        states.insert(1i64, timeless_state(stability_a, difficulty_a));
+        states.insert(2i64, timeless_state(stability_a, difficulty_a));
+        states.insert(3i64, timeless_state(stability_c, difficulty_c));
+
+        // A and B share every recall input; C is an unrelated domain.
+        let alone = collection(&[
+            (1, "alpha", 2, 2, 0, ivl_a),
+            (2, "alpha", 2, 2, 0, ivl_a),
+        ]);
+        let with_c = collection(&[
+            (1, "alpha", 2, 2, 0, ivl_a),
+            (2, "alpha", 2, 2, 0, ivl_a),
+            (3, "alpha", 2, 2, 0, ivl_c),
+        ]);
+
+        let first = recall_by_card(&alone, &states);
+        let mixed = recall_by_card(&with_c, &states);
+        let repeated = recall_by_card(&alone, &states);
+
+        prop_assert_eq!(first[&1].to_bits(), first[&2].to_bits(),
+            "identical inputs produced different recall: {} vs {}", first[&1], first[&2]);
+        prop_assert_eq!(first[&1].to_bits(), mixed[&1].to_bits(),
+            "cross-domain card perturbed recall: {} → {}", first[&1], mixed[&1]);
+        prop_assert_eq!(first[&2].to_bits(), mixed[&2].to_bits(),
+            "cross-domain card perturbed recall: {} → {}", first[&2], mixed[&2]);
+        prop_assert_eq!(first[&1].to_bits(), repeated[&1].to_bits(),
+            "recall is not deterministic across calls: {} → {}", first[&1], repeated[&1]);
     }
 
-    // ── The saturation boundary, pinned so a future change to the formula is
-    // noticed. A card 2000x past its interval reads 0.0, never a negative or
-    // NaN "extra urgent" value. This is benign — INVARIANT K's tie-break
-    // (overdue_days desc, then card_id asc) keeps the sort deterministic once
-    // deeply-overdue cards tie at 0.0 — but it IS a real precision limit, so it
-    // is written down here rather than left as folklore.
+    // ── INVARIANT K — the same inputs always rank the same way ──────────────
+    // Determinism at the pipeline level: repeated runs over an identical
+    // snapshot must produce an identical card ordering (the tie-break chain is
+    // covered separately in `property_scheduling_invariants_test.rs`).
     #[test]
-    fn recall_saturates_at_zero_past_the_f64_floor(ratio in 1_100i32..=20_000, ivl in 1i64..=1_000) {
-        // The floor lives in the EXPONENT (0.5^ratio), not in overdue_days, so
-        // the strategy drives the ratio and derives the day count from it.
-        let days = ratio as i64 * ivl;
-
-        let r = compute_approximate_recall(days as i32, ivl);
-        prop_assert!(r.is_finite(), "recall became non-finite: {}", r);
-        prop_assert!(r >= 0.0, "recall went negative (saturation is the floor): {}", r);
-        prop_assert_eq!(r, 0.0, "expected saturation at overdue/ivl > ~1074, got {}", r);
-
-        // ...and pin the boundary from the other side: one step below the floor
-        // the value must still be representable and strictly positive.
-        let just_under = compute_approximate_recall((1_073i64 * ivl) as i32, ivl);
-        prop_assert!(just_under > 0.0,
-            "recall saturated early at overdue/ivl = 1073 (got {})", just_under);
-    }
-
-    // ── INVARIANT J — cross-domain independence (purity) ───────────────────
-    // Urgency must depend ONLY on this card's own (overdue_days, ivl). If the
-    // function carried hidden state — a global, a cache, a counter — interleaving
-    // calls from "another domain" would perturb the result. Bitwise comparison
-    // makes the check exact.
-    #[test]
-    fn recall_is_pure(
-        a_days in any::<i32>(), a_ivl in any::<i64>(),
-        b_days in any::<i32>(), b_ivl in any::<i64>(),
-        c_days in any::<i32>(), c_ivl in any::<i64>(),
+    fn ranking_is_deterministic(
+        stability_a in 0.5f64..=3_650.0,
+        ivl_a in 1i64..=365,
+        stability_b in 0.5f64..=3_650.0,
+        ivl_b in 1i64..=365,
     ) {
-        let solo_a = compute_approximate_recall(a_days, a_ivl);
-        let solo_c = compute_approximate_recall(c_days, c_ivl);
+        let conn = collection(&[
+            (1, "alpha", 2, 2, 0, ivl_a),
+            (2, "alpha", 2, 2, 0, ivl_b),
+        ]);
+        let mut states = HashMap::new();
+        states.insert(1i64, timeless_state(stability_a, 5.0));
+        states.insert(2i64, timeless_state(stability_b, 5.0));
 
-        // Interleave a call from a "different domain" between the two.
-        let _noise = compute_approximate_recall(b_days, b_ivl);
-        let inter_a = compute_approximate_recall(a_days, a_ivl);
-        let _noise = compute_approximate_recall(b_days, b_ivl);
-        let inter_c = compute_approximate_recall(c_days, c_ivl);
-
-        prop_assert_eq!(solo_a.to_bits(), inter_a.to_bits(), "recall for ({} ,{}) changed with interleaved calls", a_days, a_ivl);
-        prop_assert_eq!(solo_c.to_bits(), inter_c.to_bits(), "recall for ({} ,{}) changed with interleaved calls", c_days, c_ivl);
-    }
-
-    // ── INVARIANT J — domains order independently of each other ─────────────
-    // A math card (few days overdue, short interval) must outrank a vocabulary
-    // card (barely overdue, long interval): lower recall ⇒ more urgent.
-    #[test]
-    fn recall_orders_across_domains(
-        calm_days in 1i32..=1_000,
-        extra in 1i32..=1_000,
-        calm_ivl in 1i64..=30,
-        ivl_bias in any::<u64>(),
-    ) {
-        // Constructed, not filtered — see the reject-budget note above.
-        // `urgent_days = calm_days + extra` with `extra >= 1` gives
-        // urgent_days > calm_days and urgent_days >= 2; folding the interval
-        // gives 1..=calm_ivl with no rejection.
-        let urgent_days = calm_days.saturating_add(extra);
-        let urgent_ivl = 1 + (ivl_bias % calm_ivl as u64) as i64;
-
-        // "More overdue per unit interval" is the whole comparison, so assert it
-        // on the exponent and let recall follow. Asserting strictness on recall
-        // directly would be wrong: 10d/1 and 30d/3 are the same exponent, so
-        // those two cards legitimately tie.
-        let urgent_exponent = urgent_days as f64 / urgent_ivl as f64;
-        let calm_exponent = calm_days as f64 / calm_ivl as f64;
-        prop_assert!(urgent_exponent >= calm_exponent,
-            "urgent card ({}/{}) has a lower decay exponent than calm card ({}/{})",
-            urgent_days, urgent_ivl, calm_days, calm_ivl);
-
-        let urgent = compute_approximate_recall(urgent_days, urgent_ivl);
-        let calm = compute_approximate_recall(calm_days, calm_ivl);
-
-        if urgent_exponent > calm_exponent {
-            prop_assert!(urgent < calm,
-                "urgent card ({}d/{}) recall {} did not outrank calm card ({}d/{}) recall {}",
-                urgent_days, urgent_ivl, urgent, calm_days, calm_ivl, calm);
-        } else {
-            prop_assert_eq!(urgent.to_bits(), calm.to_bits(),
-                "equal decay exponents must produce equal recall");
+        let tags = track_tags();
+        let first = fetch_and_sort_fsrs(&conn, &tags, 30, &states).expect("first sort");
+        for _ in 0..3 {
+            let again = fetch_and_sort_fsrs(&conn, &tags, 30, &states).expect("repeat sort");
+            let order_first: Vec<i64> = first.ranked.iter().map(|c| c.card_id).collect();
+            let order_again: Vec<i64> = again.ranked.iter().map(|c| c.card_id).collect();
+            prop_assert_eq!(order_first, order_again, "ranking order is not deterministic");
         }
     }
 
-    // ── Interval clamping: no division by zero for degenerate intervals ─────
+    // ── New cards score the sentinel ────────────────────────────────────────
+    // Type 0 cards carry no memory state; they are pinned at the sentinel so
+    // their position never depends on FSRS parameters.
     #[test]
-    fn recall_clamps_ivl_at_or_below_one(overdue_days in any::<i32>(), ivl in -1_000_000i64..=1) {
-        let clamped = compute_approximate_recall(overdue_days, ivl);
-        let one = compute_approximate_recall(overdue_days, 1);
+    fn new_cards_score_the_sentinel(ivl in 0i64..=36_500) {
+        let conn = collection(&[(1, "alpha", 0, 0, 0, ivl)]);
+        let states: HashMap<i64, DerivedState> = HashMap::new();
+
+        let recalls = recall_by_card(&conn, &states);
         prop_assert_eq!(
-            clamped.to_bits(), one.to_bits(),
-            "ivl={} should behave exactly like ivl=1", ivl
+            recalls[&1], NEW_CARD_SENTINEL_RECALL,
+            "new card scored {} instead of the sentinel", recalls[&1]
         );
     }
 
-    // ── INVARIANT K — determinism ───────────────────────────────────────────
+    // ── Defensive missing-state branch scores the sentinel ──────────────────
+    // `fetch_and_sort_cached` guarantees state coverage for non-new cards, so
+    // this branch is unreachable in production — but if coverage ever breaks,
+    // the card must degrade to the sentinel rather than to a stale model.
     #[test]
-    fn recall_is_deterministic(overdue_days in any::<i32>(), ivl in any::<i64>()) {
-        let first = compute_approximate_recall(overdue_days, ivl);
-        for _ in 0..4 {
-            let again = compute_approximate_recall(overdue_days, ivl);
-            prop_assert_eq!(first.to_bits(), again.to_bits(), "recall is not deterministic");
-        }
-    }
+    fn missing_state_scores_the_sentinel(ivl in 1i64..=36_500) {
+        let conn = collection(&[(1, "alpha", 2, 2, 0, ivl)]);
+        let states: HashMap<i64, DerivedState> = HashMap::new();
 
-    // ── A not-yet-due card is pinned above every due card ──────────────────
-    #[test]
-    fn not_yet_due_outranks_due(overdue_days in 1i32..100_000, ivl in any::<i64>()) {
-        let due = compute_approximate_recall(overdue_days, ivl);
-        prop_assert!(NOT_DUE_RECALL > due, "due card recall {} was not below {}", due, NOT_DUE_RECALL);
-
-        // The not-due branch is `overdue_days <= 0`, so 0 is the boundary and
-        // 1 is the first due day. Both ends are pinned so the branch cannot
-        // creep by one without a counterexample here.
-        prop_assert_eq!(compute_approximate_recall(0, ivl), NOT_DUE_RECALL, "day 0 must be not-due");
-        prop_assert_eq!(compute_approximate_recall(-1, ivl), NOT_DUE_RECALL, "day -1 must be not-due");
-        prop_assert!(compute_approximate_recall(1, ivl) < NOT_DUE_RECALL,
-            "day 1 is already due and must fall below the not-due pin");
+        let recalls = recall_by_card(&conn, &states);
+        prop_assert_eq!(
+            recalls[&1], NEW_CARD_SENTINEL_RECALL,
+            "state-less review card scored {} instead of the sentinel", recalls[&1]
+        );
     }
+}
+
+/// The sentinel must sit above any genuinely overdue card, otherwise "new
+/// cards rank after due cards" would silently invert. Pinned with a card far
+/// past its stability, where retrievability is unambiguous.
+#[test]
+fn sentinel_outranks_deeply_overdue_cards() {
+    let conn = collection(&[
+        (1, "alpha", 2, 2, 0, 1), // review card, one-day interval
+        (2, "alpha", 0, 0, 0, 0), // new card
+    ]);
+    let mut states = HashMap::new();
+    // S = 1 day, reviewed ~3 years ago → recall collapses far below the sentinel.
+    states.insert(1i64, review_state(1.0, 5.0, 1_000.0));
+
+    let recalls = recall_by_card(&conn, &states);
+    assert!(
+        recalls[&1] < NEW_CARD_SENTINEL_RECALL,
+        "deeply overdue card scored {} — not below the {} sentinel",
+        recalls[&1],
+        NEW_CARD_SENTINEL_RECALL
+    );
+    assert_eq!(
+        recalls[&2], NEW_CARD_SENTINEL_RECALL,
+        "new card must sit at the sentinel"
+    );
 }

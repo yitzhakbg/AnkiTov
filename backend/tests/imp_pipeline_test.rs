@@ -263,15 +263,108 @@ mod imp16_fsrs_cross_domain {
         );
     }
 
-    /// FSRS approximate recall model: math failure doesn't affect vocab.
+    /// FSRS-6 recall is independent per track: a math card's retrievability is
+    /// unchanged whether it is ranked alone, alongside a vocab card, or
+    /// reflected through a different tag filter. (T-260c: scored through the
+    /// production fsrs-rs path with derived states, not the retired in-house
+    /// formula.)
     #[test]
     fn recall_independent_across_tracks() {
-        use backend::services::fsrs_sort::compute_approximate_recall;
-        let math_recall = compute_approximate_recall(15, 5);
-        let vocab_recall = compute_approximate_recall(2, 50);
+        use backend::services::fsrs_sort::fetch_and_sort_fsrs;
+        use backend::services::fsrs_state::{DerivedState, StateSource};
+        use rusqlite::Connection;
+        use std::collections::HashMap;
+
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_secs() as i64;
+
+        // In-memory collection: one due math card (id 1) and one due vocab
+        // card (id 2). Only `col`, `cards`, and `notes` are needed — the
+        // per-card timing probe falls back to cold start without `revlog`.
+        let conn = Connection::open_in_memory().expect("in-memory collection");
+        conn.execute_batch(
+            "CREATE TABLE col (id INTEGER PRIMARY KEY, crt INTEGER NOT NULL);\
+             CREATE TABLE cards (id INTEGER PRIMARY KEY, nid INTEGER NOT NULL,\
+                 type INTEGER NOT NULL DEFAULT 0, queue INTEGER NOT NULL DEFAULT 0,\
+                 due INTEGER NOT NULL DEFAULT 0, ivl INTEGER NOT NULL DEFAULT 0);\
+             CREATE TABLE notes (id INTEGER PRIMARY KEY, tags TEXT NOT NULL DEFAULT '');",
+        )
+        .expect("schema");
+        conn.execute("INSERT INTO col (id, crt) VALUES (1, ?1)", [now])
+            .expect("col");
+        conn.execute(
+            "INSERT INTO notes (id, tags) VALUES (1, 'math::fractions'), (2, 'vocab::grade7')",
+            [],
+        )
+        .expect("notes");
+        conn.execute(
+            "INSERT INTO cards (id, nid, type, queue, due, ivl) \
+             VALUES (1, 1, 2, 2, 0, 5), (2, 2, 2, 2, 0, 50)",
+            [],
+        )
+        .expect("cards");
+
+        // Clock-free states (`last_review_secs: None` → elapsed = ivl) so the
+        // comparison across calls is exact rather than racing `now_secs`.
+        let mut states = HashMap::new();
+        for (card_id, stability, difficulty) in [(1i64, 2.0f64, 7.0f64), (2, 40.0, 3.0)] {
+            states.insert(
+                card_id,
+                DerivedState {
+                    stability,
+                    difficulty,
+                    last_review_secs: None,
+                    revlog_head: Some(1),
+                    source: StateSource::Revlog,
+                },
+            );
+        }
+
+        // Track tags are matched as exact whitespace-delimited tokens of
+        // `notes.tags`, so a hierarchical Anki tag is addressed by its full
+        // name (`math::fractions`), not its parent (`math`).
+        const MATH: &str = "math::fractions";
+        const VOCAB: &str = "vocab::grade7";
+
+        let math_only =
+            fetch_and_sort_fsrs(&conn, &[MATH.to_string()], 30, &states).expect("math ranking");
+        let vocab_only =
+            fetch_and_sort_fsrs(&conn, &[VOCAB.to_string()], 30, &states).expect("vocab ranking");
+        let together =
+            fetch_and_sort_fsrs(&conn, &[MATH.to_string(), VOCAB.to_string()], 30, &states)
+                .expect("combined ranking");
+
+        let recall_of = |r: &backend::services::fsrs_sort::SortResult, id: i64| -> f64 {
+            r.ranked
+                .iter()
+                .find(|c| c.card_id == id)
+                .unwrap_or_else(|| panic!("card {id} missing from ranked set"))
+                .approximate_recall
+        };
+
+        assert_eq!(math_only.ranked.len(), 1, "math ranking must be scoped");
+        assert_eq!(vocab_only.ranked.len(), 1, "vocab ranking must be scoped");
+        assert_eq!(together.ranked.len(), 2);
+
+        // Same math recall whether the vocab card is in the set or not.
+        assert_eq!(
+            recall_of(&math_only, 1),
+            recall_of(&together, 1),
+            "math recall changed when a vocab card entered the ranking"
+        );
+        assert_eq!(
+            recall_of(&vocab_only, 2),
+            recall_of(&together, 2),
+            "vocab recall changed when a math card entered the ranking"
+        );
+
+        // Urgency is per card, not per track: the deeply overdue short-interval
+        // card outranks the well-rested long-interval one.
         assert!(
-            math_recall < vocab_recall,
-            "Math card (overdue 15, ivl 5) should be more urgent than vocab (overdue 2, ivl 50)"
+            recall_of(&together, 1) < recall_of(&together, 2),
+            "math card (S=2d) must be more urgent than vocab card (S=40d)"
         );
     }
 

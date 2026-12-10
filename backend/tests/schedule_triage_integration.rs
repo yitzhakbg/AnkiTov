@@ -461,9 +461,6 @@ async fn reentry_after_tranche_elapses() {
 #[serial]
 #[tokio::test]
 async fn thin_day_early_fill_respects_gates() {
-    // In-house scheduler: recall for not-yet-due cards is the constant 0.95,
-    // so fill selection is the deterministic card_id-ascending tie-break.
-    std::env::set_var("ANKITOV_SCHEDULER", "in-house");
     let db = fresh_db().await;
     make_profile(&db).await;
     let dir = tempfile::TempDir::new().expect("tempdir");
@@ -479,17 +476,26 @@ async fn thin_day_early_fill_respects_gates() {
     // The interval-fraction gate: elapsed ≥ 0.5 × ivl(30) = 15 days.
     // Cards 200..236 were last seen 20 days ago (pass), 237/238 5 days ago
     // (blocked), 239 has no history at all (blocked).
+    //
+    // One timestamp per cohort, not one per card: the 37 passing candidates
+    // then derive *identical* fsrs-rs memory states, so their FSRS-6 recall is
+    // bitwise equal and `select_fill`'s card_id tie-break decides the 14
+    // fillers (200..213). Sampling the clock inside the loop would stagger
+    // `last_review_secs` across a second boundary and shuffle the selection by
+    // ~1e-7 of recall.
+    //
+    // Two reviews 20 days apart, not one: the r_min gate is 0.85, and a
+    // single Good review leaves S≈2.3d, i.e. R(20d)≈0.71 — correctly below the
+    // floor. Two Good reviews give S≈32.8d → R(20d)≈0.93, above it.
+    let reviewed_40d = now_secs() - 40 * DAY_SECS;
+    let reviewed_20d = now_secs() - 20 * DAY_SECS;
     for id in 200..=236i64 {
-        insert_web_row(
-            &db,
-            format!("fill-ans-{id}"),
-            id,
-            now_secs() - 20 * DAY_SECS,
-        )
-        .await;
+        insert_web_row(&db, format!("fill-a-{id}"), id, reviewed_40d).await;
+        insert_web_row(&db, format!("fill-b-{id}"), id, reviewed_20d).await;
     }
+    let reviewed_5d = now_secs() - 5 * DAY_SECS;
     for id in [237, 238] {
-        insert_web_row(&db, format!("fill-ans-{id}"), id, now_secs() - 5 * DAY_SECS).await;
+        insert_web_row(&db, format!("fill-a-{id}"), id, reviewed_5d).await;
     }
 
     let resp = generate_capsule(&db, gen_request(&path))
@@ -524,8 +530,6 @@ async fn thin_day_early_fill_respects_gates() {
     assert_eq!(p["k"], 0);
     assert_eq!(p["filled_count"], 14);
     assert_eq!(p["triage_enabled"], true);
-
-    std::env::remove_var("ANKITOV_SCHEDULER");
 }
 
 // ---------------------------------------------------------------------------

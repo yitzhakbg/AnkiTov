@@ -12,7 +12,7 @@
 //! Run: `cargo nextest run -p backend --test fsrs_state_persistence_test`
 
 use backend::models::entities::fsrs_memory_state::{self, Entity as FsrsMemoryState};
-use backend::services::fsrs_sort::{fetch_and_sort, fetch_and_sort_cached};
+use backend::services::fsrs_sort::fetch_and_sort_cached;
 use backend::services::fsrs_state::{
     derive_states_from_snapshot, ensure_states, extract_snapshot, CardSchedFacts, SnapshotData,
     StateSource,
@@ -498,65 +498,35 @@ async fn fetch_and_sort_cached_end_to_end() {
         "new cards are sentinel-scored and must not be persisted"
     );
 
-    // Second call: everything is cached now — same result, no re-derivation
-    // errors, and the rows are unchanged (fresh cache hit).
+    // Second call after a >1s wall-clock gap — the deterministic regression
+    // case for the old `1e-9` recall-equality flake. FSRS retrievability is a
+    // function of elapsed time (dR/dt ≈ 1e-7/s), so recall drifts slightly
+    // across a second; the contract is a cache HIT (no re-derivation) with
+    // identical card ordering, not bit-identical recall.
+    std::thread::sleep(std::time::Duration::from_millis(1_100));
     let again = fetch_and_sort_cached(&db, "student-e2e", &path, &tags, 30)
         .await
         .expect("second sort");
     assert_eq!(again.ranked.len(), 3);
     for (a, b) in result.ranked.iter().zip(again.ranked.iter()) {
         assert_eq!(a.card_id, b.card_id, "cached pass must reproduce ordering");
-        assert!((a.approximate_recall - b.approximate_recall).abs() < 1e-9);
+        assert!(
+            (a.approximate_recall - b.approximate_recall).abs() < 1e-5,
+            "recall drift across one cached pass must stay tiny: {} vs {}",
+            a.approximate_recall,
+            b.approximate_recall
+        );
     }
-}
 
-#[tokio::test]
-async fn cached_and_in_house_schedulers_admit_the_same_cards() {
-    let db = fresh_db().await;
-    let dir = tempfile::TempDir::new().expect("tempdir");
-    let crt = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("clock")
-        .as_secs() as i64
-        - 100 * 86_400;
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("clock")
-        .as_millis() as i64;
-
-    let path = build_collection(
-        dir.path(),
-        crt,
-        &[
-            (1, "vocab", 0, 0, 0, 0),
-            (2, "vocab", 10, 2, 95, 1),
-            (3, "grammar", 3, 2, 98, 1),
-            (4, "grammar", 0, 1, crt - 3600, 1),
-        ],
-        &[
-            (2, now_ms - 40 * DAY_MS, 3, 0),
-            (2, now_ms - 10 * DAY_MS, 2, 0),
-            (3, now_ms - 15 * DAY_MS, 4, 0),
-        ],
-    );
-
-    let tags = vec!["vocab".to_string(), "grammar".to_string()];
-    let in_house = fetch_and_sort(&path, &tags, 30).expect("in-house sort");
-    let fsrs = fetch_and_sort_cached(&db, "student-iso", &path, &tags, 30)
-        .await
-        .expect("cached sort");
-
-    // Same admission set and track counts (the due-filter is shared); the
-    // recall *values* legitimately differ between models — ordering is each
-    // scheduler's own contract, asserted separately.
-    let ids_in_house: std::collections::BTreeSet<i64> =
-        in_house.ranked.iter().map(|c| c.card_id).collect();
-    let ids_fsrs: std::collections::BTreeSet<i64> = fsrs.ranked.iter().map(|c| c.card_id).collect();
+    // Cache hit: a fresh pass must not rewrite the persisted rows. Had it
+    // re-derived, `updated_at` would have advanced past the >1s gap.
+    let row2_after = row_for(&db, "student-e2e", 2).await.expect("card 2 state");
     assert_eq!(
-        ids_in_house, ids_fsrs,
-        "schedulers must admit the same cards"
+        row2_after.updated_at, row2.updated_at,
+        "fresh memory states must be served from cache without a rewrite"
     );
-    assert_eq!(in_house.track_counts, fsrs.track_counts);
+    let row3_after = row_for(&db, "student-e2e", 3).await.expect("card 3 state");
+    assert_eq!(row3_after.updated_at, row3.updated_at);
 }
 
 // ---------------------------------------------------------------------------

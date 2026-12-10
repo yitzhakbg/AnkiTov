@@ -101,7 +101,7 @@ class SessionManager:
 
     # ── Hook handlers ────────────────────────────────────────────────
 
-    def on_card_answered(self, card, ease):
+    def on_card_answered(self, reviewer, card, ease):
         """Increment counter each time a card is answered.
 
         T-180: also fires per-card telemetry to the backend's real ingestion
@@ -110,6 +110,13 @@ class SessionManager:
         POST to `/session/complete` — a route the backend never had, so the
         server's audit ledger and session-progress counters never saw this
         addon's answers (discovered by the Testing Army fleet, Oct 2026).
+
+        Anki 26 signature: gui_hooks.reviewer_did_answer_card now passes
+        (reviewer, card, ease) — the missing `reviewer` arg made every
+        answered card raise TypeError inside aqt's taskman, popping the modal
+        "Anki encountered a problem… The problem may be caused by an add-on"
+        dialog over the card (seen live on the ybg-6 appliance, 2026-12-09;
+        traceback captured via the seat sitecustomize crash hook).
         """
         # Only count if we're in REVIEWING state and this card belongs to
         # the active session (tag check is a belts-and-suspenders guard).

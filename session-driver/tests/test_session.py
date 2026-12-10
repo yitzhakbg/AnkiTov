@@ -95,7 +95,7 @@ class TestCardCounting:
             def has_tag(self, tag):
                 return tag == "ankitov-capsule-count-test-uuid"
 
-        session_manager.on_card_answered(MockCard(), ease=3)
+        session_manager.on_card_answered(None, MockCard(), ease=3)
         assert session_manager.cards_reviewed == 1
 
     def test_on_card_answered_ignores_untagged(self, session_manager, monkeypatch):
@@ -107,7 +107,7 @@ class TestCardCounting:
             def has_tag(self, tag):
                 return False  # wrong tag
 
-        session_manager.on_card_answered(MockOtherCard(), ease=3)
+        session_manager.on_card_answered(None, MockOtherCard(), ease=3)
         assert session_manager.cards_reviewed == 0
 
     def test_on_card_answered_ignores_when_idle(self, session_manager):
@@ -118,7 +118,7 @@ class TestCardCounting:
             def has_tag(self, tag):
                 return True
 
-        session_manager.on_card_answered(MockCard(), ease=3)
+        session_manager.on_card_answered(None, MockCard(), ease=3)
         assert session_manager.cards_reviewed == 0
 
 

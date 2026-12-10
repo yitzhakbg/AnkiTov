@@ -399,7 +399,7 @@
         "cloze": 47,
         "type_in": 11
       },
-      "sha256": "4060e79e7f36beac95eddce30931c50401e92a3ed88814e7d4c05a708b3cef72",
+      "sha256": "a0d9dccf3ac479d5c6433543f4773b232eb4111ff1a08bf9473dfad48a613bd4",
       "rtl": true,
       "rules_version": 1
     },
@@ -429,7 +429,7 @@
         "cloze": 32,
         "type_in": 10
       },
-      "sha256": "e6fcc3aea33c07d71a5ceb6e8f7ec0d3850bcb13fe9a13e2cb53306edb12cd7c",
+      "sha256": "2edef14880b07275112d456361473ae140b39117ef9fbc4eface2342b2cb5515",
       "rtl": true,
       "rules_version": 1
     },
@@ -539,5 +539,5 @@
       "rules_version": 1
     }
   ],
-  "generated_at": "2026-12-01T14:23:10Z"
+  "generated_at": "2026-12-10T18:13:49Z"
 }

@@ -6,34 +6,19 @@
 //! per-track average seconds-per-card for the capsule slicer's time-bound
 //! calculation.
 //!
-//! ## Two schedulers (T-116 fsrs-rs production swap)
+//! ## Scheduler (fsrs-rs, sole production path)
 //!
-//! * **fsrs-rs** (production default) — ranks by FSRS-6 retrievability
-//!   `R = current_retrievability(MemoryState, elapsed_days)` with memory
-//!   states derived and persisted by [`super::fsrs_state`] (cache-aside,
-//!   keyed by `(student_id, card_id)`). Entry point:
-//!   [`fetch_and_sort_cached`].
-//! * **in-house** (rollback + property-suite anchor) — the original
-//!   half-life decay model, unchanged. Entry point: [`fetch_and_sort`].
-//!   Selected at runtime with `ANKITOV_SCHEDULER=in-house`.
+//! Ranks due cards by FSRS-6 retrievability
+//! `R = current_retrievability(MemoryState, elapsed_days)` with memory states
+//! derived and persisted by [`super::fsrs_state`] (cache-aside, keyed by
+//! `(student_id, card_id)`). Entry point: [`fetch_and_sort_cached`].
 //!
-//! Both paths share the same pipeline (due-filter → per-card recall →
-//! urgency sort → per-track time estimates); only the recall function
-//! differs. New cards are scored with the same sentinel recall under both
-//! schedulers, so new-card ordering is identical.
-//!
-//! ## In-house Approximate Recall Model (fallback)
-//!
-//! For relative ordering (not exact FSRS prediction):
-//!
-//! ```text
-//! overdue_days = today - day_due
-//! if overdue_days <= 0:  R ≈ 0.95  (not yet due; already stable)
-//! else:                  R ≈ 0.90 × 0.5^(overdue_days / max(ivl, 1))
-//! ```
-//!
-//! This half-life decay model yields correct **relative** ordering:
-//! cards further past due with shorter intervals are most urgent.
+//! The pipeline is due-filter → per-card recall → urgency sort → per-track
+//! time estimates. New cards (type 0) score [`NEW_CARD_SENTINEL_RECALL`];
+//! learning/review cards score FSRS-6 retrievability. There is no alternate
+//! recall model and no runtime switch — the in-house half-life calculator and
+//! `ANKITOV_SCHEDULER` were retired under T-260c (owner ruling D12); rollback
+//! is a git revert and redeploy, not an environment variable.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -123,80 +108,13 @@ pub(crate) struct RecallCtx {
     pub crt: i64,
 }
 
-/// Recall assigned to new cards (type 0). Matches the in-house model's
-/// not-yet-due tier so new-card ordering is identical under both schedulers.
+/// Recall assigned to new cards (type 0), which carry no memory state. Keeps
+/// new-card ordering stable and independent of the FSRS model parameters.
 pub(crate) const NEW_CARD_SENTINEL_RECALL: f64 = 0.95;
 
 /// Recall function: maps a card's facts + snapshot clock to a probability of
 /// recall (0.0–1.0, lower = more urgent).
 type RecallFn<'a> = &'a dyn Fn(&CardFacts, &RecallCtx) -> f64;
-
-// ---------------------------------------------------------------------------
-// Scheduler selection
-// ---------------------------------------------------------------------------
-
-/// Which recall model the production path uses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SchedulerMode {
-    /// fsrs-rs FSRS-6 retrievability with persisted memory states (default).
-    FsrsRs,
-    /// In-house half-life model (rollback path).
-    InHouse,
-}
-
-/// Read the scheduler selection from `ANKITOV_SCHEDULER`.
-///
-/// * `in-house` / `in_house` / `legacy` → [`SchedulerMode::InHouse`]
-/// * unset, empty, or any other value → [`SchedulerMode::FsrsRs`] (default)
-///
-/// Unknown values fall back to the default rather than erroring: a config
-/// typo must not take scheduling down, and the rollback switch only needs
-/// its explicit spellings to work.
-pub fn scheduler_mode() -> SchedulerMode {
-    match std::env::var("ANKITOV_SCHEDULER").as_deref() {
-        Ok("in-house") | Ok("in_house") | Ok("legacy") => SchedulerMode::InHouse,
-        _ => SchedulerMode::FsrsRs,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Public API — in-house scheduler (rollback + property-suite anchor)
-// ---------------------------------------------------------------------------
-
-/// Open the `.anki2` file and retrieve all due cards matching the given
-/// tags, sorted by urgency (lowest approximate recall first), using the
-/// **in-house** half-life recall model.
-///
-/// This is the rollback path (`ANKITOV_SCHEDULER=in-house`) and the anchor
-/// for the property suites (`property_scheduling_invariants_test`,
-/// `property_fsrs_sort_test`, `profile_scenario_matrix_test`), which pin its
-/// pipeline semantics. Production uses [`fetch_and_sort_cached`].
-///
-/// # Arguments
-/// * `anki2_path` — Path to the `.anki2` collection file.
-/// * `tags` — Track tags to filter cards by (matched via notes.tags LIKE).
-/// * `lookback_days` — Number of days to look back in revlog for per-card
-///   timing estimates (30-day window per spec).
-pub fn fetch_and_sort(
-    anki2_path: impl AsRef<Path>,
-    tags: &[String],
-    lookback_days: u32,
-) -> Result<SortResult, FsrsSortError> {
-    if tags.is_empty() {
-        return Ok(SortResult {
-            ranked: Vec::new(),
-            track_counts: HashMap::new(),
-            avg_seconds_per_card: crate::services::capsule_slicer::COLD_START_SECONDS_PER_CARD,
-        });
-    }
-
-    let (conn, ctx) = open_collection(anki2_path)?;
-    let cards = query_due_cards(&conn, tags, ctx)?;
-    let avg_seconds = compute_avg_time_per_card(&conn, tags, lookback_days)
-        .unwrap_or(crate::services::capsule_slicer::COLD_START_SECONDS_PER_CARD);
-    let recall = |facts: &CardFacts, ctx: &RecallCtx| in_house_recall(facts, ctx);
-    rank_and_sort(cards, ctx, tags, avg_seconds, &recall)
-}
 
 // ---------------------------------------------------------------------------
 // Public API — fsrs-rs scheduler (production)
@@ -205,13 +123,12 @@ pub fn fetch_and_sort(
 /// Rank due cards with the **fsrs-rs** FSRS-6 retrievability model over an
 /// already-open snapshot, using the provided memory states.
 ///
-/// Cards missing from `states` fall back to the in-house recall (defensive —
-/// [`fetch_and_sort_cached`] guarantees complete coverage for non-new cards).
-/// New cards (type 0) are scored with the new-card sentinel, matching the
-/// in-house tier.
+/// Cards missing from `states` score [`NEW_CARD_SENTINEL_RECALL`] (defensive
+/// — [`fetch_and_sort_cached`] guarantees complete coverage for non-new
+/// cards). New cards (type 0) likewise score the sentinel.
 ///
-/// Testable without a database: pass an empty map to exercise the fallback
-/// paths, or inject synthetic states to exercise the retrievability path.
+/// Testable without a database: pass an empty map to exercise the sentinel
+/// path, or inject synthetic states to exercise the retrievability path.
 pub fn fetch_and_sort_fsrs(
     conn: &Connection,
     tags: &[String],
@@ -240,9 +157,9 @@ pub fn fetch_and_sort_fsrs(
 /// Opens the snapshot read-only, resolves memory states for every due
 /// non-new card via [`fsrs_state::ensure_states`] (persisted rows when
 /// fresh, derivation + upsert otherwise), then ranks by FSRS-6
-/// retrievability. The in-house pipeline semantics (due-filter, tag
-/// matching, urgency sort, tie-breaks, per-track time estimates) are
-/// identical to [`fetch_and_sort`].
+/// retrievability. The pipeline semantics (due-filter, tag matching, urgency
+/// sort, tie-breaks, per-track time estimates) are shared with
+/// [`fetch_and_sort_fsrs`].
 ///
 /// # Arguments
 /// * `db` — Backend database handle (`fsrs_memory_states` table).
@@ -313,7 +230,7 @@ struct PreparedSort {
 }
 
 // ---------------------------------------------------------------------------
-// Pipeline internals (shared by both schedulers)
+// Pipeline internals
 // ---------------------------------------------------------------------------
 
 /// Open the `.anki2` collection read-only (immutable mode) and read the
@@ -352,7 +269,7 @@ pub(crate) fn snapshot_ctx(conn: &Connection) -> Result<RecallCtx, FsrsSortError
 }
 
 /// Query due cards matching the given tags (active cards only), preserving
-/// the in-house due-filter semantics:
+/// the canonical due-filter semantics:
 ///
 /// Anki queue semantics: -1 = suspended, -2 = user-buried, -3 = sched-buried,
 /// 0 = new, 1 = learning, 2 = review, 3 = day-learn.
@@ -567,25 +484,15 @@ fn rank_and_sort(
 // Recall functions
 // ---------------------------------------------------------------------------
 
-/// In-house half-life recall (rollback path + property-suite anchor).
-pub(crate) fn in_house_recall(facts: &CardFacts, ctx: &RecallCtx) -> f64 {
-    let overdue_days = compute_overdue_days(
-        facts.card_type,
-        facts.due,
-        ctx.today_day,
-        ctx.now_secs,
-        ctx.crt,
-    );
-    compute_approximate_recall(overdue_days, facts.ivl)
-}
-
 /// fsrs-rs FSRS-6 recall (production path).
 ///
-/// * New cards (type 0) → sentinel recall (same tier as in-house).
+/// * New cards (type 0) → sentinel recall [`NEW_CARD_SENTINEL_RECALL`].
 /// * Cards with a derived/persisted state → FSRS-6 retrievability with
 ///   elapsed = days since last review (fractional when the review timestamp
 ///   is known, day-precision otherwise).
-/// * Cards missing from `states` → in-house recall (defensive fallback).
+/// * Cards missing from `states` → sentinel recall (defensive; production
+///   never hits this branch because `ensure_states` covers every non-new due
+///   card).
 pub(crate) fn fsrs_recall(
     facts: &CardFacts,
     ctx: &RecallCtx,
@@ -597,8 +504,9 @@ pub(crate) fn fsrs_recall(
 
     let Some(state) = states.get(&facts.card_id) else {
         // Should not happen in production (ensure_states covers all non-new
-        // due cards); degrade to the in-house model rather than guessing.
-        return in_house_recall(facts, ctx);
+        // due cards); score the sentinel rather than reaching for a model we
+        // no longer have.
+        return NEW_CARD_SENTINEL_RECALL;
     };
 
     let overdue_days = compute_overdue_days(
@@ -670,31 +578,6 @@ fn compute_overdue_days(card_type: i64, due: i64, today_day: i64, now_secs: i64,
     }
 }
 
-/// Compute approximate probability of recall using a half-life decay model.
-///
-/// ```text
-/// R ≈ 0.90 × 0.5^(overdue_days / ivl)
-/// ```
-///
-/// This is a simplification of the FSRS retrievability formula:
-/// `R = (1 + 19 × t / S)^(-1)` where S ≈ ivl and t = elapsed_days.
-///
-/// For relative ordering, half-life decay is sufficient. Used by the
-/// in-house rollback path and as the defensive fallback when a card has no
-/// usable memory state.
-pub fn compute_approximate_recall(overdue_days: i32, ivl: i64) -> f64 {
-    if overdue_days <= 0 {
-        // Card is not yet due — high recall
-        return 0.95;
-    }
-
-    let effective_ivl = ivl.max(1) as f64;
-    let decay_exponent = overdue_days as f64 / effective_ivl;
-
-    // Base recall at due time: 0.90 (FSRS default desired retention)
-    0.90 * (0.5_f64).powf(decay_exponent)
-}
-
 /// Compute average seconds per card from revlog history, grouped by track tags.
 ///
 /// Returns the overall average across all matching tracks, or `None` if no
@@ -753,42 +636,6 @@ fn unix_now_millis() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serial_test::serial;
-
-    #[test]
-    fn test_compute_approximate_recall_at_due() {
-        // Card is due today (overdue_days = 0)
-        let r = compute_approximate_recall(0, 30);
-        assert!((r - 0.95).abs() < 0.01);
-    }
-
-    #[test]
-    fn test_compute_approximate_recall_overdue_one_interval() {
-        // Card is overdue by exactly its interval (overdue_days = ivl)
-        let r = compute_approximate_recall(10, 10);
-        // 0.90 × 0.5¹ = 0.45
-        assert!((r - 0.45).abs() < 0.01);
-    }
-
-    #[test]
-    fn test_compute_approximate_recall_very_overdue() {
-        // Card is 3× overdue relative to interval
-        let r = compute_approximate_recall(30, 10);
-        // 0.90 × 0.5³ = 0.1125
-        assert!((r - 0.1125).abs() < 0.01);
-    }
-
-    #[test]
-    fn test_compute_approximate_recall_ordering() {
-        // More overdue + shorter interval = more urgent (lower R)
-        let r1 = compute_approximate_recall(5, 5); // overdue 5, ivl 5
-        let r2 = compute_approximate_recall(5, 50); // overdue 5, ivl 50
-        let r3 = compute_approximate_recall(20, 50); // overdue 20, ivl 50
-
-        // r1 (0.45) < r2 (0.84) < r3 (0.68)
-        assert!(r1 < r2); // shorter interval → lower recall
-        assert!(r3 < r2); // more overdue → lower recall
-    }
 
     #[test]
     fn test_find_matching_tag_exact() {
@@ -817,27 +664,19 @@ mod tests {
         );
     }
 
-    #[test]
-    #[serial]
-    fn test_scheduler_mode_default_and_rollback() {
-        // Default (unset/garbage) → fsrs-rs
-        std::env::remove_var("ANKITOV_SCHEDULER");
-        assert_eq!(scheduler_mode(), SchedulerMode::FsrsRs);
-        // Rollback spellings → in-house
-        std::env::set_var("ANKITOV_SCHEDULER", "in-house");
-        assert_eq!(scheduler_mode(), SchedulerMode::InHouse);
-        std::env::set_var("ANKITOV_SCHEDULER", "legacy");
-        assert_eq!(scheduler_mode(), SchedulerMode::InHouse);
-        // Unknown → default
-        std::env::set_var("ANKITOV_SCHEDULER", "wat");
-        assert_eq!(scheduler_mode(), SchedulerMode::FsrsRs);
-        std::env::remove_var("ANKITOV_SCHEDULER");
-    }
-
-    /// Integration test: fetch_and_sort with a real SQLite fixture.
+    /// Integration test: `fetch_and_sort_fsrs` over a real SQLite fixture with
+    /// injected memory states.
     #[test]
     fn test_fetch_and_sort_with_fixture() {
-        let tmp = std::env::temp_dir().join("ankitov_fsrs_test_000.anki2");
+        let unique = format!(
+            "ankitov_fsrs_test_{}_{}.anki2",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
+        let tmp = std::env::temp_dir().join(unique);
         let _ = std::fs::remove_file(&tmp);
         let conn = rusqlite::Connection::open(&tmp).expect("open");
         let now = chrono::Utc::now().timestamp();
@@ -873,15 +712,29 @@ mod tests {
             [],
         )
         .expect("card3");
-        drop(conn);
+        let mut states: HashMap<i64, DerivedState> = HashMap::new();
+        for (card_id, stability) in [(1i64, 10.0_f64), (2, 50.0)] {
+            states.insert(
+                card_id,
+                DerivedState {
+                    stability,
+                    difficulty: 5.0,
+                    last_review_secs: Some(now - 5 * 86_400),
+                    revlog_head: Some(1),
+                    source: fsrs_state::StateSource::Revlog,
+                },
+            );
+        }
 
-        let result = super::fetch_and_sort(
-            tmp.to_str().unwrap(),
+        let result = super::fetch_and_sort_fsrs(
+            &conn,
             &["math".to_string(), "vocab".to_string()],
             30,
+            &states,
         );
+        drop(conn);
         let _ = std::fs::remove_file(&tmp);
-        let sr = result.expect("fetch_and_sort should succeed");
+        let sr = result.expect("fetch_and_sort_fsrs should succeed");
 
         assert_eq!(
             sr.ranked.len(),

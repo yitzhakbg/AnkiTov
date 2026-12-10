@@ -12,10 +12,17 @@
 //! 2. **Forensic battery** — every `ForensicReader` method against every
 //!    collection's real decks (cold health, retention curve, lapse,
 //!    interval degradation, adherence, sporadic, gaps, suitability).
-//! 3. **FSRS sort invariants** — `fetch_and_sort` over real track tags:
+//! 3. **FSRS sort invariants** — `fetch_and_sort_fsrs` over real track tags
+//!    with memory states derived from each collection's own revlog:
 //!    ascending-recall ordering, track-count consistency, determinism.
-//! 4. **Recall bounds on real card states** — `compute_approximate_recall`
-//!    over sampled (overdue, ivl) pairs from every collection.
+//! 4. **Recall bounds on real card states** — every ranked recall from the
+//!    fsrs-rs path is a probability in `[0, 1]`.
+//!
+//! T-260c: the in-house half-life model (`compute_approximate_recall`) and the
+//! `ANKITOV_SCHEDULER` switch were retired (owner ruling D12), so this suite
+//! scores through the production FSRS-6 path with real derived states. The
+//! old `recall <= 0.90` "base recall" clause was a property of the deleted
+//! formula and retired with it.
 //!
 //! Deterministic by construction: direct SQLite + pure services, no Anki
 //! process, no external model (`ANKITOV_NLU_PROVIDER` untouched).
@@ -26,12 +33,15 @@
 mod common;
 
 use backend::services::forensic_reader::{ForensicError, ForensicReader};
-use backend::services::fsrs_sort::{compute_approximate_recall, fetch_and_sort};
+use backend::services::fsrs_sort::fetch_and_sort_fsrs;
+use backend::services::fsrs_state::{derive_states_from_snapshot, extract_snapshot, DerivedState};
 use common::{
-    classify, collection_snapshot_and_stats, deck_names, note_tags, sample_recall_pairs,
-    CollectionSnapshot, CollectionStats, ProfileClass,
+    classify, collection_snapshot_and_stats, deck_names, note_tags, CollectionSnapshot,
+    CollectionStats, ProfileClass,
 };
-use std::path::PathBuf;
+use rusqlite::{Connection, OpenFlags};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 // ---------------------------------------------------------------------------
 // Census expectations (specs/harness/2026-10-13-t114-census-gap.md)
@@ -396,13 +406,66 @@ fn forensic_battery_over_every_collection() {
 // 3. FSRS sort invariants over every collection
 // ---------------------------------------------------------------------------
 
+/// Derive production fsrs-rs memory states for every live card in one
+/// collection, through the real chain (revlog replay → SM-2 → first
+/// transition). Read-only: the matrix never mutates its fixtures.
+fn derived_states(anki2: &Path, name: &str) -> (Connection, HashMap<i64, DerivedState>) {
+    let conn = Connection::open_with_flags(
+        anki2,
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_URI,
+    )
+    .unwrap_or_else(|e| panic!("{name}: open {}: {e}", anki2.display()));
+
+    let card_ids: Vec<i64> = {
+        let mut stmt = conn
+            .prepare("SELECT id FROM cards WHERE queue >= 0 ORDER BY id")
+            .unwrap_or_else(|e| panic!("{name}: cards query: {e}"));
+        let rows = stmt
+            .query_map([], |row| row.get::<_, i64>(0))
+            .unwrap_or_else(|e| panic!("{name}: cards map: {e}"));
+        rows.map(|r| r.unwrap_or_else(|e| panic!("{name}: card row: {e}")))
+            .collect()
+    };
+
+    let snapshot = extract_snapshot(&conn, &card_ids)
+        .unwrap_or_else(|e| panic!("{name}: extract_snapshot: {e}"));
+    let states = derive_states_from_snapshot(&snapshot);
+    assert!(
+        !states.is_empty(),
+        "{name}: derived no memory states from {} live cards",
+        card_ids.len()
+    );
+    (conn, states)
+}
+
+/// Drop the review timestamp so recall is a pure function of day-precision
+/// snapshot data (`elapsed = overdue + ivl`). Used only for the determinism
+/// comparison: with `last_review_secs` present, `ctx.now_secs` moves by a
+/// second between calls and shifts FSRS-6 retrievability by ~1e-7.
+fn clock_free(states: &HashMap<i64, DerivedState>) -> HashMap<i64, DerivedState> {
+    states
+        .iter()
+        .map(|(id, s)| {
+            (
+                *id,
+                DerivedState {
+                    last_review_secs: None,
+                    ..*s
+                },
+            )
+        })
+        .collect()
+}
+
 #[test]
 fn fsrs_sort_invariants_over_every_collection() {
     let all = discover_all();
 
     for d in &all {
         let tags = note_tags(&d.anki2).unwrap_or_else(|e| panic!("{}: note_tags: {e}", d.name));
-        // Bound the tag set: fetch_and_sort ORs tags together; the full
+        // Bound the tag set: the query ORs tags together; the full
         // distinct set (30+ per collection) is fine but redundant — take a
         // stable subset covering every top-level track prefix.
         let mut chosen: Vec<String> = Vec::new();
@@ -419,8 +482,13 @@ fn fsrs_sort_invariants_over_every_collection() {
             }
         }
 
-        let result = fetch_and_sort(&d.anki2, &chosen, 30)
-            .unwrap_or_else(|e| panic!("{}: fetch_and_sort: {e}", d.name));
+        let (conn, states) = derived_states(&d.anki2, &d.name);
+        // Determinism is asserted on the clock-free projection so the two
+        // calls take byte-identical inputs (see `clock_free`).
+        let frozen = clock_free(&states);
+
+        let result = fetch_and_sort_fsrs(&conn, &chosen, 30, &frozen)
+            .unwrap_or_else(|e| panic!("{}: fetch_and_sort_fsrs: {e}", d.name));
 
         // INVARIANT I — ascending approximate_recall.
         for w in result.ranked.windows(2) {
@@ -446,8 +514,8 @@ fn fsrs_sort_invariants_over_every_collection() {
         );
 
         // INVARIANT K — deterministic: identical inputs → identical order.
-        let again = fetch_and_sort(&d.anki2, &chosen, 30)
-            .unwrap_or_else(|e| panic!("{}: fetch_and_sort (2nd): {e}", d.name));
+        let again = fetch_and_sort_fsrs(&conn, &chosen, 30, &frozen)
+            .unwrap_or_else(|e| panic!("{}: fetch_and_sort_fsrs (2nd): {e}", d.name));
         let a: Vec<i64> = result.ranked.iter().map(|c| c.card_id).collect();
         let b: Vec<i64> = again.ranked.iter().map(|c| c.card_id).collect();
         assert_eq!(a, b, "{}: sort not deterministic", d.name);
@@ -459,6 +527,8 @@ fn fsrs_sort_invariants_over_every_collection() {
             d.name,
             result.avg_seconds_per_card
         );
+
+        drop(conn);
     }
 }
 
@@ -472,28 +542,26 @@ fn recall_bounds_on_real_card_states() {
     let mut sampled = 0usize;
 
     for d in &all {
-        let pairs = sample_recall_pairs(&d.anki2, 40)
-            .unwrap_or_else(|e| panic!("{}: sample_recall_pairs: {e}", d.name));
-        for (overdue, ivl) in &pairs {
-            let r = compute_approximate_recall(*overdue, *ivl);
+        let tags = note_tags(&d.anki2).unwrap_or_else(|e| panic!("{}: note_tags: {e}", d.name));
+        let (conn, states) = derived_states(&d.anki2, &d.name);
+        let result = fetch_and_sort_fsrs(&conn, &tags, 30, &states)
+            .unwrap_or_else(|e| panic!("{}: fetch_and_sort_fsrs: {e}", d.name));
+
+        for card in &result.ranked {
+            let r = card.approximate_recall;
             assert!(
                 r.is_finite() && (0.0..=1.0).contains(&r),
-                "{}: recall {r} out of [0,1] for (overdue={overdue}, ivl={ivl})",
-                d.name
+                "{}: card {} recall {r} out of [0,1]",
+                d.name,
+                card.card_id
             );
-            if *overdue > 0 {
-                assert!(
-                    r <= 0.90,
-                    "{}: due-card recall {r} exceeded the 0.90 base \
-                     (overdue={overdue}, ivl={ivl})",
-                    d.name
-                );
-            }
             sampled += 1;
         }
+
+        drop(conn);
     }
     assert!(
         sampled >= 500,
-        "expected to sample recall pairs from the active collections, got {sampled}"
+        "expected to score recall for real card states, got {sampled}"
     );
 }

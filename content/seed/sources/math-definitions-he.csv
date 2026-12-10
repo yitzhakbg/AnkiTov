@@ -8,7 +8,7 @@ basic,perfect-square,01,8,מהו ריבוע מלא?,"מספר שלם שהוא ר
 basic,distributive-property,02,7,מהי התכונה הפנומנטית?,כפל של סכום במספר נותן את אותה התוצאה ככפל של כל מחסיר ומצירתם: a(b + c) = ab + ac.,,math-definitions,math,core
 basic,inverse-operation,02,7,מהן פעולות הפוכות?,"פעולות שמבטלות זו את זו, כגון חיבור וחיסור או כפל וחילוק.",,math-definitions,math,core
 basic,reciprocal,02,7,מהו מספר הופכי?,ההופכי הכפולי של מספר שאינו אפס; מכפלת מספר במספר ההופכי שלו היא 1. ההופכי של 5 הוא 1/5.,,math-definitions,math,core
-basic,proper-fraction,03,7,מהו שבר נכון?,"שבר שמונהHis גבוה ממכנו, ולכן ערכו קטן מ־1. לדוגמה: 3/5.",,math-definitions,math,core
+basic,proper-fraction,03,7,מהו שבר נכון?,"שבר שהמונה שלו קטן מהמכנה, ולכן ערכו קטן מ־1. לדוגמה: 3/5.",,math-definitions,math,core
 basic,mixed-number,03,7,מהו מספר מעורב?,מספר שלם כתוב יחד עם שבר נכון. לדוגמה: 2 1/3 פירושו 2 + 1/3.,,math-definitions,math,core
 basic,repeating-decimal,03,7,מהו שבר עשרוני מחזורי?,שבר עשרוני שבו ספרה או חתך של ספרות חוזר לעד. לדוגמה: 1/3 = 0.333...,,math-definitions,math,core
 basic,percent,03,7,מה פירושו אחוז?,מתוך 100; אחוז הוא יחס שמעריך מספר מול 100. לדוגמה: 45% = 45/100.,,math-definitions,math,core
@@ -93,14 +93,14 @@ cloze,permutation,08,9,{{c1::פרמוטציה}} הוא סידור של חפצי�
 cloze,combination,08,9,{{c1::קומבינציה}} היא בחירה של חפצים שבו הסדר לא חשוב.,,בחירת 2 תוספים מתוך 5 — קומבינציה.,math-definitions,math,core
 cloze,quadratic-equation,08,9,{{c1::משוואה ריבועית}} יכולה להיות ax^2 + bx + c = 0 כאשר a אינו אפס.,,"יש לה 0, 1 או 2 פתרונות ממשיים.",math-definitions,math,core
 cloze,discriminant,08,9,ה{{c1::דיסקרימיננטה}} b^2 − 4ac מספר כמה פתרונות ממשיים יש למשוואה ריבועית.,,חיובי: 2; אפס: 1; שלילי: אין ממשיים.,math-definitions,math,core
-type_in,integer,01,7,"כתבו את המונח המתמטי: כל מספר שלם, חיובי, שלילי או אפס.",מִסְפָּר שֶׁלֵם,,math-definitions,math,core
-type_in,exponent,01,7,כתבו את המונח המתמטי: המספר המראה כמה פעמים בסיס נכפל בעצמו.,חָזָקָה,,math-definitions,math,core
-type_in,scientific-notation,02,8,כתבו את המונח המתמטי: מספר נכתב כ־a × 10^n כאשר 1 &lt;= a &lt; 10.,כְּתֵבָה מְדֵעִית,,math-definitions,math,core
-type_in,numerator,03,7,כתבו את המונח המתמטי: המספר למעלה מכף השבר.,מוֹנֶה,,math-definitions,math,core
-type_in,denominator,03,7,כתבו את המונח המתמטי: המספר למטה ממכף השבר.,מַכְנֶה,,math-definitions,math,core
-type_in,coefficient,04,8,כתבו את המונח המתמטי: הגורם המספרי הנכפל במשתנה באיבר.,מֻקְדָּם,,math-definitions,math,core
-type_in,isosceles-triangle,05,7,כתבו את המונח המתמטי: משולש עם בדיוק שתי צלעות שוות.,מְשׁוֹלֵשׁ שָׁוֶה שָׁקַיִם,,math-definitions,math,core
-type_in,parallelogram,05,7,כתבו את המונח המתמטי: מרובע עם שני זוגות צלעות מקבילות.,מְרֻבָּע מְקָבִיל,,math-definitions,math,core
-type_in,trapezoid,05,7,כתבו את המונח המתמטי: מרובע עם בדיוק זוג צלעות מקביל אחת.,טְרַפֵּז,,math-definitions,math,core
-type_in,octagon,05,7,כתבו את המונח המתמטי: מרובע עם בדיוק שמונה צלעות.,שְׁמִינָה,,math-definitions,math,core
-type_in,hypotenuse,05,8,כתבו את המונח המתמטי: הצלע הנגדית לזווית הישרה במשולש ישר זווית.,נֶגֶד,,math-definitions,math,core
+type_in,integer,01,7,"כתבו את המונח המתמטי: מספר שאינו שבר — חיובי, שלילי או אפס.",מספר שלם,,math-definitions,math,core
+type_in,exponent,01,7,כתבו את המונח המתמטי: המספר המראה כמה פעמים בסיס נכפל בעצמו.,מעריך,,math-definitions,math,core
+type_in,scientific-notation,02,8,כתבו את המונח המתמטי: מספר הנכתב כ־a × 10^n כאשר 1 ≤ a &lt; 10.,כתיב מדעי,,math-definitions,math,core
+type_in,numerator,03,7,כתבו את המונח המתמטי: המספר שמעל קו השבר.,מונה,,math-definitions,math,core
+type_in,denominator,03,7,כתבו את המונח המתמטי: המספר שמתחת לקו השבר.,מכנה,,math-definitions,math,core
+type_in,coefficient,04,8,כתבו את המונח המתמטי: הגורם המספרי הנכפל במשתנה באיבר.,מקדם,,math-definitions,math,core
+type_in,isosceles-triangle,05,7,כתבו את המונח המתמטי: משולש שיש בו שתי צלעות שוות.,משולש שווה שוקיים,,math-definitions,math,core
+type_in,parallelogram,05,7,כתבו את המונח המתמטי: מרובע עם שני זוגות של צלעות מקבילות.,מקבילית,,math-definitions,math,core
+type_in,trapezoid,05,7,כתבו את המונח המתמטי: מרובע שיש בו בדיוק זוג אחד של צלעות מקבילות.,טרפז,,math-definitions,math,core
+type_in,octagon,05,7,כתבו את המונח המתמטי: מצולע עם שמונה צלעות.,מתומן,,math-definitions,math,core
+type_in,hypotenuse,05,8,כתבו את המונח המתמטי: הצלע שמול הזווית הישרה במשולש ישר זווית.,יתר,,math-definitions,math,core

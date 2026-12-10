@@ -10,7 +10,7 @@
 //!
 //! 1. Resolve the student's TrackProfile (N, session_duration, track tags) via SeaORM.
 //! 2. Query the `.anki2` SQLite database for all overdue cards matching assigned
-//!    track tags (`fsrs_sort::fetch_and_sort`).
+//!    track tags (`fsrs_sort::fetch_and_sort_cached`).
 //! 3. Slice the ranked list to the computed capsule size (`capsule_slicer`).
 //! 4. Persist a `CapsuleSession` entity with status `pending`.
 //! 5. Return the capsule card IDs so the PWA can deliver them to Anki.
@@ -261,19 +261,12 @@ pub async fn generate_capsule(
     let track_tags: Vec<String> = tracks.iter().map(|t| t.tag.clone()).collect();
 
     // ── Step 3: Query & sort due cards via FSRS ──────────────────────
-    // T-116 fsrs-rs production swap: fsrs-rs retrievability with persisted
-    // memory states is the default scheduler; the in-house half-life model
-    // remains available as the rollback path (ANKITOV_SCHEDULER=in-house).
+    // fsrs-rs retrievability with persisted memory states is the sole
+    // scheduling path (T-260c retired the in-house rollback model).
     let anki2_path = Path::new(&request.anki2_path);
-    let sort_result = match fsrs_sort::scheduler_mode() {
-        fsrs_sort::SchedulerMode::FsrsRs => {
-            fsrs_sort::fetch_and_sort_cached(db, &request.student_id, anki2_path, &track_tags, 30)
-                .await?
-        }
-        fsrs_sort::SchedulerMode::InHouse => {
-            fsrs_sort::fetch_and_sort(anki2_path, &track_tags, 30)?
-        }
-    };
+    let sort_result =
+        fsrs_sort::fetch_and_sort_cached(db, &request.student_id, anki2_path, &track_tags, 30)
+            .await?;
 
     if sort_result.ranked.is_empty() {
         return Err(GeneratorError::NoDueCards);

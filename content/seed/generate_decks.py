@@ -15,7 +15,7 @@ This slice (plan section 7, step 1) authors ONLY the pattern-setter deck
 en/math-definitions. The script validates structure/limits, never content
 quality - the gate and operator spot-check own that (plan section 5).
 
-Usage: python3 generate_decks.py
+Usage: python3 generate_decks.py [--only <slug-locale>...]
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import unicodedata
 import zipfile
 from collections import Counter
 from datetime import datetime, timezone
@@ -433,6 +434,37 @@ CONCEPT_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 ALLOWED_GRADES = {str(g) for g in range(7, 13)} | {"K", "1", "2"}
 CLOZE_TAG_RE = re.compile(r"\{\{c(\d+)::")
 
+# T-291: a word whose letters come from two scripts is generation corruption (`סкала`,
+# `שמונהHis`). Greek+Latin is the one legitimate mix (formulas such as `πr²h`).
+_SCRIPTS = ("LATIN", "GREEK", "CYRILLIC", "HEBREW", "ARABIC", "HANGUL", "CJK",
+            "HIRAGANA", "KATAKANA", "DEVANAGARI")
+_ALLOWED_MIXES = ({"LATIN", "GREEK"},)
+# Hebrew points/cantillation and Arabic harakat: combining marks a student does not type.
+_TYPEIN_STRIP = {"he": re.compile(r"[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]"),
+                 "ar": re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]")}
+TYPEIN_MAX_WORDS = 3
+
+
+def _script(ch: str) -> str | None:
+    name = unicodedata.name(ch, "")
+    return next((s for s in _SCRIPTS if name.startswith(s)), None)
+
+
+def mixed_script_words(text: str) -> list[str]:
+    bad = []
+    for word in re.findall(r"\w+", text):
+        scripts = {s for s in map(_script, word) if s}
+        if len(scripts) > 1 and scripts not in _ALLOWED_MIXES:
+            bad.append(word)
+    return bad
+
+
+def typein_answer(back: str, locale: str) -> str:
+    """The string written into {{type:Back}}: Anki compares it exactly with what the
+    student types, so vocalization marks a keyboard user never enters are stripped."""
+    pattern = _TYPEIN_STRIP.get(locale)
+    return pattern.sub("", back) if pattern else back
+
 
 
 def validate_row(row: dict, seen: set, locale: str, directions: bool = False) -> None:
@@ -464,6 +496,13 @@ def validate_row(row: dict, seen: set, locale: str, directions: bool = False) ->
             raise SourceError(f"{concept}: non-ASCII in {key} (en-US deck)")
         if "{{" in val and not (nt == "cloze" and key == "front"):
             raise SourceError(f"{concept}: template markup outside cloze Text field")
+        # T-291: a leading/trailing space is the signature of a comma-split fragment.
+        if val != val.strip():
+            raise SourceError(f"{concept}: leading/trailing whitespace in {key} "
+                              f"(comma-split fragment?): {val!r}")
+        mixed = mixed_script_words(val)
+        if mixed:
+            raise SourceError(f"{concept}: mixed-script word in {key}: {mixed}")
 
     front, back, extra = row["front"], row["back"], row["extra"]
     if not front:
@@ -495,6 +534,9 @@ def validate_row(row: dict, seen: set, locale: str, directions: bool = False) ->
             raise SourceError(f"{concept}: type-in back must be 1-60 chars, got {len(back)}")
         if extra:
             raise SourceError(f"{concept}: type-in cards carry no extra line")
+        if len(back.split()) > TYPEIN_MAX_WORDS or back.rstrip()[-1:] in (".", "!", "?"):
+            raise SourceError(f"{concept}: type-in answer must be a term of at most "
+                              f"{TYPEIN_MAX_WORDS} words, not a sentence: {back!r}")
 
 
 def build_tags(concept: str, unit: str, grades: list, subject_tag: str,
@@ -519,7 +561,17 @@ def read_rows(csv_path: Path, directions: bool = False) -> list:
         missing = required - set(reader.fieldnames or [])
         if missing:
             raise SourceError(f"{csv_path.name}: missing columns {sorted(missing)}")
-        return [dict(r) for r in reader]
+        width = len(reader.fieldnames or [])
+        rows = []
+        for r in reader:
+            # T-291: DictReader parks surplus fields under None and pads short rows with None.
+            # Both mean an unquoted comma (or a cut row): refuse instead of guessing.
+            if None in r or None in r.values():
+                got = width + len(r.get(None) or []) - sum(1 for v in r.values() if v is None)
+                raise SourceError(f"{csv_path.name}: line {reader.line_num} has {got} fields, "
+                                  f"header has {width} (unquoted comma or truncated row)")
+            rows.append(dict(r))
+        return rows
 
 
 def verify_apkg(path: Path, expected_cards: int, expected_models: list, locale: str = "en",
@@ -666,6 +718,8 @@ def build_deck(csv_path: Path, slug: str, locale: str, cfg: dict) -> tuple:
         tags = build_tags(row["concept_id"], row["unit"], row["grades"].split(),
                           cfg["subject_tag"], direction)
         fields = [row["front"], row["extra"]] if nt == "cloze" else [row["front"], row["back"]]
+        if nt == "type_in":
+            fields[1] = typein_answer(fields[1], locale)
         if locale in RTL_FIELD_LOCALES:
             # type_in Back is the typed answer ({{type:Back}}): it must stay plain text.
             fields = [ltr_lines(f) if not (nt == "type_in" and i == 1) else f
@@ -724,8 +778,25 @@ def build_deck(csv_path: Path, slug: str, locale: str, cfg: dict) -> tuple:
     return out, actual, v, entry, samples
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    only: set[str] = set()
+    if args[:1] == ["--only"]:
+        only = set(args[1:])
+        if not only:
+            print("usage: generate_decks.py [--only <slug-locale>...]", file=sys.stderr)
+            return 2
+    elif args:
+        print("usage: generate_decks.py [--only <slug-locale>...]", file=sys.stderr)
+        return 2
     csvs = sorted(SOURCES_DIR.glob("*.csv"))
+    if only:
+        # Rebuilds are not byte-stable: build (and rewrite manifest entries for) only these.
+        unknown = only - {p.stem for p in csvs}
+        if unknown:
+            print(f"--only: no source CSV for {sorted(unknown)}", file=sys.stderr)
+            return 2
+        csvs = [p for p in csvs if p.stem in only]
     if not csvs:
         print("no source CSVs found under sources/", file=sys.stderr)
         return 1
