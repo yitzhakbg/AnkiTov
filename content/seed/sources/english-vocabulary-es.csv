@@ -1,106 +1,106 @@
 note_type,concept_id,unit,grades,front,back,extra,pack_id,track,difficulty
-basic,classroom,01,7,classroom,el aula / la clase Our classroom has twelve desks and one large window.,«Aula» es el aula propiamente dicha; «clase» también nombra el espacio del colegio.,english-vocabulary,languages,core
-basic,blackboard,01,7,blackboard,la pizarra Write the date on the blackboard every morning.,La pizarra del aula; la pizarra digital es interactive whiteboard.,english-vocabulary,languages,core
-cloze,notebook,01,7,el cuaderno Please open your {{c1::notebook}} to page ten.,notebook,"En inglés, un notebook es un cuaderno; el portátil se dice laptop.",english-vocabulary,languages,core
-basic,textbook,01,7,textbook,el libro de texto Our textbook has twelve units and many exercises.,El libro de texto del curso; no confundir con las lecturas graduadas (readers).,english-vocabulary,languages,core
-type_in,pencil,01,7,Escribe la palabra inglesa: un lápiz de madera para escribir y dibujar.,pencil,,english-vocabulary,languages,core
-type_in,pen,01,7,Escribe la palabra inglesa: un instrumento con tinta para escribir.,pen,,english-vocabulary,languages,core
-cloze,paper,01,7 8,"una hoja de papel Pass me a sheet of {{c1::paper}}, please.",paper,«Paper» es el material o la hoja; el periódico es newspaper y el documento es document.,english-vocabulary,languages,core
-type_in,eraser,01,7,Escribe la palabra inglesa: la goma que borra lo escrito a lápiz.,eraser,,english-vocabulary,languages,core
-type_in,ruler,01,7,Escribe la palabra inglesa: la regla graduada para medir y trazar líneas.,ruler,,english-vocabulary,languages,core
-basic,school,02,7,school,la escuela I walk to school every morning.,«School» cubre primaria y secundaria; la universidad es university (o college en EE. UU.).,english-vocabulary,languages,core
-basic,library,02,7,library,la biblioteca You can borrow books from the school library.,"Falso amigo: librería es bookshop, no library.",english-vocabulary,languages,core
-basic,laboratory,02,7 8,laboratory,el laboratorio We do chemistry experiments in the laboratory.,En el habla cotidiana se abrevia lab.,english-vocabulary,languages,core
-basic,playground,02,7,playground,el patio The children play football in the playground at recess.,El patio con juegos del colegio; el descanso del recreo es break.,english-vocabulary,languages,core
-basic,break,02,7,break,el recreo We chat and eat a snack during the morning break.,"En España, el recreo de media mañana; coffee break se usa también en el trabajo.",english-vocabulary,languages,core
-cloze,schedule,02,7 8,el horario Check the {{c1::schedule}} to see when your lessons start.,schedule,El horario semanal de clases; timetable es el sinónimo británico.,english-vocabulary,languages,core
-basic,lesson,02,7,lesson,la lección Today's lesson is about the water cycle.,Una lección concreta; la asignatura es subject y el curso es course.,english-vocabulary,languages,core
-cloze,course,02,7 8,el curso This {{c1::course}} covers basic English grammar.,course,"Un curso es un programa de estudio; en España, el año escolar también se llama curso.",english-vocabulary,languages,core
-type_in,semester,02,8,Escribe la palabra inglesa: cada una de las dos mitades del año académico.,semester,,english-vocabulary,languages,core
-cloze,learn,03,7,aprender We {{c1::learn}} ten new words every week.,learn,Aprender; enseñar (lo hace el docente) es teach.,english-vocabulary,languages,core
-cloze,understand,03,7 8,entender I don't {{c1::understand}} this exercise — can you help me?,understand,Entender o comprender; ambos son válidos.,english-vocabulary,languages,core
-basic,study,03,7,study,estudiar I study for two hours after dinner.,Estudiar en general; repasar lo ya visto es revise.,english-vocabulary,languages,core
-type_in,memorize,03,7 8,"Escribe la palabra inglesa: aprender de memoria, fijar algo en la memoria.",memorize,,english-vocabulary,languages,core
-basic,revise,03,8,revise,repasar I revise my notes before every exam.,"En británico, revise es repasar antes de un examen; en EE. UU. se dice review.",english-vocabulary,languages,core
-cloze,practice,03,7 8,la práctica You need more {{c1::practice}} with the past tense.,practice,"Como verbo, practise en británico y practice en americano; como sustantivo, siempre practice.",english-vocabulary,languages,core
-basic,summary,03,8,summary,el resumen Write a short summary of the chapter in five lines.,Resumen breve; sinopsis se usa para películas y obras.,english-vocabulary,languages,core
-cloze,mistake,03,7 8,el error Everyone makes a {{c1::mistake}} from time to time.,mistake,"Error o fallo; by mistake es «por error, sin querer».",english-vocabulary,languages,core
-type_in,answer,03,8,Escribe la palabra inglesa: la respuesta que das a una pregunta.,answer,,english-vocabulary,languages,core
-cloze,listen,04,7,escuchar We {{c1::listen}} to the recording and repeat the sentences.,listen,"Listen to lleva to; hear es oír, sin intención de escuchar.",english-vocabulary,languages,core
-cloze,write,04,7,escribir Please {{c1::write}} your name at the top of the page.,write,Pasado wrote; participio written.,english-vocabulary,languages,core
-basic,question,04,7 8,question,la pregunta Raise your hand if you have a question.,"Pregunta; como verbo, question es cuestionar.",english-vocabulary,languages,core
-basic,explain,04,8,explain,explicar Can you explain the difference between these two words?,"Explain something to someone: lleva to, no «explain me it».",english-vocabulary,languages,core
-type_in,describe,04,8,Escribe la palabra inglesa: decir cómo es algo o alguien con detalle.,describe,,english-vocabulary,languages,core
-cloze,discuss,04,8,debatir We {{c1::discuss}} the results of the experiment in small groups.,discuss,Debatir o comentar; discussion es el debate o la conversación.,english-vocabulary,languages,core
-type_in,mention,04,8,"Escribe la palabra inglesa: referirse a algo brevemente, sin desarrollarlo.",mention,,english-vocabulary,languages,core
-basic,agree,04,8,agree,estar de acuerdo I agree with your first point.,"I agree va sin verbo auxiliar; en pasado, agreed.",english-vocabulary,languages,core
-basic,disagree,04,8 9,disagree,no estar de acuerdo Politely disagree and give your reasons.,Lo contrario de agree; disagreement es el desacuerdo.,english-vocabulary,languages,core
-cloze,homework,05,7 8,los deberes Please finish your {{c1::homework}} before tomorrow's lesson.,homework,"En España, deberes; en gran parte de Latinoamérica, tareas. Siempre singular en inglés.",english-vocabulary,languages,core
-basic,assignment,05,8,assignment,la tarea Hand in the history assignment on Friday.,Tarea encomendada; homework son los deberes de casa.,english-vocabulary,languages,core
-cloze,deadline,05,8,la fecha límite The {{c1::deadline}} for the essay is next Monday.,deadline,Fecha límite de entrega; meet a deadline es cumplir el plazo.,english-vocabulary,languages,core
-basic,project,05,8,project,el proyecto We are working on a group project for geography.,Proyecto escolar o de trabajo; science project es proyecto de ciencias.,english-vocabulary,languages,core
-cloze,research,05,8 9,la investigación You must do {{c1::research}} before writing the report.,research,Investigación; también verbo: research a topic.,english-vocabulary,languages,core
-basic,presentation,05,8,presentation,la presentación Each group will give a short oral presentation.,"Presentación oral; el verbo es give a presentation, no «make».",english-vocabulary,languages,core
-basic,essay,05,8 9,essay,la redacción Write an essay of about 150 words on your town.,"En el ámbito escolar, redacción; ensayo para textos académicos argumentativos.",english-vocabulary,languages,core
-type_in,chapter,05,8,Escribe la palabra inglesa: cada una de las partes principales de un libro.,chapter,,english-vocabulary,languages,core
-basic,book,05,7,book,el libro I borrowed three books from the library.,Libro; to book también es reservar una mesa o un billete.,english-vocabulary,languages,core
-basic,teacher,06,7 8,teacher,el docente / el profesor Our math teacher explained the equation clearly.,Docente es el término general; profesor o profesora es lo habitual en el aula.,english-vocabulary,languages,core
-basic,student,06,7 8,student,el estudiante Every student must bring a notebook to every lesson.,"Estudiante o alumno, alumna; en la universidad, estudiante es lo normal.",english-vocabulary,languages,core
-cloze,classmate,06,7,el compañero de clase My {{c1::classmate}} lent me a pencil.,classmate,Compañero o compañera de clase; en inglés la forma no cambia por género.,english-vocabulary,languages,core
-cloze,friend,06,7,el amigo My best {{c1::friend}} sits next to me in English lessons.,friend,"Amigo o amiga; el género lo marca el contexto, no la forma.",english-vocabulary,languages,core
-basic,class,06,7,class,la clase The English class starts at nine o'clock.,La clase como grupo o como sesión; también «la clase de inglés».,english-vocabulary,languages,core
-cloze,group,06,7 8,el grupo Work in a {{c1::group}} of four for this task.,group,Grupo de trabajo; group work es el trabajo en grupo.,english-vocabulary,languages,core
-type_in,partner,06,8,Escribe la palabra inglesa: la persona con la que trabajas en un ejercicio por parejas.,partner,,english-vocabulary,languages,core
-type_in,guest,06,8 9,Escribe la palabra inglesa: la persona invitada a un acto o a una casa.,guest,,english-vocabulary,languages,core
-cloze,exam,07,8,el examen We have a biology {{c1::exam}} next Tuesday.,exam,Examen importante; las pruebas cortas son quiz y test.,english-vocabulary,languages,core
-type_in,test,07,8,Escribe la palabra inglesa: prueba para medir conocimientos o aptitudes.,test,,english-vocabulary,languages,core
-basic,quiz,07,8,quiz,el test We did a five-minute quiz at the start of the lesson.,Prueba corta y rápida; en España se usa también «test» a secas.,english-vocabulary,languages,core
-basic,grade,07,8,grade,la nota I received a good grade on my science exam.,"Nota o calificación; en España, nota; en Latinoamérica también calificación.",english-vocabulary,languages,core
-type_in,mark,07,8 9,Escribe la palabra inglesa: la calificación numérica de un ejercicio o examen.,mark,,english-vocabulary,languages,core
-cloze,pass,07,8 9,aprobar Did you {{c1::pass}} the driving test?,pass,"Aprobar un examen; lo contrario es fail, suspender.",english-vocabulary,languages,core
-cloze,fail,07,8 9,"suspender If you {{c1::fail}} the exam, you can retake it in June.",fail,"Suspender en España, reprobar en Latinoamérica; el sustantivo es failure.",english-vocabulary,languages,core
-type_in,attendance,07,9,Escribe la palabra inglesa: la lista de presentes que se comprueba cada mañana.,attendance,,english-vocabulary,languages,core
-basic,subject,08,8,subject,la asignatura My favorite subject is biology.,Asignatura o materia; school subjects son las asignaturas del curso.,english-vocabulary,languages,core
-type_in,mathematics,08,8 9,"Escribe la palabra inglesa: la ciencia de los números, las formas y las magnitudes.",mathematics,,english-vocabulary,languages,core
-type_in,science,08,8 9,Escribe la palabra inglesa: el estudio de la naturaleza basado en experimentos.,science,,english-vocabulary,languages,core
-cloze,history,08,8,la historia In {{c1::history}} we study ancient civilizations.,history,"La historia, asignatura o pasado; story es un relato o cuento, no history.",english-vocabulary,languages,core
-basic,geography,08,8 9,geography,la geografía We learn about rivers and mountains in geography.,Geografía; en inglés el acento recae en la primera sílaba.,english-vocabulary,languages,core
-basic,language,08,8,language,el idioma How many languages do you speak?,Idioma o lengua; foreign language es lengua extranjera.,english-vocabulary,languages,core
-cloze,vocabulary,08,8 9,el vocabulario Learn five items of {{c1::vocabulary}} every day.,vocabulary,"Vocabulario; incontable en inglés, no «vocabularies».",english-vocabulary,languages,core
-basic,dictionary,08,8,dictionary,el diccionario Look up unknown words in the dictionary.,Diccionario; look up a word es buscar una palabra.,english-vocabulary,languages,core
-cloze,today,09,7 8 9,hoy We have a chemistry lesson {{c1::today}}.,today,Hoy; today's homework es «los deberes de hoy».,english-vocabulary,languages,core
-cloze,always,09,7 8 9,siempre I {{c1::always}} check my work before handing it in.,always,"Siempre; va antes del verbo principal: always check, no check always.",english-vocabulary,languages,core
-basic,time,09,8,time,el tiempo There is no time to lose before the exam.,Tiempo o hora; times son las veces.,english-vocabulary,languages,core
-basic,breakfast,09,8,breakfast,el desayuno I have breakfast at half past seven.,Desayuno; have breakfast va sin artículo.,english-vocabulary,languages,core
-basic,water,09,8,water,el agua Drink water instead of sugary drinks.,"Agua; incontable en inglés, normalmente sin artículo.",english-vocabulary,languages,core
-basic,morning,09,8,morning,la mañana Good morning! Our first lesson starts at eight.,"Mañana, hasta el mediodía; in the morning es por la mañana.",english-vocabulary,languages,core
-type_in,evening,09,9,"Escribe la palabra inglesa: la parte final del día, después del trabajo o de las clases.",evening,,english-vocabulary,languages,core
-basic,habit,09,8 9,habit,el hábito Reading before bed is a good habit.,Hábito o costumbre; break a habit es dejar un hábito.,english-vocabulary,languages,core
-basic,busy,09,8,busy,ocupado I am busy with homework this week.,Ocupado; busy day es un día ajetreado.,english-vocabulary,languages,core
-cloze,house,10,8,la casa Our {{c1::house}} has a small garden and two floors.,house,"Casa, el edificio; home es el hogar, el lugar donde uno vive.",english-vocabulary,languages,core
-basic,city,10,8 9,city,la ciudad Valencia is a city by the Mediterranean Sea.,Ciudad grande; town es el pueblo o la ciudad pequeña.,english-vocabulary,languages,core
-basic,family,10,8,family,"la familia My family has four members: my parents, my sister and me.",Familia; en inglés suele llevar verbo en singular: my family lives.,english-vocabulary,languages,core
-basic,weather,10,8 9,weather,el clima What is the weather like in your region?,El clima o el tiempo meteorológico; weather forecast es la predicción del tiempo.,english-vocabulary,languages,core
-basic,neighbor,10,8 9,neighbor,el vecino Our neighbor waters the plants when we travel.,"Vecino, grafía americana; la británica es neighbour.",english-vocabulary,languages,core
-type_in,chore,10,9,"Escribe la palabra inglesa: una tarea doméstica de la casa, como fregar o barrer.",chore,,english-vocabulary,languages,core
-type_in,grocery,10,9,Escribe la palabra inglesa: la compra de alimentos; también la tienda de ultramarinos.,grocery,,english-vocabulary,languages,core
-cloze,errand,10,9,el recado I have one more {{c1::errand}} to run after school.,errand,Recado o gestión fuera de casa; run errands es hacer recados.,english-vocabulary,languages,core
-type_in,commute,10,9,Escribe la palabra inglesa: el trayecto diario de casa al trabajo o al instituto.,commute,,english-vocabulary,languages,core
-cloze,happy,11,8,feliz I am {{c1::happy}} with my results this term.,happy,Feliz o contento; happy birthday es feliz cumpleaños.,english-vocabulary,languages,core
-basic,honest,11,8 9,honest,honesto Be honest about what you did not understand.,"Honesto, sincero; la h es muda.",english-vocabulary,languages,core
-basic,patient,11,8 9,patient,paciente Be patient with yourself when learning new words.,"Paciente, adjetivo; como sustantivo es el paciente de un médico.",english-vocabulary,languages,core
-type_in,reliable,11,9,"Escribe la palabra inglesa: en quien se puede confiar, que nunca falla.",reliable,,english-vocabulary,languages,core
-cloze,curious,11,8 9,curioso Children are naturally {{c1::curious}} about the world.,curious,Curioso; curious about es curioso por algo.,english-vocabulary,languages,core
-basic,diligent,11,9,diligent,diligente Revise your notes every week if you are diligent.,"Diligente, aplicado, trabajador.",english-vocabulary,languages,core
-cloze,polite,11,8 9,educado It is {{c1::polite}} to say thank you when someone helps you.,polite,"Educado o cortés; lo contrario es rude, grosero.",english-vocabulary,languages,core
-basic,courage,11,9,courage,el valor It takes courage to speak in front of the whole school.,Valor o coraje; courageous es valiente.,english-vocabulary,languages,core
-type_in,empathy,11,9,Escribe la palabra inglesa: la capacidad de ponerse en el lugar de otra persona.,empathy,,english-vocabulary,languages,core
-cloze,achieve,12,9,lograr You can {{c1::achieve}} your goals with steady work.,achieve,"Lograr, conseguir; achievement es el logro.",english-vocabulary,languages,core
-basic,improve,12,8 9,improve,mejorar Read every day to improve your pronunciation.,Mejorar; transitivo: improve your skills.,english-vocabulary,languages,core
-cloze,encourage,12,9,animar My parents {{c1::encourage}} me to keep trying.,encourage,"Animar, alentar; encouragement es el ánimo o el estímulo.",english-vocabulary,languages,core
-basic,effort,12,9,effort,el esfuerzo With a little effort you will finish the project.,"Esfuerzo; make an effort es hacer un esfuerzo, no «do».",english-vocabulary,languages,core
+basic,classroom,01,7,classroom,el aula / la clase. Our classroom has twenty desks and a large window.,"«Aula» se refiere al salón físico, aunque «clase» también se usa para nombrar este espacio.",english-vocabulary,languages,foundation
+basic,blackboard,01,7,blackboard,la pizarra. Write the date on the blackboard every morning.,Designa la pizarra tradicional para tiza; la pizarra digital se llama «interactive whiteboard».,english-vocabulary,languages,core
+cloze,notebook,01,7,Please open your {{c1::notebook}} (cuaderno de apuntes) to page ten.,notebook (el cuaderno),"Aquí «notebook» significa «cuaderno de papel», aunque también puede designar un ordenador portátil, como «laptop».",english-vocabulary,languages,foundation
+basic,textbook,01,7,textbook,el libro de texto. Our English textbook has ten units and many exercises.,Es el manual de la asignatura; no debe confundirse con las lecturas graduadas («readers»).,english-vocabulary,languages,core
+type_in,pencil,01,7,Escribe la palabra inglesa: el útil de madera con mina de grafito para escribir o dibujar.,pencil,,english-vocabulary,languages,foundation
+type_in,pen,01,7,Escribe la palabra inglesa: el bolígrafo o instrumento con tinta que sirve para escribir.,pen,,english-vocabulary,languages,foundation
+cloze,paper,01,7 8,"Pass me a clean sheet of {{c1::paper}}, please.",paper (el papel),Como sustantivo incontable significa «papel»; para contar hojas individuales se usa «a sheet of paper».,english-vocabulary,languages,core
+type_in,eraser,01,7,Escribe la palabra inglesa: la goma que se usa para borrar trazos de lápiz (inglés estadounidense).,eraser,,english-vocabulary,languages,core
+type_in,ruler,01,7,Escribe la palabra inglesa: la regla graduada para medir y trazar líneas rectas.,ruler,,english-vocabulary,languages,core
+basic,school,02,7,school,la escuela / el colegio. I walk to school every morning.,"En inglés, «school» abarca primaria y secundaria; para estudios superiores se dice «university» (o «college» en EE. UU.).",english-vocabulary,languages,foundation
+basic,library,02,7,library,la biblioteca. You can borrow books from the school library.,"Cuidado con el falso amigo: una tienda donde se venden libros es «bookshop» o «bookstore», no «library».",english-vocabulary,languages,stretch
+basic,laboratory,02,7 8,laboratory,el laboratorio. We do chemistry experiments in the laboratory.,En el lenguaje cotidiano y escolar suele abreviarse como «lab».,english-vocabulary,languages,core
+basic,playground,02,7,playground,el patio de recreo. The children play football in the playground.,"Designa la zona exterior de juegos del colegio, mientras que el tiempo de descanso se llama «break» o «recess».",english-vocabulary,languages,core
+basic,break,02,7,break,el recreo / el descanso. We chat and eat a snack during the morning break.,En el ámbito escolar británico equivale a recreo; en inglés estadounidense es más frecuente decir «recess».,english-vocabulary,languages,stretch
+cloze,schedule,02,7 8,"Check the {{c1::schedule}} (horario escolar en EE. UU., ocho letras) to see when your lessons start.",schedule (el horario),Es el término habitual en inglés estadounidense; en el Reino Unido el horario escolar se llama «timetable».,english-vocabulary,languages,stretch
+basic,lesson,02,7,lesson,la lección: Today's lesson is about the water cycle.,"Designa una clase o lección concreta, mientras que la asignatura es subject y el curso completo es course.",english-vocabulary,languages,core
+cloze,course,02,7 8,el curso: This {{c1::course}} covers basic English grammar.,course,"En inglés, course se refiere a un programa de estudios sobre una materia, no al año escolar completo.",english-vocabulary,languages,core
+type_in,semester,02,8,Escribe la palabra inglesa: cada uno de los dos periodos en que se divide el año académico.,semester,,english-vocabulary,languages,stretch
+cloze,learn,03,7,aprender: We {{c1::learn}} ten new words every week.,learn,Significa adquirir conocimientos; enseñar (lo que hace el profesor) se dice teach.,english-vocabulary,languages,foundation
+cloze,understand,03,7 8,"comprender (diez letras): I don't {{c1::understand}} this exercise, so can you help me?",understand,"Equivale tanto a entender como a comprender, y su pasado irregular es understood.",english-vocabulary,languages,core
+basic,study,03,7,study,estudiar: I study for two hours after dinner.,"Se usa para la acción general de estudiar, mientras que repasar para un examen es revise o review.",english-vocabulary,languages,foundation
+type_in,memorize,03,7 8,Escribe la palabra inglesa: retener datos para repetirlos con exactitud (grafía estadounidense en «-ize»).,memorize,,english-vocabulary,languages,stretch
+basic,revise,03,8,revise,repasar: I revise my notes before every exam.,"En inglés británico significa repasar antes de un examen, pero en Estados Unidos se usa review.",english-vocabulary,languages,stretch
+cloze,practice,03,7 8,la práctica: You need more {{c1::practice}} with the past tense.,practice,"Como sustantivo siempre se escribe practice, pero como verbo en inglés británico se escribe practise.",english-vocabulary,languages,core
+basic,summary,03,8,summary,el resumen: Write a short summary of the chapter in five lines.,Es un texto breve que recoge solo las ideas principales de una lectura o exposición.,english-vocabulary,languages,core
+cloze,mistake,03,7 8,el error: Everyone makes a {{c1::mistake}} from time to time.,mistake,"Suele usarse con el verbo make (make a mistake), y la expresión by mistake significa por error.",english-vocabulary,languages,core
+type_in,answer,03,8,"Escribe la palabra inglesa: lo que dices o escribes para contestar una pregunta (6 letras, empieza por «a»).",answer,,english-vocabulary,languages,core
+cloze,listen,04,7,escuchar: We {{c1::listen}} to the recording and repeat the sentences.,listen,"Va seguido de la preposición to cuando tiene complemento, a diferencia de hear, que significa oír.",english-vocabulary,languages,foundation
+cloze,write,04,7,escribir: Please {{c1::write}} your name at the top of the page.,write,Es un verbo irregular cuyo pasado simple es wrote y cuyo participio es written.,english-vocabulary,languages,foundation
+basic,question,04,7 8,question,la pregunta: Raise your hand if you have a question.,"Para decir hacer una pregunta, en inglés se usa el verbo ask (ask a question) y no make.",english-vocabulary,languages,foundation
+basic,explain,04,8,explain,explicar. Can you explain the difference between these two words?,"En inglés se dice «explain something to someone», siempre con la preposición «to» antes de la persona.",english-vocabulary,languages,foundation
+type_in,describe,04,8,Escribe la palabra inglesa: decir con detalle cómo es algo o alguien.,describe,,english-vocabulary,languages,core
+cloze,discuss,04,8,"We {{c1::discuss}} (comentar en grupo, siete letras) the results in small groups.",discuss,"El sustantivo correspondiente es «discussion», que significa debate o conversación.",english-vocabulary,languages,core
+type_in,mention,04,8,"Escribe la palabra inglesa: nombrar algo brevemente, sin entrar en detalles.",mention,,english-vocabulary,languages,stretch
+basic,agree,04,8,agree,estar de acuerdo. I agree with your first point.,"En inglés se dice «I agree» directamente, nunca «I am agree», y su pasado es «agreed».",english-vocabulary,languages,foundation
+basic,disagree,04,8 9,disagree,no estar de acuerdo. Politely disagree and give your reasons.,"Es el antónimo de «agree», y el sustantivo correspondiente es «disagreement» (desacuerdo).",english-vocabulary,languages,core
+cloze,homework,05,7 8,"Please finish your {{c1::homework}} (deberes para casa, sustantivo incontable) before tomorrow's lesson.",homework,"En inglés «homework» es un sustantivo incontable, por lo que siempre se usa en singular.",english-vocabulary,languages,foundation
+basic,assignment,05,8,assignment,"el trabajo práctico, la tarea asignada. Hand in the history assignment on Friday.",«Assignment» designa una tarea concreta encargada por el profesor; «homework» se refiere al trabajo escolar que se hace fuera de clase.,english-vocabulary,languages,core
+cloze,deadline,05,8,"The {{c1::deadline}} (fecha límite, una palabra de ocho letras) for the essay is next Monday.",deadline,La expresión «meet a deadline» significa entregar un trabajo dentro del plazo establecido.,english-vocabulary,languages,stretch
+basic,project,05,8,project,el proyecto. We are working on a group project for geography.,"Se usa tanto para trabajos escolares como profesionales, por ejemplo en «science project» (proyecto de ciencias).",english-vocabulary,languages,foundation
+cloze,research,05,8 9,You must do some {{c1::research}} (investigación) before writing the report.,research,Es un sustantivo incontable en inglés y también funciona como verbo en expresiones como «research a topic».,english-vocabulary,languages,stretch
+basic,presentation,05,8,presentation,"la presentación, la exposición. Each group will give a short oral presentation.",Para decir «hacer una presentación» en inglés se suele usar la expresión «give a presentation».,english-vocabulary,languages,core
+basic,essay,05,8 9,essay,"la redacción, el ensayo. Write an essay of about 150 words on your town.","En la escuela suele traducirse como «redacción», y en textos más extensos y argumentativos como «ensayo».",english-vocabulary,languages,core
+type_in,chapter,05,8,"Escribe la palabra inglesa: división principal de una novela (siete letras, empieza por «ch»).",chapter,,english-vocabulary,languages,core
+basic,book,05,7,book,el libro. I borrowed three books from the library.,"Como verbo, «to book» significa reservar, por ejemplo una mesa o una habitación.",english-vocabulary,languages,foundation
+basic,teacher,06,7 8,teacher,el profesor / la profesora. Our math teacher explained the equation clearly.,"En inglés, la palabra «teacher» se usa igual para hombre y para mujer.",english-vocabulary,languages,foundation
+basic,student,06,7 8,student,el estudiante / la estudiante. Every student must bring a notebook to class.,Se emplea tanto para alumnos de secundaria como para estudiantes universitarios.,english-vocabulary,languages,foundation
+cloze,classmate,06,7,My {{c1::classmate}} (compañero de clase) lent me a pencil.,classmate,"En inglés, «classmate» sirve tanto para compañero como para compañera de clase.",english-vocabulary,languages,core
+cloze,friend,06,7,My best {{c1::friend}} (amigo; palabra de seis letras) sits next to me in English class.,friend,La forma «friend» no varía por género y significa tanto amigo como amiga.,english-vocabulary,languages,foundation
+basic,class,06,7,class,la clase. The English class starts at nine o'clock.,Puede referirse tanto a la sesión de una asignatura como al grupo de alumnos.,english-vocabulary,languages,foundation
+cloze,group,06,7 8,Work in a {{c1::group}} (grupo) of four for this task.,group,La expresión «group work» se usa para hablar del trabajo en grupo en el aula.,english-vocabulary,languages,foundation
+type_in,partner,06,8,Escribe la palabra inglesa: persona con la que trabajas en una actividad en parejas.,partner,,english-vocabulary,languages,core
+type_in,guest,06,8 9,Escribe la palabra inglesa: persona invitada a un evento o a una casa.,guest,,english-vocabulary,languages,stretch
+cloze,exam,07,8,We have a biology {{c1::exam}} (examen; forma abreviada) next Tuesday.,exam,"Se usa «exam» para evaluaciones importantes o finales, más extensas que un «quiz».",english-vocabulary,languages,core
+type_in,test,07,8,"Escribe la palabra inglesa: prueba para evaluar conocimientos (cuatro letras, empieza por «t»).",test,,english-vocabulary,languages,core
+basic,quiz,07,8,quiz,la prueba corta / el cuestionario. We did a five-minute quiz at the start of the lesson.,Un «quiz» es una evaluación breve e informal para comprobar lo aprendido en clase.,english-vocabulary,languages,core
+basic,grade,07,8,grade,la nota / la calificación. I received a good grade on my science exam.,"En el inglés de Estados Unidos, «grade» también indica el curso o año escolar.",english-vocabulary,languages,core
+type_in,mark,07,8 9,"Escribe la palabra inglesa: nota que se obtiene en un ejercicio o examen (inglés británico, cuatro letras).",mark,,english-vocabulary,languages,stretch
+cloze,pass,07,8 9,Did you {{c1::pass}} (aprobar) the driving test?,pass,"El verbo «pass» significa superar una prueba, y su antónimo es «fail».",english-vocabulary,languages,core
+cloze,fail,07,8 9,"If you {{c1::fail}} (suspender / reprobar) the exam, you can retake it in June.",fail,Se traduce como «suspender» en España y como «reprobar» o «desaprobar» en América Latina.,english-vocabulary,languages,stretch
+type_in,attendance,07,9,Escribe la palabra inglesa: la asistencia de los alumnos a clase.,attendance,,english-vocabulary,languages,stretch
+basic,subject,08,8,subject,"la asignatura, la materia. My favorite subject is biology.",La expresión school subjects se refiere a las asignaturas del colegio.,english-vocabulary,languages,core
+type_in,mathematics,08,8 9,"Escribe la palabra inglesa (forma completa): asignatura que estudia los números, el cálculo y las formas.",mathematics,,english-vocabulary,languages,stretch
+type_in,science,08,8 9,Escribe la palabra inglesa: el estudio de la naturaleza mediante la observación y los experimentos.,science,,english-vocabulary,languages,core
+cloze,history,08,8,"In {{c1::history}} (la historia), we study ancient civilizations.",history,"En inglés, history es la historia real o la asignatura, mientras que story es un cuento o relato.",english-vocabulary,languages,core
+basic,geography,08,8 9,geography,la geografía. We learn about rivers and mountains in geography.,"En inglés, el acento de esta palabra recae en la segunda sílaba, a diferencia del español.",english-vocabulary,languages,core
+basic,language,08,8,language,"el idioma, la lengua. How many languages do you speak?",La expresión foreign language significa lengua extranjera.,english-vocabulary,languages,core
+cloze,vocabulary,08,8 9,Try to learn five new {{c1::vocabulary}} (vocabulario) words every day.,vocabulary,En inglés se usa como sustantivo incontable cuando significa el conjunto de palabras que aprendes.,english-vocabulary,languages,stretch
+basic,dictionary,08,8,dictionary,el diccionario. Look up unknown words in the dictionary.,"En inglés, buscar una palabra en el diccionario se dice look up a word.",english-vocabulary,languages,core
+cloze,today,09,7 8 9,We have a chemistry lesson {{c1::today}} (hoy).,today,"Con apóstrofo y ese, today's homework significa los deberes de hoy.",english-vocabulary,languages,foundation
+cloze,always,09,7 8 9,I {{c1::always}} (siempre) check my work before handing it in.,always,"Este adverbio se coloca delante del verbo principal, pero detrás del verbo to be.",english-vocabulary,languages,core
+basic,time,09,8,time,"el tiempo, la hora. There is no time to lose before the exam.","Cuando es contable y va en plural (times), significa veces.",english-vocabulary,languages,foundation
+basic,breakfast,09,8,breakfast,el desayuno. I have breakfast at half past seven.,La expresión have breakfast significa desayunar y se usa sin artículo.,english-vocabulary,languages,foundation
+basic,water,09,8,water,el agua. Drink water instead of sugary drinks.,Es un sustantivo incontable y suele usarse sin artículo cuando se habla en general.,english-vocabulary,languages,foundation
+basic,morning,09,8,morning,la mañana. Good morning! Our first lesson starts at eight.,Para decir por la mañana se usa la expresión in the morning.,english-vocabulary,languages,foundation
+type_in,evening,09,9,"Escribe la palabra inglesa: la parte final de la tarde, después de las clases o del trabajo.",evening,,english-vocabulary,languages,core
+basic,habit,09,8 9,habit,"el hábito, la costumbre. Reading before bed is a good habit.",La expresión break a habit significa dejar un mal hábito.,english-vocabulary,languages,core
+basic,busy,09,8,busy,"ocupado, ocupada. I am busy with homework this week.",La expresión a busy day significa un día muy ajetreado.,english-vocabulary,languages,foundation
+cloze,house,10,8,Our {{c1::house}} (casa como tipo de edificio; cinco letras) has a small garden and two floors.,house,"Designa el edificio, mientras que home se refiere al hogar donde uno vive.",english-vocabulary,languages,foundation
+basic,city,10,8 9,city,la ciudad. Valencia is a city by the Mediterranean Sea.,"Se usa para una ciudad grande, mientras que town designa un pueblo o una ciudad pequeña.",english-vocabulary,languages,foundation
+basic,family,10,8,family,"la familia. My family has four members: my parents, my sister, and me.","En inglés suele usarse con el verbo en singular, como en My family lives here.",english-vocabulary,languages,foundation
+basic,weather,10,8 9,weather,el tiempo atmosférico. What is the weather like in your region today?,"Designa el tiempo atmosférico diario, a diferencia de climate, que es el clima habitual de una zona.",english-vocabulary,languages,core
+basic,neighbor,10,8 9,neighbor,"el vecino, la vecina. Our neighbor waters the plants when we travel.","Esta es la ortografía estadounidense, mientras que en inglés británico se escribe neighbour.",english-vocabulary,languages,core
+type_in,chore,10,9,"Escribe la palabra inglesa: una tarea doméstica habitual, como barrer o lavar los platos.",chore,,english-vocabulary,languages,stretch
+type_in,grocery,10,9,Escribe la palabra inglesa: completa «a ___ store» (tienda de comestibles en EE. UU.).,grocery,,english-vocabulary,languages,core
+cloze,errand,10,9,I have one more {{c1::errand}} (recado) to run after school.,errand,La expresión frecuente run errands significa hacer recados o gestiones fuera de casa.,english-vocabulary,languages,stretch
+type_in,commute,10,9,Escribe la palabra inglesa: el trayecto diario de ida y vuelta entre la casa y el trabajo o el colegio.,commute,,english-vocabulary,languages,stretch
+cloze,happy,11,8,I am {{c1::happy}} (feliz; palabra de cinco letras) with my grades this term.,happy,"Significa feliz o contento, como en la conocida expresión happy birthday.",english-vocabulary,languages,foundation
+basic,honest,11,8 9,honest,"honesto, sincero. Be honest about what you did not understand.","En esta palabra la letra h es muda, por lo que se dice an honest person.",english-vocabulary,languages,core
+basic,patient,11,8 9,patient,paciente. Be patient with yourself when learning new words.,Como adjetivo significa paciente y como sustantivo designa al paciente de un médico.,english-vocabulary,languages,core
+type_in,reliable,11,9,"Escribe la palabra inglesa: digno de confianza, que no falla (adjetivo de 8 letras que empieza por «r»).",reliable,,english-vocabulary,languages,core
+cloze,curious,11,8 9,Children are naturally {{c1::curious}} (curiosos) about the world.,curious,Significa «curioso» y suele construirse con la preposición «about» (curious about something).,english-vocabulary,languages,foundation
+basic,diligent,11,9,diligent,"diligente, aplicado — She is a diligent student who reviews her notes every week.",Describe a una persona constante y cuidadosa en sus tareas; el sustantivo es «diligence».,english-vocabulary,languages,stretch
+cloze,polite,11,8 9,"It is {{c1::polite}} (educado, cortés; seis letras) to say thank you when someone helps you.",polite,"Significa «educado» o «cortés», y su antónimo más habitual es «rude» (grosero).",english-vocabulary,languages,foundation
+basic,courage,11,9,courage,"el valor, la valentía — It takes courage to speak in front of the whole school.","Significa «valor» o «coraje», y el adjetivo derivado es «courageous» (valiente).",english-vocabulary,languages,core
+type_in,empathy,11,9,Escribe la palabra inglesa: la capacidad de ponerse en el lugar de otra persona.,empathy,,english-vocabulary,languages,stretch
+cloze,achieve,12,9,You can {{c1::achieve}} (lograr; verbo de siete letras) your goals with steady work.,achieve,"Significa «lograr» o «alcanzar», y el sustantivo derivado es «achievement» (logro).",english-vocabulary,languages,core
+basic,improve,12,8 9,improve,mejorar — Read aloud every day to improve your pronunciation.,Puede usarse con complemento directo («improve your skills») o sin él («your English will improve»).,english-vocabulary,languages,foundation
+cloze,encourage,12,9,"My parents {{c1::encourage}} (animan, alientan; empieza por «en-») me to keep trying.",encourage,"Significa «animar» o «alentar», y el sustantivo correspondiente es «encouragement» (estímulo).",english-vocabulary,languages,core
+basic,effort,12,9,effort,"el esfuerzo — With a little effort, you will finish the project on time.","Para decir «hacer un esfuerzo» en inglés se usa «make an effort», nunca «do an effort».",english-vocabulary,languages,foundation
 type_in,succeed,12,9,Escribe la palabra inglesa: tener éxito en lo que te propones.,succeed,,english-vocabulary,languages,core
-basic,confidence,12,9,confidence,la confianza Speaking every day builds your confidence.,Confianza en uno mismo; self-confidence es la autoconfianza.,english-vocabulary,languages,core
-type_in,obstacle,12,9,Escribe la palabra inglesa: algo que bloquea el camino y dificulta avanzar.,obstacle,,english-vocabulary,languages,core
-type_in,perseverance,12,9,Escribe la palabra inglesa: seguir intentándolo sin rendirse aunque cueste.,perseverance,,english-vocabulary,languages,core
-cloze,goal,12,9,la meta Set a {{c1::goal}} for each week and check your progress.,goal,Meta u objetivo; set a goal es fijarse una meta.,english-vocabulary,languages,core
+basic,confidence,12,9,confidence,"la confianza, la seguridad — Speaking every day builds your confidence.","Se refiere a la seguridad en uno mismo, también llamada «self-confidence» (autoconfianza).",english-vocabulary,languages,core
+type_in,obstacle,12,9,"Escribe la palabra inglesa: algo que bloquea el camino o dificulta avanzar (8 letras, empieza por «ob»).",obstacle,,english-vocabulary,languages,core
+type_in,perseverance,12,9,"Escribe la palabra inglesa: constancia para seguir intentándolo sin rendirse (12 letras, empieza por «pe»).",perseverance,,english-vocabulary,languages,stretch
+cloze,goal,12,9,Set a {{c1::goal}} (meta; palabra de cuatro letras) for each week and check your progress.,goal,"Significa «meta» u «objetivo», y es muy frecuente en la expresión «set a goal» (fijarse una meta).",english-vocabulary,languages,foundation

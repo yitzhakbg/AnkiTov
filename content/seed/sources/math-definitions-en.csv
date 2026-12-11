@@ -1,106 +1,106 @@
 note_type,concept_id,unit,grades,front,back,extra,pack_id,track,difficulty
-basic,prime-number,01,7 8,What is a prime number?,"A whole number greater than 1 whose only positive divisors are 1 and itself. The first primes are 2, 3, 5, 7, and 11.",,math-definitions,math,core
-basic,composite-number,01,7,What is a composite number?,"A whole number greater than 1 that has more than two positive divisors. Example: 12 has divisors 1, 2, 3, 4, 6, and 12.",,math-definitions,math,core
-basic,rational-number,01,7 8,What is a rational number?,"Any number that can be written as a ratio of two integers with a nonzero denominator. Examples: 3/4, -5, and 0.25.",,math-definitions,math,core
-basic,real-number,01,8,What is a real number?,Any number on the number line; the real numbers include all rational and irrational numbers.,,math-definitions,math,core
-basic,square-root,01,8,What is the square root of a number?,A value that when multiplied by itself gives the number. Example: the square root of 49 is 7.,,math-definitions,math,core
-basic,perfect-square,01,8,What is a perfect square?,"A whole number that is the square of an integer. Examples: 1, 4, 9, 16, and 25.",,math-definitions,math,core
-basic,distributive-property,02,7,What is the distributive property?,Multiplying a sum by a number gives the same result as multiplying each addend and then adding: a(b + c) = ab + ac.,,math-definitions,math,core
-basic,inverse-operation,02,7,What are inverse operations?,"Operations that undo each other, such as addition and subtraction or multiplication and division.",,math-definitions,math,core
-basic,reciprocal,02,7,What is a reciprocal?,The multiplicative inverse of a nonzero number; a number times its reciprocal equals 1. The reciprocal of 5 is 1/5.,,math-definitions,math,core
-basic,proper-fraction,03,7,What is a proper fraction?,"A fraction whose numerator is less than its denominator, so its value is less than 1. Example: 3/5.",,math-definitions,math,core
-basic,mixed-number,03,7,What is a mixed number?,A whole number written together with a proper fraction. Example: 2 1/3 means 2 + 1/3.,,math-definitions,math,core
-basic,repeating-decimal,03,7,What is a repeating decimal?,A decimal in which a digit or block of digits repeats forever. Example: 1/3 = 0.333...,,math-definitions,math,core
-basic,percent,03,7,What does percent mean?,Out of 100; a percent is a ratio that compares a number to 100. Example: 45% = 45/100.,,math-definitions,math,core
-basic,proportion,03,7,What is a proportion?,An equation stating that two ratios are equal. Example: 1/2 = 4/8.,,math-definitions,math,core
-basic,scale-factor,03,8,What is a scale factor?,The ratio of a length in a scale drawing or image to the corresponding length in the original figure.,,math-definitions,math,core
-basic,proportional-relationship,03,7,What is a proportional relationship?,A relationship in which two quantities keep a constant ratio; its graph is a line through the origin.,,math-definitions,math,core
-basic,variable,04,7,What is a variable in algebra?,"A symbol, usually a letter, that stands for an unknown or changing value. Example: x in 2x + 3.",,math-definitions,math,core
-basic,like-terms,04,7,What are like terms?,"Terms with exactly the same variable factors, such as 5x and -2x. Like terms can be combined.",,math-definitions,math,core
-basic,equation,04,7,What is an equation?,"A statement that two expressions are equal, written with an equals sign. Example: 3x = 12.",,math-definitions,math,core
-basic,slope,04,8,What is the slope of a line?,The ratio of vertical change to horizontal change between two points on the line: rise over run.,,math-definitions,math,core
-basic,slope-intercept-form,04,8,What is slope-intercept form?,"The form y = mx + b, where m is the slope and b is the y-intercept of the line.",,math-definitions,math,core
-basic,function,04,8 9,What is a function?,A rule that assigns exactly one output to each input.,,math-definitions,math,core
-basic,range-of-a-function,04,8,"In a function, what is the range?","The set of all output values of the function. For f(x) = x + 2, the outputs are the inputs plus 2.",,math-definitions,math,core
-basic,radius,05,7,What is the radius of a circle?,The distance from the center of the circle to any point on the circle.,,math-definitions,math,core
-basic,perimeter,05,7,What is the perimeter of a figure?,The distance around the outside edge of the figure. A square with side 5 has perimeter 20.,,math-definitions,math,core
-basic,area,05,7,What is the area of a figure?,The number of square units needed to cover the figure. A rectangle 3 by 4 has area 12.,,math-definitions,math,core
-basic,congruent-figures,05,8,What does it mean for two figures to be congruent?,They have the same size and shape; one can be placed exactly on the other by a rigid transformation.,,math-definitions,math,core
-basic,equilateral-triangle,05,7,What is an equilateral triangle?,A triangle whose three sides are congruent; each angle measures 60 degrees.,,math-definitions,math,core
-basic,quadrilateral,05,7,What is a quadrilateral?,"A polygon with exactly four sides. Squares, rectangles, and trapezoids are quadrilaterals.",,math-definitions,math,core
-basic,transversal,06,8,What is a transversal?,A line that intersects two or more other lines at distinct points. With parallel lines it forms equal angle pairs.,,math-definitions,math,core
-basic,parallel-lines,06,7,What are parallel lines?,"Lines in the same plane that never intersect, no matter how far they are extended.",,math-definitions,math,core
-basic,perpendicular-lines,06,7,What are perpendicular lines?,Lines that intersect to form a 90-degree angle.,,math-definitions,math,core
-basic,midpoint,06,8,What is the midpoint of a segment?,The point that divides the segment into two congruent segments.,,math-definitions,math,core
-basic,translation-geometry,06,8,"In geometry, what is a translation?",A transformation that slides every point of a figure the same distance in the same direction.,,math-definitions,math,core
-basic,rotation-geometry,06,8,"In geometry, what is a rotation?",A transformation that turns a figure about a fixed point through a given angle.,,math-definitions,math,core
-basic,reflection-geometry,06,8,"In geometry, what is a reflection?",A transformation that flips a figure across a line to produce a mirror image.,,math-definitions,math,core
-basic,dilation,06,8,What is a dilation in geometry?,A transformation that enlarges or reduces a figure from a center point by a scale factor.,,math-definitions,math,core
-basic,mean,07,7 8,What is the mean of a data set?,"The sum of the data values divided by the number of values. For 2, 4, and 9 the mean is 5.",,math-definitions,math,core
-basic,median,07,7,What is the median of a data set?,"The middle value when the data are in order; with an even count, the mean of the two middle values.",,math-definitions,math,core
-basic,mode,07,7,What is the mode of a data set?,The value that occurs most often. A data set can have no mode or more than one mode.,,math-definitions,math,core
-basic,outlier,07,8,What is an outlier?,A data value that is much greater or much less than the rest of the data.,,math-definitions,math,core
-basic,histogram,07,8,What is a histogram?,A bar graph of grouped numerical data in which touching bars show the frequency of each interval.,,math-definitions,math,core
-basic,scatter-plot,07,8,What is a scatter plot?,"A graph of points (x, y) that shows the relationship between two sets of data.",,math-definitions,math,core
-basic,independent-events,07,7,What are independent events?,Events for which one outcome does not change the probability of the other. Example: two coin flips.,,math-definitions,math,core
-basic,sample-space,07,7,What is a sample space?,The set of all possible outcomes of an experiment. For one number cube it is 1 through 6.,,math-definitions,math,core
-basic,arithmetic-sequence,08,9,What is an arithmetic sequence?,"A sequence in which each term after the first is found by adding the same number. Example: 3, 7, 11, 15.",,math-definitions,math,core
-basic,geometric-sequence,08,9,What is a geometric sequence?,"A sequence in which each term after the first is found by multiplying by the same nonzero number. Example: 2, 6, 18, 54.",,math-definitions,math,core
-cloze,greatest-common-factor,01,7,The {{c1::greatest common factor}} of two numbers is the largest number that divides both with no remainder.,,Example: the GCF of 12 and 18 is 6.,math-definitions,math,core
-cloze,least-common-multiple,01,7,The {{c1::least common multiple}} of two numbers is the smallest positive number that is a multiple of both.,,Example: the LCM of 4 and 6 is 12.,math-definitions,math,core
-cloze,irrational-number,01,8,An {{c1::irrational number}} cannot be written as a ratio of two integers; its decimal never repeats or terminates.,,Examples: pi and the square root of 2.,math-definitions,math,core
+basic,prime-number,01,7 8,What is a prime number?,A prime number is a whole number greater than 1 whose only positive divisors are 1 and itself.,"The first five prime numbers are 2, 3, 5, 7, and 11.",math-definitions,math,foundation
+basic,composite-number,01,7,What is a composite number?,A composite number is a whole number greater than 1 that has more than two positive divisors.,"For example, 12 is composite because its positive divisors are 1, 2, 3, 4, 6, and 12.",math-definitions,math,foundation
+basic,rational-number,01,7 8,What is a rational number?,"A rational number is any number that can be written as a ratio p/q of two integers, where q is not 0.","For example, 3/4, -5, and 0.25 are all rational numbers.",math-definitions,math,stretch
+basic,real-number,01,8,What is a real number?,"A real number is any number that corresponds to a point on the number line, including all rational and irrational numbers.","For example, -3, 1/2, and pi are all real numbers.",math-definitions,math,stretch
+basic,square-root,01,8,What is a square root of a number?,"A square root of a number is a value that, when multiplied by itself, equals the original number.","Every positive number has two square roots, such as 7 and -7 for 49, where 7 is the principal square root.",math-definitions,math,core
+basic,perfect-square,01,8,What is a perfect square?,A perfect square is a whole number that is the square of an integer.,"For example, 0, 1, 4, 9, 16, and 25 are perfect squares.",math-definitions,math,core
+basic,distributive-property,02,7,What is the distributive property?,The distributive property states that multiplying a number by a sum equals multiplying the number by each addend and adding the products: a(b + c) = ab + ac.,"For example, 3(4 + 5) = 3(4) + 3(5) = 27.",math-definitions,math,core
+basic,inverse-operation,02,7,What are inverse operations?,Inverse operations are pairs of mathematical operations that undo each other.,"Addition and subtraction are inverse operations, as are multiplication and division.",math-definitions,math,foundation
+basic,reciprocal,02,7,What is a reciprocal?,"The reciprocal, or multiplicative inverse, of a nonzero number is the number that gives a product of 1 when multiplied by the original number.","For example, the reciprocal of 5 is 1/5, and the reciprocal of 2/3 is 3/2.",math-definitions,math,core
+basic,proper-fraction,03,7,What is a proper fraction?,A proper fraction is a fraction whose numerator has a smaller absolute value than its denominator.,"For example, 3/5 is a proper fraction.",math-definitions,math,foundation
+basic,mixed-number,03,7,What is a mixed number?,A mixed number is a number written as a nonzero whole number together with a proper fraction.,"For example, 2 1/3 equals 2 + 1/3, which can also be written as 7/3.",math-definitions,math,core
+basic,repeating-decimal,03,7,What is a repeating decimal?,A repeating decimal is a decimal in which a digit or a block of digits after the decimal point repeats endlessly.,"For example, 1/3 equals 0.333..., where the digit 3 repeats forever.",math-definitions,math,core
+basic,percent,03,7,What does percent mean?,Percent means parts per hundred and expresses a quantity as a ratio compared to 100.,"For example, 45% equals 45/100, or 0.45.",math-definitions,math,foundation
+basic,proportion,03,7,What is a proportion?,A proportion is an equation stating that two ratios are equal.,"For example, 1/2 = 4/8 is a proportion.",math-definitions,math,core
+basic,scale-factor,03,8,What is a scale factor?,A scale factor is the constant ratio of a length in a scale drawing or dilated image to the corresponding length in the original figure.,"A scale factor greater than 1 enlarges a figure, while a scale factor between 0 and 1 reduces it.",math-definitions,math,stretch
+basic,proportional-relationship,03,7,What is a proportional relationship?,"A relationship between two quantities in which their ratio remains constant, written as y = kx for a nonzero constant k.",Its graph is a straight line passing through the origin.,math-definitions,math,core
+basic,variable,04,7,What is a variable in algebra?,"A symbol, usually a letter, that represents an unknown or changing quantity.","For example, x is the variable in the expression 2x + 3.",math-definitions,math,foundation
+basic,like-terms,04,7,What are like terms?,Terms that have the exact same variables raised to the exact same exponents.,"For example, 5x and -2x are like terms and can be combined to make 3x.",math-definitions,math,core
+basic,equation,04,7,What is an equation?,"A mathematical statement that two expressions are equal, written with an equals sign.","For example, 3x = 12 is an equation.",math-definitions,math,foundation
+basic,slope,04,8,What is the slope of a line?,The ratio of the vertical change (rise) to the horizontal change (run) between any two distinct points on a non-vertical line.,,math-definitions,math,core
+basic,slope-intercept-form,04,8,What is slope-intercept form?,"The linear equation y = mx + b, where m is the slope of the line and b is the y-intercept.",,math-definitions,math,core
+basic,function,04,8 9,What is a function?,A relation or rule that assigns each input in its domain to exactly one output.,,math-definitions,math,core
+basic,range-of-a-function,04,8,"In a function, what is the range?",The set of all output values produced by the function across its entire domain.,"For example, for f(x) = x^2 on all real numbers, the range is all numbers greater than or equal to 0.",math-definitions,math,stretch
+basic,radius,05,7,What is the radius of a circle?,"A line segment from the center of a circle to any point on the circle, or the length of that segment.",,math-definitions,math,foundation
+basic,perimeter,05,7,What is the perimeter of a figure?,The total distance around the outer boundary of a two-dimensional figure.,"For example, a square with side length 5 units has a perimeter of 20 units.",math-definitions,math,foundation
+basic,area,05,7,What is the area of a figure?,"The measure, in square units, of the two-dimensional surface enclosed by a figure.","For example, a rectangle measuring 3 units by 4 units has an area of 12 square units.",math-definitions,math,foundation
+basic,congruent-figures,05,8,What does it mean for two figures to be congruent?,"Two figures are congruent if they have the exact same size and shape, meaning one can be mapped onto the other by rigid transformations.",,math-definitions,math,stretch
+basic,equilateral-triangle,05,7,What is an equilateral triangle?,A triangle in which all three sides are congruent.,Each interior angle of an equilateral triangle measures 60 degrees.,math-definitions,math,core
+basic,quadrilateral,05,7,What is a quadrilateral?,A closed polygon with four straight sides and four vertices.,"Squares, rectangles, parallelograms, and trapezoids are all quadrilaterals.",math-definitions,math,core
+basic,transversal,06,8,What is a transversal?,A line that intersects two or more lines in the same plane at distinct points.,"When a transversal crosses parallel lines, corresponding angles are congruent.",math-definitions,math,stretch
+basic,parallel-lines,06,7,What are parallel lines?,"Parallel lines are lines in the same plane that never intersect, no matter how far they are extended.",,math-definitions,math,foundation
+basic,perpendicular-lines,06,7,What are perpendicular lines?,Perpendicular lines are lines that intersect to form 90-degree angles.,,math-definitions,math,foundation
+basic,midpoint,06,8,What is the midpoint of a segment?,The midpoint is the point on a line segment that divides it into two congruent segments.,,math-definitions,math,core
+basic,translation-geometry,06,8,"In geometry, what is a translation?",A translation is a transformation that moves every point of a figure the same distance in the same direction.,,math-definitions,math,core
+basic,rotation-geometry,06,8,"In geometry, what is a rotation?",A rotation is a transformation that turns a figure around a fixed center point through a given angle and direction.,,math-definitions,math,stretch
+basic,reflection-geometry,06,8,"In geometry, what is a reflection?",A reflection is a transformation that flips a figure across a line to produce a mirror image.,,math-definitions,math,core
+basic,dilation,06,8,"In geometry, what is a dilation?",A dilation with a positive scale factor keeps the center fixed and moves each other point along the ray from the center so that its distance from the center is multiplied by the scale factor.,,math-definitions,math,stretch
+basic,mean,07,7 8,What is the mean of a data set?,The mean is the sum of all data values divided by the number of values.,"For the data set 2, 4, and 9, the mean is (2 + 4 + 9) / 3 = 5.",math-definitions,math,foundation
+basic,median,07,7,What is the median of a data set?,"The median is the middle value when the data are ordered, or the mean of the two middle values when there is an even number of values.",,math-definitions,math,core
+basic,mode,07,7,What is the mode of a data set?,"The mode is the value that occurs most often in a data set. A data set can have one mode, more than one mode, or no mode.",,math-definitions,math,foundation
+basic,outlier,07,8,What is an outlier in a data set?,An outlier is a data value that is much greater or much less than the rest of the values in a data set.,,math-definitions,math,foundation
+basic,histogram,07,8,What is a histogram?,A histogram is a graph that uses touching bars to display the frequency of numerical data grouped into equal intervals.,,math-definitions,math,core
+basic,scatter-plot,07,8,What is a scatter plot?,"A scatter plot is a graph of plotted points (x, y) that shows the relationship between two numerical variables.",,math-definitions,math,core
+basic,independent-events,07,7,What are independent events?,Independent events are events in which the outcome of one event does not affect the probability of the other.,"For two independent coin flips, getting heads on the first flip and getting heads on the second flip are independent events.",math-definitions,math,stretch
+basic,sample-space,07,7,What is a sample space?,A sample space is the set of all possible outcomes of a probability experiment.,"For one roll of a standard six-sided number cube, the sample space is {1, 2, 3, 4, 5, 6}.",math-definitions,math,core
+basic,arithmetic-sequence,08,9,What is an arithmetic sequence?,An arithmetic sequence is a sequence in which each term after the first is found by adding a fixed number called the common difference.,"For example, 3, 7, 11, 15 is an arithmetic sequence with a common difference of 4.",math-definitions,math,stretch
+basic,geometric-sequence,08,9,What is a geometric sequence?,A geometric sequence is a sequence in which each term after the first is found by multiplying the previous term by a fixed nonzero number called the common ratio.,"For example, 2, 6, 18, 54 is a geometric sequence with a common ratio of 3.",math-definitions,math,stretch
+cloze,greatest-common-factor,01,7,The {{c1::greatest common factor}} of two positive integers is the largest integer that is a factor of both.,,"For example, the GCF of 12 and 18 is 6.",math-definitions,math,core
+cloze,least-common-multiple,01,7,The {{c1::least common multiple}} of two nonzero integers is the smallest positive multiple of both.,,"For example, the LCM of 4 and 6 is 12.",math-definitions,math,core
+cloze,irrational-number,01,8,An {{c1::irrational number}} is a real number that cannot be written as a ratio of two integers.,,"Its decimal form neither terminates nor repeats, as in pi and the square root of 2.",math-definitions,math,stretch
 cloze,absolute-value,01,7 8,The {{c1::absolute value}} of a number is its distance from zero on the number line.,,"Distance is never negative, so |-5| = 5.",math-definitions,math,core
-cloze,cube-root,01,8,The {{c1::cube root}} of a number is a value whose cube is the original number.,,Example: the cube root of 27 is 3.,math-definitions,math,core
-cloze,order-of-operations,01,7,The {{c1::order of operations}} puts multiplication and division before addition and subtraction.,,"Parentheses come first, then exponents.",math-definitions,math,core
-cloze,commutative-property,02,7,The {{c1::commutative property}} says the order of two addends or factors does not change the result.,,Example: 3 + 4 = 4 + 3.,math-definitions,math,core
-cloze,associative-property,02,7,The {{c1::associative property}} says regrouping addends or factors does not change the result.,,Example: (2 + 3) + 4 = 2 + (3 + 4).,math-definitions,math,core
-cloze,multiplicative-identity,02,7,Multiplying any number by {{c1::1}} leaves the number unchanged; 1 is the multiplicative identity.,,Example: 7 x 1 = 7.,math-definitions,math,core
-cloze,prime-factorization,02,7,A {{c1::prime factorization}} expresses a composite number as a product of prime numbers.,,Example: 60 = 2 x 2 x 3 x 5.,math-definitions,math,core
-cloze,improper-fraction,03,7,An {{c1::improper fraction}} has a numerator greater than or equal to its denominator.,,Example: 7/4.,math-definitions,math,core
-cloze,equivalent-fractions,03,7,{{c1::Equivalent fractions}} name the same amount with different numerators and denominators.,,Example: 1/2 = 2/4.,math-definitions,math,core
-cloze,terminating-decimal,03,7,A {{c1::terminating decimal}} has a finite number of digits after the decimal point.,,Example: 0.75.,math-definitions,math,core
-cloze,ratio,03,7,A {{c1::ratio}} compares two quantities by division and may be written 3:2 or 3/2.,,Example: 3:2 means 3 to 2.,math-definitions,math,core
-cloze,unit-rate,03,7,A {{c1::unit rate}} tells how many units of the first quantity correspond to one unit of the second.,,Example: 60 miles in 2 hours is 30 miles per hour.,math-definitions,math,core
-cloze,simple-interest,03,8,"{{c1::Simple interest}} is figured only on the original principal, never on accumulated interest.",,Formula: I = prt.,math-definitions,math,core
-cloze,constant-term,04,7,A {{c1::constant term}} is a term of an expression that has no variable factor.,,In 3x + 5 the constant term is 5.,math-definitions,math,core
-cloze,algebraic-expression,04,7,An {{c1::algebraic expression}} joins numbers and variables with operations and has no equals sign.,,Examples: 4x - 7 and 2y + 9.,math-definitions,math,core
-cloze,linear-equation,04,8,A {{c1::linear equation}} has variables only to the first power and graphs as a straight line.,,Example: y = 2x + 1.,math-definitions,math,core
-cloze,y-intercept,04,8,The {{c1::y-intercept}} of a line is the point where the line crosses the y-axis.,,In y = mx + b the value b is the y-intercept.,math-definitions,math,core
-cloze,system-of-equations,04,8,A {{c1::system of equations}} is a set of equations that share variables and are solved together.,,A solution satisfies every equation in the set.,math-definitions,math,core
-cloze,domain-of-a-function,04,8 9,The {{c1::domain}} of a function is the set of all its allowable input values.,,"For f(x) = 1/x, x cannot be 0.",math-definitions,math,core
-cloze,inequality,04,7,"An {{c1::inequality}} compares expressions with symbols such as &lt;, &gt;, &lt;=, or &gt;=.",,Example: x + 3 &gt; 7.,math-definitions,math,core
-cloze,polygon,05,7,A {{c1::polygon}} is a closed plane figure with three or more straight sides.,,Triangles and quadrilaterals are polygons.,math-definitions,math,core
-cloze,regular-polygon,05,7,A {{c1::regular polygon}} has all sides congruent and all angles congruent.,,A square is a regular quadrilateral.,math-definitions,math,core
-cloze,diameter,05,7,A {{c1::diameter}} of a circle is a segment through the center with both endpoints on the circle.,,The diameter is twice the radius.,math-definitions,math,core
-cloze,circumference,05,7,The {{c1::circumference}} of a circle is the distance around the circle.,,Circumference = pi times the diameter.,math-definitions,math,core
-cloze,volume,05,8,{{c1::Volume}} is the number of cubic units needed to fill a solid figure.,,A cube with edge 2 has volume 8.,math-definitions,math,core
-cloze,similar-figures,05,8,{{c1::Similar figures}} have congruent corresponding angles and proportional corresponding sides.,,Congruent figures are similar with scale factor 1.,math-definitions,math,core
-cloze,right-triangle,05,8,A {{c1::right triangle}} has exactly one angle that measures 90 degrees.,,The side opposite the right angle is the hypotenuse.,math-definitions,math,core
-cloze,acute-angle,06,7,An {{c1::acute angle}} measures less than 90 degrees.,,Example: a 45-degree angle.,math-definitions,math,core
-cloze,obtuse-angle,06,7,An {{c1::obtuse angle}} measures more than 90 degrees but less than 180 degrees.,,Example: a 120-degree angle.,math-definitions,math,core
-cloze,complementary-angles,06,7,{{c1::Complementary angles}} are two angles whose measures add to 90 degrees.,,A 30-degree and a 60-degree angle are complementary.,math-definitions,math,core
-cloze,supplementary-angles,06,7,{{c1::Supplementary angles}} are two angles whose measures add to 180 degrees.,,Angles forming a linear pair are supplementary.,math-definitions,math,core
-cloze,vertical-angles,06,8,{{c1::Vertical angles}} are the congruent opposite angles formed by two intersecting lines.,,"If one is 40 degrees, its opposite is 40 degrees.",math-definitions,math,core
-cloze,adjacent-angles,06,7,{{c1::Adjacent angles}} share a vertex and a side but do not overlap.,,Together they form a larger angle.,math-definitions,math,core
+cloze,cube-root,01,8,The {{c1::cube root}} of a real number is the real value whose third power equals that number.,,"For example, the cube root of 27 is 3 because 3 x 3 x 3 = 27.",math-definitions,math,core
+cloze,order-of-operations,01,7,The {{c1::order of operations}} puts multiplication and division before addition and subtraction.,,"Grouping symbols are evaluated first, followed by exponents.",math-definitions,math,foundation
+cloze,commutative-property,02,7,The {{c1::commutative property}} states that changing the order of addends or factors does not change the result.,,"For example, 3 + 4 equals 4 + 3, and 2 x 5 equals 5 x 2.",math-definitions,math,core
+cloze,associative-property,02,7,The {{c1::associative property}} states that regrouping addends or factors does not change the result.,,"For example, (2 + 3) + 4 equals 2 + (3 + 4) because both sides equal 9.",math-definitions,math,core
+cloze,multiplicative-identity,02,7,The number 1 is the {{c1::multiplicative identity}} because multiplying any number by 1 leaves it unchanged.,,"For example, 7 x 1 = 7, so the number 7 stays the same.",math-definitions,math,core
+cloze,prime-factorization,02,7,A {{c1::prime factorization}} expresses a composite number as a product of prime numbers.,,"For example, 60 can be written as the prime product 2 x 2 x 3 x 5.",math-definitions,math,core
+cloze,improper-fraction,03,7,An {{c1::improper fraction}} has a numerator with an absolute value greater than or equal to its denominator's.,,"For example, 7/4 is greater than 1, and 4/4 equals 1.",math-definitions,math,foundation
+cloze,equivalent-fractions,03,7,{{c1::Equivalent fractions}} name the same value using different numerators and denominators.,,"For example, 1/2 and 2/4 both represent the value 0.5.",math-definitions,math,foundation
+cloze,terminating-decimal,03,7,A {{c1::terminating decimal}} has a finite number of digits after the decimal point.,,"For example, 3/4 written as a decimal is 0.75.",math-definitions,math,foundation
+cloze,ratio,03,7,A {{c1::ratio}} compares two quantities by division and can be written as a:b or a/b (with b not 0).,,"For example, the ratio 3:2 can also be read as 3 to 2.",math-definitions,math,foundation
+cloze,unit-rate,03,7,A {{c1::unit rate}} is a rate that compares a quantity to exactly one unit of another quantity.,,"For example, traveling 60 miles in 2 hours gives a unit rate of 30 miles per hour.",math-definitions,math,core
+cloze,simple-interest,03,8,"{{c1::Simple interest}} is calculated only on the original principal, never on accumulated interest.",,It is calculated using the formula I = prt.,math-definitions,math,stretch
+cloze,constant-term,04,7,A {{c1::constant term}} is a term in an algebraic expression that contains no variables.,,"In the expression 3x + 5, the constant term is 5.",math-definitions,math,core
+cloze,algebraic-expression,04,7,"An {{c1::algebraic expression}} is a number, a variable, or a combination of numbers or variables with operations.",,"For example, 4x - 7 and 2y + 9 are algebraic expressions.",math-definitions,math,core
+cloze,linear-equation,04,8,A {{c1::linear equation}} in two variables graphs as a straight line and can be written as Ax + By = C.,,"For example, y = 2x + 1 is a linear equation.",math-definitions,math,core
+cloze,y-intercept,04,8,The {{c1::y-intercept}} of a graph is the y-coordinate of the point where it crosses the y-axis.,,"In the linear equation y = mx + b, the y-intercept is b.",math-definitions,math,core
+cloze,system-of-equations,04,8,A {{c1::system of equations}} is a set of two or more equations with shared variables solved together.,,A solution to the system must satisfy every equation in the set.,math-definitions,math,stretch
+cloze,domain-of-a-function,04,8 9,The {{c1::domain}} of a function is the set of all input values for which the function is defined.,,"For the function f(x) = 1/x, the domain is all real numbers except 0.",math-definitions,math,stretch
+cloze,inequality,04,7,"An {{c1::inequality}} is a mathematical statement comparing expressions with <, >, <=, or >=.",,"For example, x + 3 > 7 is an inequality.",math-definitions,math,core
+cloze,polygon,05,7,A {{c1::polygon}} is a simple closed plane figure formed by three or more straight line segments.,,Triangles and quadrilaterals are polygons.,math-definitions,math,foundation
+cloze,regular-polygon,05,7,A {{c1::regular polygon}} is a polygon that has all sides congruent and all angles congruent.,,A square is a regular quadrilateral.,math-definitions,math,core
+cloze,diameter,05,7,A {{c1::diameter}} of a circle is a segment through the center with both endpoints on the circle.,,The length of a diameter is twice the radius.,math-definitions,math,foundation
+cloze,circumference,05,7,The {{c1::circumference}} of a circle is the distance around the circle.,,The circumference of a circle equals pi times its diameter.,math-definitions,math,foundation
+cloze,volume,05,8,{{c1::Volume}} is the number of cubic units needed to fill the space inside a solid figure.,,A cube with an edge length of 2 units has a volume of 8 cubic units.,math-definitions,math,foundation
+cloze,similar-figures,05,8,{{c1::Similar figures}} have the same shape but need not have the same size.,,"In similar polygons, corresponding angles are congruent and corresponding side lengths are proportional.",math-definitions,math,core
+cloze,right-triangle,05,8,A {{c1::right triangle}} is a three-sided polygon that has exactly one 90-degree angle.,,The side opposite the right angle is the hypotenuse.,math-definitions,math,foundation
+cloze,acute-angle,06,7,An {{c1::acute angle}} is an angle that measures greater than 0 degrees and less than 90 degrees.,,"For example, a 45-degree angle is acute.",math-definitions,math,foundation
+cloze,obtuse-angle,06,7,An {{c1::obtuse angle}} is an angle that measures greater than 90 degrees and less than 180 degrees.,,"For example, a 120-degree angle is obtuse.",math-definitions,math,foundation
+cloze,complementary-angles,06,7,{{c1::Complementary angles}} are two angles whose measures add up to 90 degrees.,,A 30-degree angle and a 60-degree angle are complementary.,math-definitions,math,foundation
+cloze,supplementary-angles,06,7,{{c1::Supplementary angles}} are two angles whose measures add up to 180 degrees.,,Two angles that form a linear pair are supplementary.,math-definitions,math,foundation
+cloze,vertical-angles,06,8,{{c1::Vertical angles}} are the congruent opposite angles formed by two intersecting lines.,,"If one vertical angle measures 40 degrees, the opposite angle also measures 40 degrees.",math-definitions,math,core
+cloze,adjacent-angles,06,7,{{c1::Adjacent angles}} are two angles that share a common vertex and side without overlapping.,,Angles that form a linear pair are adjacent angles.,math-definitions,math,core
 cloze,angle-bisector,06,8,An {{c1::angle bisector}} is a ray that divides an angle into two congruent angles.,,It splits a 60-degree angle into two 30-degree angles.,math-definitions,math,core
-cloze,interquartile-range,07,7,The {{c1::interquartile range}} is the distance from the first quartile to the third quartile.,,It spans the middle 50 percent of the data.,math-definitions,math,core
-cloze,box-plot,07,7,"A {{c1::box plot}} shows a data set using the minimum, maximum, median, and quartiles.",,The box spans the interquartile range.,math-definitions,math,core
-cloze,line-of-best-fit,07,8,A {{c1::line of best fit}} is the line that lies closest to all the points of a scatter plot.,,It shows the trend and supports predictions.,math-definitions,math,core
-cloze,theoretical-probability,07,7,{{c1::Theoretical probability}} is favorable outcomes over total outcomes when all are equally likely.,,One fair coin: P(heads) = 1/2.,math-definitions,math,core
-cloze,experimental-probability,07,7,{{c1::Experimental probability}} is the ratio of the times an event occurs to the number of trials.,,"Computed from actual trials, not from a model.",math-definitions,math,core
-cloze,dependent-events,07,7,{{c1::Dependent events}} are events in which one outcome changes the probability of the other.,,Drawing two cards without replacement is dependent.,math-definitions,math,core
-cloze,permutation,08,9,A {{c1::permutation}} is an arrangement of objects in which order matters.,,ABC and BAC are different arrangements.,math-definitions,math,core
-cloze,combination,08,9,A {{c1::combination}} is a selection of objects in which order does not matter.,,Choosing 2 toppings from 5 is a combination.,math-definitions,math,core
-cloze,quadratic-equation,08,9,A {{c1::quadratic equation}} can be written ax^2 + bx + c = 0 where a is nonzero.,,"It has 0, 1, or 2 real solutions.",math-definitions,math,core
-cloze,discriminant,08,9,The {{c1::discriminant}} b^2 - 4ac tells how many real solutions a quadratic equation has.,,Positive: 2; zero: 1; negative: none real.,math-definitions,math,core
-type_in,integer,01,7,"Type the math term: any whole number, whether positive, negative, or zero.",integer,,math-definitions,math,core
+cloze,interquartile-range,07,7,The {{c1::interquartile range}} is the difference between the third quartile and the first quartile.,,It measures the spread of the middle 50 percent of the data.,math-definitions,math,stretch
+cloze,box-plot,07,7,"A {{c1::box plot}} displays a data set using its minimum, first quartile, median, third quartile, and maximum.",,The box itself spans the interquartile range.,math-definitions,math,core
+cloze,line-of-best-fit,07,8,A {{c1::line of best fit}} is a line on a scatter plot that closely models the trend of the data.,,It can be used to estimate values and make predictions.,math-definitions,math,stretch
+cloze,theoretical-probability,07,7,{{c1::Theoretical probability}} is the ratio of favorable outcomes to total equally likely outcomes.,,"For one toss of a fair coin, the theoretical probability of heads is 1/2.",math-definitions,math,core
+cloze,experimental-probability,07,7,{{c1::Experimental probability}} is the ratio of the times an event occurs to the total number of trials.,,It is calculated from actual trials rather than a mathematical model.,math-definitions,math,core
+cloze,dependent-events,07,7,{{c1::Dependent events}} are events in which the outcome of one affects the probability of the other.,,"When two cards are drawn from a standard deck without replacement, drawing an ace first and drawing an ace second are dependent events.",math-definitions,math,stretch
+cloze,permutation,08,9,A {{c1::permutation}} is an arrangement of objects in which order matters.,,ABC and BAC are different arrangements.,math-definitions,math,stretch
+cloze,combination,08,9,A {{c1::combination}} is a selection of objects in which order does not matter.,,Choosing 2 toppings from 5 is a combination.,math-definitions,math,stretch
+cloze,quadratic-equation,08,9,"A {{c1::quadratic equation}} is an equation that can be written as ax^2 + bx + c = 0, where a != 0.",,"It has 0, 1, or 2 real solutions.",math-definitions,math,core
+cloze,discriminant,08,9,"For real a, b, c (a not 0), the {{c1::discriminant}} b^2 - 4ac counts distinct real solutions of ax^2 + bx + c = 0.",,"A positive value gives two distinct real solutions, zero gives one, and a negative value gives none.",math-definitions,math,stretch
+type_in,integer,01,7,"Type the math term: a whole number or the opposite of a whole number (..., -2, -1, 0, 1, 2, ...).",integer,,math-definitions,math,foundation
 type_in,exponent,01,7,Type the math term: the number that shows how many times a base is used as a factor.,exponent,,math-definitions,math,core
-type_in,scientific-notation,02,8,Type the math term: a number written as a x 10^n where 1 &lt;= a &lt; 10.,scientific notation,,math-definitions,math,core
-type_in,numerator,03,7,Type the math term: the number above the fraction bar in a fraction.,numerator,,math-definitions,math,core
-type_in,denominator,03,7,Type the math term: the number below the fraction bar in a fraction.,denominator,,math-definitions,math,core
-type_in,coefficient,04,8,Type the math term: the numerical factor multiplied by a variable in a term.,coefficient,,math-definitions,math,core
-type_in,isosceles-triangle,05,7,Type the math term: a triangle with exactly two congruent sides.,isosceles triangle,,math-definitions,math,core
+type_in,scientific-notation,02,8,"Type the math term: the form a x 10^n, where 1 <= |a| < 10 and n is an integer.",scientific notation,,math-definitions,math,core
+type_in,numerator,03,7,Type the math term: the number above the fraction bar in a fraction.,numerator,,math-definitions,math,foundation
+type_in,denominator,03,7,Type the math term: the number below the fraction bar in a fraction.,denominator,,math-definitions,math,foundation
+type_in,coefficient,04,8,Type the math term: the numerical factor of a term that contains a variable.,coefficient,,math-definitions,math,core
+type_in,isosceles-triangle,05,7,Type the math term: a three-sided polygon with at least two congruent sides.,isosceles triangle,,math-definitions,math,core
 type_in,parallelogram,05,7,Type the math term: a quadrilateral with two pairs of parallel sides.,parallelogram,,math-definitions,math,core
 type_in,trapezoid,05,7,Type the math term: a quadrilateral with exactly one pair of parallel sides.,trapezoid,,math-definitions,math,core
-type_in,octagon,05,7,Type the math term: a polygon with exactly eight sides.,octagon,,math-definitions,math,core
+type_in,octagon,05,7,Type the math term: a polygon with exactly eight sides.,octagon,,math-definitions,math,foundation
 type_in,hypotenuse,05,8,Type the math term: the side opposite the right angle in a right triangle.,hypotenuse,,math-definitions,math,core
