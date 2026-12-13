@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: llxxlqmzzyow/fc4fd35f10a1
-- exported at: 2026-12-11T08:10:46Z
+- monorepo ref: quukqqpqnzvr/df2445e3d362
+- exported at: 2026-12-13T08:11:25Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
