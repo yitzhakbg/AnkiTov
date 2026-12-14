@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: quukqqpqnzvr/df2445e3d362
-- exported at: 2026-12-13T08:11:25Z
+- monorepo ref: xprkwxzmpusm/ae4669b21e84
+- exported at: 2026-12-14T08:12:03Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -11,7 +11,7 @@
 3255a61586bf5af874b423fb9ddf62d3da06bbbeb11365a5e1b4e0ce47c52406  .gitignore
 71d5453ec21de592a9b0fbf57fa659d054cf55582fa89df38277e27039692bdc  CHANGELOG.md
 ada47362899add07df543de3051b80e6d9532fca7131b7fe5701fb754aa65ee2  Caddyfile
-11b06a43e87fa9c98af3ec7fb50098d616cd2da4b201077e8bd7857b8c5090c9  Cargo.lock
+d243334afc0b0eaf0a53b8c111035496181226ddc8ad2385aa63a173d6300e30  Cargo.lock
 d04ad84aeade1ef2c0b3ce3260aed08a06c83ce85abc35d1a9ff8794ffefcde2  Cargo.toml
 d82b5029d202b7358385e7268a010b64f5b0d6ac5861bfd091734ff12b13680d  Dockerfile.backend
 b4f907ae793744a68c9c6c43ac066d8aa4d5dcab7b74f88c165260c7d474dcc1  LICENSE
