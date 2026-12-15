@@ -30,9 +30,8 @@
 //! The HTTP call to the *Jev* API itself is done by the caller with
 //! [`JEV_ENDPOINT`]; this module only shapes the request/response bodies.
 
-use rig::AgentBuilder;
-use rig::providers::deepseek;
 use rig::providers::openai;
+use rig::AgentBuilder;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -328,8 +327,7 @@ async fn call_freetoken(preamble: &str, user_content: &str) -> Result<serde_json
 async fn call_deepseek(preamble: &str, user_content: &str) -> Result<serde_json::Value, String> {
     let model = std::env::var("ANKITOV_RIG_MODEL").unwrap_or_else(|_| "deepseek-chat".into());
 
-    let client = deepseek::from_env()
-        .map_err(|e| format!("Failed to create DeepSeek client: {e}"))?;
+    let client = crate::services::rig_nlu::deepseek_client()?;
 
     let agent = AgentBuilder::new(client.chat(model.as_str()))
         .preamble(preamble)

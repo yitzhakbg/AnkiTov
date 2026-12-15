@@ -8,12 +8,13 @@
 //!
 //! Two providers are supported, selected via the `ANKITOV_NLU_PROVIDER` env var:
 //!
-//! - `freetoken` (default when set): points rig at a local FreeToken instance
+//! - `freetoken`: points rig at a local FreeToken instance
 //!   (`http://localhost:1919/v1`) serving the OpenAI-compatible chat completions
 //!   API. Zero cost, zero internet dependency, school-local inference.
-//! - `deepseek` (legacy): the original cloud DeepSeek path (`deepseek-chat`).
-//! - unset: defaults to the local FreeToken endpoint if reachable, otherwise
-//!   falls back to DeepSeek cloud.
+//! - `deepseek`: the cloud path — api.deepseek.com, or any OpenAI-compatible base
+//!   named by `DEEPSEEK_API_BASE` (OpenRouter in the bootstrap template).
+//! - unset or anything else: the keyword parser only — instant and deterministic,
+//!   no LLM call. (`jev_translator` differs: unset tries FreeToken, then DeepSeek.)
 //!
 //! The FreeToken endpoint, API key, and model are overridable via:
 //!   `ANKITOV_FREETOKEN_BASE_URL` (default `http://localhost:1919/v1`)
@@ -22,10 +23,12 @@
 //!
 //! The legacy DeepSeek model is overridable via:
 //!   `ANKITOV_RIG_MODEL` (default `deepseek-chat`)
+//!   `DEEPSEEK_API_BASE` (optional; e.g. `https://openrouter.ai/api/v1` — when set,
+//!   `DEEPSEEK_API_KEY` is sent to that OpenAI-compatible base instead of api.deepseek.com)
 
-use rig::AgentBuilder;
 use rig::providers::deepseek;
 use rig::providers::openai;
+use rig::AgentBuilder;
 use serde::{Deserialize, Serialize};
 
 /// Structured intent extracted from natural language.
@@ -180,13 +183,34 @@ async fn try_freetoken_nlu(query: &str) -> Result<NluIntent, String> {
     Ok(intent)
 }
 
+/// The client for the legacy DeepSeek path, shared with `jev_translator`.
+///
+/// rig-core's `deepseek::from_env()` always calls api.deepseek.com: its dialect reads no
+/// base-URL variable. `DEEPSEEK_API_BASE` (written by `scripts/bootstrap-new-machine.sh`
+/// as the OpenRouter base) was silently ignored, so an OpenRouter key and an
+/// OpenRouter model id such as `deepseek/deepseek-v4.1-flash-1214` went to DeepSeek's
+/// own API and failed. When the base is set, use a plain OpenAI-compatible client on it.
+pub(crate) fn deepseek_client() -> Result<openai::OpenAI, String> {
+    let base = std::env::var("DEEPSEEK_API_BASE")
+        .ok()
+        .map(|b| b.trim().to_owned())
+        .filter(|b| !b.is_empty());
+    match base {
+        Some(base) => {
+            let key = std::env::var("DEEPSEEK_API_KEY")
+                .map_err(|_| "DEEPSEEK_API_BASE is set but DEEPSEEK_API_KEY is not".to_string())?;
+            Ok(openai::OpenAIConfig::new(key).with_base_url(base).client())
+        }
+        None => deepseek::from_env().map_err(|e| format!("Failed to create DeepSeek client: {e}")),
+    }
+}
+
 /// Attempt to parse the query using rig-core + DeepSeek.
 async fn try_rig_nlu(query: &str) -> Result<NluIntent, String> {
     // Allow overriding the model via env
     let model = std::env::var("ANKITOV_RIG_MODEL").unwrap_or_else(|_| "deepseek-chat".into());
 
-    let client = deepseek::from_env()
-        .map_err(|e| format!("Failed to create DeepSeek client: {e}"))?;
+    let client = deepseek_client()?;
 
     let agent = AgentBuilder::new(client.chat(model.as_str()))
         .preamble(NLU_PREAMBLE)
@@ -398,5 +422,32 @@ fn keyword_fallback(q: &str) -> NluIntent {
         subject,
         time_window_days,
         summary,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Live check of the `DEEPSEEK_API_BASE` route, e.g. OpenRouter + the 1214 snapshot.
+    /// Point `ANKITOV_TEST_ENV_FILE` at a `backend/.env` written by
+    /// `scripts/bootstrap-new-machine.sh` to prove that file drives the call (loaded with
+    /// dotenvy, as `main.rs` does), or export the variables directly:
+    /// `ANKITOV_TEST_ENV_FILE=backend/.env cargo test -p backend rig_nlu_live -- --ignored`
+    #[tokio::test]
+    #[ignore = "live network call; needs DEEPSEEK_API_KEY (and DEEPSEEK_API_BASE for OpenRouter)"]
+    async fn rig_nlu_live_via_api_base() {
+        if let Ok(path) = std::env::var("ANKITOV_TEST_ENV_FILE") {
+            dotenvy::from_path(&path).expect("loading ANKITOV_TEST_ENV_FILE");
+            assert_eq!(
+                std::env::var("ANKITOV_NLU_PROVIDER").as_deref(),
+                Ok("deepseek"),
+                "the .env must enable the DeepSeek/OpenRouter path"
+            );
+        }
+        let intent = try_rig_nlu("which cards did I fail last week?")
+            .await
+            .expect("live rig NLU call");
+        assert!(!intent.intent.is_empty());
     }
 }

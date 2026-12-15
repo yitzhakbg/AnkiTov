@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: xprkwxzmpusm/ae4669b21e84
-- exported at: 2026-12-14T08:12:03Z
+- monorepo ref: nzvzylxqkzzo/41a92b8b63c7
+- exported at: 2026-12-15T08:39:25Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -172,11 +172,11 @@ bff71bb49d52d948da242ab5e020c07d2da195cdc707366a8da45db173b794eb  backend/src/se
 d08715cfe45c844a538b24931a832718f88f8bd8babc1507928d3674c7eff090  backend/src/services/forensic_reader.rs
 3e6f050364ae971cdaf633282b6130335a6fc6798da6f95f042e721812938b0f  backend/src/services/fsrs_sort.rs
 f3d1434fd129e489be4d1290fe1d12b75ff84d862318500f3b80fee985889485  backend/src/services/fsrs_state.rs
-8946928328b2daf76fd43ae34b6a07dba1e94126b7a9fa6a914aa3bc035eb76b  backend/src/services/jev_translator.rs
+570b97940ffbc03b264cdd8239c552aaf6c60379aa9af2ad4cc65996c93df512  backend/src/services/jev_translator.rs
 b77e9ad59710f89a31389f260eea9d47544724ec1db5cfb0224f31915d82e7fa  backend/src/services/mod.rs
 b65ac2fd74687b56d1338b165b54d25a20e1e5aee4d813a6895f99d8cd316d9d  backend/src/services/password_policy.rs
 4e371ad942ed79d36ca6b61dc832d47bbdc4630647b7cfce75f3c11058ee621a  backend/src/services/rate_limit.rs
-dd49149a881c6fd4730e0bf5f3026bc568edb25cda47fd7e58dbdf8966500667  backend/src/services/rig_nlu.rs
+b58eca4671552e1cb98da0e4363340f32f12d6b903268cd21b7413ce4c041960  backend/src/services/rig_nlu.rs
 44ffdf52a5030836e760b69a96d46d258015e8f363474095e083b62dc6a1b229  backend/src/services/schedule_triage.rs
 8487aaccaa10f807d5b30d3740fd3159972ea5e6d00a95499184a9c410fccfd4  backend/src/services/scope.rs
 8296fe6ba5fba5012a2a07805411484d8dd2c14dd3b9a8821a0993446f0613ff  backend/src/services/seat_manager.rs
