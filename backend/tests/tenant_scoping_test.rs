@@ -2415,6 +2415,42 @@ async fn ask_count_question_is_scoped_per_teacher() {
     .await;
 }
 
+/// T-315 bug 3: `count_question`'s admin check must match the role the same
+/// way `ensure_role` and every `scope::*` helper do — case-insensitively.
+///
+/// A DB role stored as "Admin" passes the management gate (ensure_role is
+/// case-insensitive) and is treated as admin by every scoped query, but the
+/// old `user.role == "admin"` comparison silently demoted it to teacher scope
+/// here, so the chatbox totals collapsed to the admin's (empty) own workspace.
+/// RED on main: the mixed-case admin sees (0, 0, 0, 1, 12) instead of the
+/// school.
+#[tokio::test]
+async fn ask_count_question_admin_role_is_case_insensitive() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_s2f_world!(server, ctx);
+        seed_s2f_deck(&ctx, "T315 Deck A", 12, TEACHER_A).await;
+        const MIXED_CASE_ADMIN: i64 = 399;
+        seed_user(&ctx, MIXED_CASE_ADMIN, "t315-admin-mixed", "Admin").await;
+
+        let lower = ask!(server, mint(ADMIN, "admin"), "how many students are there?");
+        let mixed = ask!(
+            server,
+            mint(MIXED_CASE_ADMIN, "Admin"),
+            "how many students are there?"
+        );
+        for label in ["Students", "Teachers", "Classes", "Decks", "Cards"] {
+            assert_eq!(
+                count_row(&mixed, label),
+                count_row(&lower, label),
+                "a role stored as \"Admin\" must get the same school-wide {label} \
+                 total as \"admin\""
+            );
+        }
+        assert_eq!(count_row(&mixed, "Students"), 2, "admin sees the school");
+    })
+    .await;
+}
+
 // ── 7. prompt injection ──────────────────────────────────────────────────────
 
 /// The chatbox's deck and card totals must equal what the caller's own Decks
@@ -3597,10 +3633,13 @@ async fn probe_deck_insert_binds_ownership_to_the_caller() {
 
 // ── 7. deck library ─────────────────────────────────────────────────────────
 
-/// `GET /management/decks/available` is a **shared** listing (one Anki
-/// collection, one seed directory), but `POST …/available/{name}/import` must
-/// never hand a caller another owner's `decks` row id. The physical import is
-/// deduplicated globally; the metadata row is per-owner.
+/// `GET /management/decks/available` lists one shared seed directory, but the
+/// `imported` flag must be **per caller** (T-315 bug 1a): a teacher's own
+/// provenance row marks the package imported for them (and for an admin, who
+/// sees the whole collection), while another teacher still sees it as not yet
+/// added — their import adopts it into their own row. `POST …/available/{name}/import`
+/// must never hand a caller another owner's `decks` row id. The physical
+/// import is deduplicated globally; the metadata row is per-owner.
 #[tokio::test]
 async fn deck_library_import_is_per_caller() {
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
@@ -3624,23 +3663,43 @@ async fn deck_library_import_is_per_caller() {
         )
         .await;
 
-        // The library listing is shared state: B sees it as imported.
-        let (status, text) = http!(
-            get,
-            server,
-            mint(TEACHER_B, "teacher"),
-            "/api/v1/management/decks/available"
-        );
-        assert_eq!(status, 200, "{text}");
-        let listing = json_body(&text);
-        let entry = listing
-            .as_array()
-            .and_then(|rows| rows.iter().find(|r| r["package"] == json!(package)))
-            .unwrap_or_else(|| panic!("listing must include {package}: {text}"));
+        // T-315 bug 1a: the `imported` flag is per caller. A sees the package
+        // as imported (their own provenance row); B must NOT — another
+        // teacher's import must not disable B's Add button. An admin sees the
+        // whole collection, so the flag is true for them.
+        macro_rules! library_entry {
+            ($server:expr, $token:expr) => {{
+                let (status, text) =
+                    http!(get, $server, $token, "/api/v1/management/decks/available");
+                assert_eq!(status, 200, "{text}");
+                let listing = json_body(&text);
+                listing
+                    .as_array()
+                    .and_then(|rows| {
+                        rows.iter()
+                            .find(|r| r["package"] == json!(package))
+                            .cloned()
+                    })
+                    .unwrap_or_else(|| panic!("listing must include {package}: {text}"))
+            }};
+        }
+        let a_entry = library_entry!(server, mint(TEACHER_A, "teacher"));
         assert_eq!(
-            entry["imported"],
+            a_entry["imported"],
             json!(true),
-            "already-imported status is shared collection state: {text}"
+            "the importer's own listing must show imported: true"
+        );
+        let b_entry = library_entry!(server, mint(TEACHER_B, "teacher"));
+        assert_eq!(
+            b_entry["imported"],
+            json!(false),
+            "T-315 bug 1a: another teacher's import must not flip B's imported flag"
+        );
+        let admin_entry = library_entry!(server, mint(ADMIN, "admin"));
+        assert_eq!(
+            admin_entry["imported"],
+            json!(true),
+            "an admin sees the whole collection, so imported is true"
         );
 
         // B's import must create B's own row, not return A's id.
@@ -3684,6 +3743,20 @@ async fn deck_library_import_is_per_caller() {
             b_model.imported_package.as_deref(),
             Some(package),
             "the adopted row must record its own provenance"
+        );
+        // Once B has imported, B's own listing flips to imported: true (and
+        // A's stays true); the flag is per-caller, not global.
+        let b_entry_after = library_entry!(server, mint(TEACHER_B, "teacher"));
+        assert_eq!(
+            b_entry_after["imported"],
+            json!(true),
+            "B's listing must show imported after B's own import"
+        );
+        let a_entry_after = library_entry!(server, mint(TEACHER_A, "teacher"));
+        assert_eq!(
+            a_entry_after["imported"],
+            json!(true),
+            "A's listing stays imported after B's import"
         );
         assert_eq!(
             b_model.checksum_sha256.len(),
@@ -3892,6 +3965,87 @@ async fn decks_table_has_imported_package_column() {
         assert!(
             columns.iter().any(|c| c == "imported_package"),
             "decks must carry the imported_package provenance column, got: {columns:?}"
+        );
+    })
+    .await;
+}
+
+/// T-315 bug 2 (security): `POST /management/students/populate-decks` takes a
+/// caller-supplied `deck_ids` list. It must resolve each id through the
+/// caller's deck scope — a foreign deck id is treated exactly like a missing
+/// one (silently skipped), so its name never leaks in the response. RED on
+/// main: the handler called `deck::Entity::find_by_id` unscoped and echoed
+/// another teacher's deck name.
+#[tokio::test]
+async fn populate_decks_ignores_foreign_deck_ids() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let ta = mint(TEACHER_A, "teacher");
+        let (class_id, _code) = create_class!(server, ta, "T315 Owned Class");
+        seed_enrollment(&ctx, &class_id, STUDENT_A).await;
+
+        let own_deck = seed_s2d_deck(&ctx, "T315 Owned Deck", &TEACHER_A.to_string()).await;
+        let foreign_deck = seed_s2d_deck(&ctx, "T315 Foreign Deck", &TEACHER_B.to_string()).await;
+
+        let (status, text) = http!(
+            post,
+            server,
+            ta,
+            "/api/v1/management/students/populate-decks",
+            json!({
+                "class_id": class_id,
+                "deck_ids": [
+                    foreign_deck.to_string(),
+                    own_deck.to_string(),
+                    "999999".to_string()
+                ]
+            })
+        );
+        assert_eq!(status, 200, "{text}");
+        let body = json_body(&text);
+        let decks: Vec<String> = body["decks"]
+            .as_array()
+            .expect("populate-decks must return a decks array")
+            .iter()
+            .map(|d| d.as_str().unwrap_or_default().to_string())
+            .collect();
+        assert_eq!(
+            decks,
+            vec!["T315 Owned Deck".to_string()],
+            "T-315 bug 2: populate-decks must only resolve the caller's own decks \
+             (foreign and missing ids are skipped, no name leak): {text}"
+        );
+        assert!(
+            !text.contains("T315 Foreign Deck"),
+            "the foreign deck name must never appear in the response: {text}"
+        );
+
+        // Sanity: an admin resolves both (scope::find_owned_deck is unscoped
+        // for admins) — the fix scopes teachers, it does not break admins.
+        let (status, text) = http!(
+            post,
+            server,
+            mint(ADMIN, "admin"),
+            "/api/v1/management/students/populate-decks",
+            json!({
+                "class_id": class_id,
+                "deck_ids": [foreign_deck.to_string(), own_deck.to_string()]
+            })
+        );
+        assert_eq!(status, 200, "{text}");
+        let admin_decks: Vec<String> = json_body(&text)["decks"]
+            .as_array()
+            .expect("decks array")
+            .iter()
+            .map(|d| d.as_str().unwrap_or_default().to_string())
+            .collect();
+        assert_eq!(
+            admin_decks,
+            vec![
+                "T315 Foreign Deck".to_string(),
+                "T315 Owned Deck".to_string()
+            ],
+            "an admin may populate any class with any deck: {text}"
         );
     })
     .await;

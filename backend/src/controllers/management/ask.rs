@@ -468,7 +468,11 @@ async fn count_question(
 ) -> Result<AskResponse> {
     let now = chrono::Utc::now().timestamp();
     let month_ago = now - 30 * 24 * 3600;
-    let is_admin = user.role == "admin";
+    // T-315 bug 3: match the role the same way the scope helpers do — case
+    // insensitively — so a stored "Admin"/"ADMIN" role cannot silently lose
+    // school-wide visibility here while every other scoped query treats it
+    // as admin.
+    let is_admin = user.role.eq_ignore_ascii_case("admin");
 
     // Live counts from the database. Students, teachers, classes and decks are
     // all scoped to the caller: a teacher's overview must never move when a

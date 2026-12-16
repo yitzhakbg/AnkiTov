@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use utoipa::ToSchema;
 
 use crate::middleware::auth::{ensure_role, AuthUser};
-use crate::models::entities::{class_enrollment, deck, user};
+use crate::models::entities::{class_enrollment, user};
 use crate::services;
 
 const TAG: &str = "Management Console";
@@ -506,10 +506,11 @@ pub async fn populate_decks(
     if let Some(ref deck_ids) = payload.deck_ids {
         for deck_id_str in deck_ids {
             if let Ok(deck_id) = deck_id_str.parse::<i32>() {
-                let deck = deck::Entity::find_by_id(deck_id)
-                    .one(db)
-                    .await
-                    .map_err(|_| loco_rs::Error::InternalServerError)?;
+                // T-315 bug 2: scope the lookup to decks the caller owns
+                // (admin: any). Foreign and missing ids both resolve to None
+                // and are silently skipped — no foreign deck name leaks into
+                // the response, and existence is not oracle-revealed.
+                let deck = crate::services::scope::find_owned_deck(db, &user, deck_id).await?;
                 if let Some(d) = deck {
                     deck_paths.push(d.name);
                 }

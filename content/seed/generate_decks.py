@@ -438,6 +438,10 @@ CLOZE_TAG_RE = re.compile(r"\{\{c(\d+)::")
 # `שמונהHis`). Greek+Latin is the one legitimate mix (formulas such as `πr²h`).
 _SCRIPTS = ("LATIN", "GREEK", "CYRILLIC", "HEBREW", "ARABIC", "HANGUL", "CJK",
             "HIRAGANA", "KATAKANA", "DEVANAGARI")
+# Japanese kana belong to the CJK family: mixed kanji+kana (and the U+30FC
+# prolonged sound mark, named KATAKANA-...) is legitimate Japanese, not
+# corruption (T-315 bug 5a — parity with scripts/qa/review_cards.py).
+_SCRIPT_FAMILIES = {"HIRAGANA": "CJK", "KATAKANA": "CJK"}
 _ALLOWED_MIXES = ({"LATIN", "GREEK"},)
 # Hebrew points/cantillation and Arabic harakat: combining marks a student does not type.
 _TYPEIN_STRIP = {"he": re.compile(r"[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]"),
@@ -447,7 +451,8 @@ TYPEIN_MAX_WORDS = 3
 
 def _script(ch: str) -> str | None:
     name = unicodedata.name(ch, "")
-    return next((s for s in _SCRIPTS if name.startswith(s)), None)
+    script = next((s for s in _SCRIPTS if name.startswith(s)), None)
+    return _SCRIPT_FAMILIES.get(script, script) if script else None
 
 
 def mixed_script_words(text: str) -> list[str]:

@@ -43,7 +43,7 @@ use crate::services::anki_connect::{AnkiConnectClient, AnkiConnectError};
 use axum::extract::{Path, State};
 use axum::Extension;
 use loco_rs::prelude::*;
-use sea_orm::{entity::prelude::EntityTrait, ActiveModelTrait, ActiveValue, Set};
+use sea_orm::{entity::prelude::EntityTrait, ActiveModelTrait, ActiveValue, QueryFilter, Set};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
@@ -191,15 +191,25 @@ pub async fn list_available_decks(
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
-    let entries = available_decks(&ctx).await?;
+    let entries = available_decks(&ctx, &user).await?;
     format::json(entries)
 }
 
 /// Core listing shared by the teacher/admin console route (formerly also by
 /// the student reviewer endpoint `GET /reviewer/seed-packs`, T-204, removed
 /// with the reviewer in T-237): every `.apkg` in
-/// the seed-packages directory with manifest metadata and import status.
-pub(crate) async fn available_decks(ctx: &AppContext) -> Result<Vec<AvailableDeck>> {
+/// the seed-packages directory with manifest metadata and the caller's import
+/// status.
+///
+/// `imported` is per-caller: it only reflects decks visible to `user` through
+/// `scope::deck_scope` (an admin sees the whole collection; a teacher sees
+/// their own rows). Another teacher's import must not flip this caller's
+/// library to "already added" — each teacher adopts the package into their
+/// own row via the import endpoint (T-315 bug 1a).
+pub(crate) async fn available_decks(
+    ctx: &AppContext,
+    user: &AuthUser,
+) -> Result<Vec<AvailableDeck>> {
     let dir = seed_packages_dir();
     let mut entries: Vec<AvailableDeck> = Vec::new();
     let read_dir = match std::fs::read_dir(&dir) {
@@ -210,8 +220,10 @@ pub(crate) async fn available_decks(ctx: &AppContext) -> Result<Vec<AvailableDec
         }
     };
 
-    // Decks already registered in the decks table (imported at least once).
+    // Decks already registered in the caller's scope (admin: whole collection;
+    // teacher: own rows). Scoping here keeps the `imported` flag per-caller.
     let existing: Vec<deck_entity::Model> = deck_entity::Entity::find()
+        .filter(scope::deck_scope(user))
         .all(&ctx.db)
         .await
         .unwrap_or_default();
