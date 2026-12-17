@@ -81,6 +81,9 @@ pub mod password_policy;
 // TypeSafe System One (Jev) prompt translator
 pub mod jev_translator;
 
+// Gemini Decisions API client (gemini-decision-1) — adopted for grading 2026-12-17
+pub mod decisions_client;
+
 // Selkies + bwrap seat runtime (Product Law 2026-11-18: practice = real Anki)
 pub mod scope;
 pub mod seat_manager;

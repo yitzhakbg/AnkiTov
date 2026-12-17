@@ -142,6 +142,7 @@ impl Hooks for App {
             .add_route(controllers::management::anki_ops::routes())
             .add_route(controllers::management::probe::routes())
             .add_route(controllers::management::jev::routes())
+            .add_route(controllers::management::decisions::routes())
             .add_route(controllers::management::tracks::routes())
             .add_route(controllers::management::track_profiles::routes())
             .add_route(controllers::management::capsule_sessions::routes())

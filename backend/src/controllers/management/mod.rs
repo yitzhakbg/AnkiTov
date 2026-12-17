@@ -22,6 +22,7 @@ pub mod compliance;
 pub mod deck_library;
 pub mod decks;
 pub mod drill_links;
+pub mod decisions;
 pub mod jev;
 pub mod probe;
 pub mod producers;
