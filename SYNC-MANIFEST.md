@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 66930cc5cadbf7c912761d48cfa7ba5622cfc8d1
-- exported at: 2026-12-20T19:12:56Z
+- monorepo ref: 0b5abb10f85d6d91d835ccd30ae93a17144c81e9
+- exported at: 2026-12-20T20:34:04Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -878,7 +878,7 @@ b8751ba2d302229ecf93a3ab8550fe0d0071e57a3a3821cea241e5e99c0dcb82  packaging/laun
 14ed5b59b57fa2cdccdf77fb98a4a90434659ed6f8ca473835008e1b935eb1f4  packaging/smoke.sh
 96a870f6b0c92226a8772ebab9b05f42520136be90312b97455878e6d6eddee9  packaging/verify-artifact.sh
 728bd68c0c469729a8b3b02ddb415d3c9e608e9f89e1fb96b4aca5b7b03d8c1f  rust-toolchain.toml
-85642611c33eb536d366b21b54a6e1245f04db2f82b76fc71a115589044516ee  scripts/release/check-versions.sh
+5e36100da80a023c7cf537d88196e8942a75c583e2993572027fa00accf59653  scripts/release/check-versions.sh
 3d6a9ff3c9aafd1360458e6adaa66d84a116f05adb6deec54817cfaf44409376  scripts/release/check-versions.test.sh
 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  session-driver/LICENSE
 28caf0ab3c9c2509757aae1f65602b8b318e202b10f626e84dbc8fe4c9bf9410  session-driver/__init__.py

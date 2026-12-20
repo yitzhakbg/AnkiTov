@@ -278,7 +278,9 @@ if [ ! -f "$ASSEMBLE" ]; then
   bad "packaging/assemble.sh: missing"
 elif grep -qE -- '--version' "$ASSEMBLE"; then
   pass "packaging/assemble.sh: takes --version (derived)"
-  if grep -qF -- "$VERSION" "$ASSEMBLE"; then
+  # Comment lines are prose (they legitimately mention past versions);
+  # strip them so only real code lines can trip the literal check.
+  if grep -vE "^[[:space:]]*#" "$ASSEMBLE" | grep -qF -- "$VERSION"; then
     bad "packaging/assemble.sh: contains the literal version '$VERSION' — must stay derived"
   fi
 else
