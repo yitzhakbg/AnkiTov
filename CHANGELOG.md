@@ -11,6 +11,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-12-20
+
+Re-release of v0.7.0 so Linux `.rpm` packages actually ship, plus the
+reproducible slim seat rootfs profile.
+
+### Fixed
+- **`.rpm` packages missing from GitHub Releases (T-323)**: `packaging/assemble.sh`
+  invoked `fpm -s dir -t rpm` without `-p`, so fpm wrote the `.rpm` into the
+  current directory instead of `$OUT`; the build logged "built …rpm" and the
+  upload step (`dist/ankitov-*`) never saw it. v0.7.0 therefore published only
+  `.deb` + `.tar.gz`. fpm now gets `-p "$OUT/ankitov-$VERSION-linux-$ARCH.rpm"`
+  and the success branch asserts the file exists and is non-empty (8e24d7487).
+  v0.7.0 assets stay immutable; this release carries the fix.
+
+### Added
+- **Slim seat rootfs profile `slim-v1` (T-322)**: `stream/seat-rootfs/slim-rootfs.sh`
+  + `build-rootfs.sh --slim` shrink the seat rootfs from 4.8 GB to 1.9 GB
+  (−60 %) by swapping uutils/rust coreutils for GNU coreutils, purging an
+  explicit package list behind an `apt-get -s` preflight, dropping the i386
+  foreign architecture and emptying `resolv.conf`; marked via
+  `/etc/ankitov-rootfs-profile`, gated by `verify-rootfs.sh`, idempotent on
+  re-run. Live-verified on Hetzner 2026-12-20 (2889c791c).
+
 ## [0.7.0] — 2026-12-20
 
 Seat sandbox hardening and Wayland-only seats, the Gemini Decisions grading
