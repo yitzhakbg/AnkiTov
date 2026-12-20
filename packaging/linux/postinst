@@ -68,6 +68,23 @@ if [ ! -e "$STATE_DIR/config" ] && [ ! -L "$STATE_DIR/config" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# 3b. Seat-host support (2026-12-20): the seat runtime scratch dir must be
+#     writable by the service user (additive drop-in ReadWritePaths), and the
+#     packaged udev rule grants the ankitov user a GPU ACL (/dev/dri/*) for
+#     unprivileged bwrap seats. Only touches the runtime dir when the seat
+#     rootfs host directory already exists.
+# ---------------------------------------------------------------------------
+if [ -d /srv/ankitov-seat ]; then
+    mkdir -p /srv/ankitov-seat/runtime
+    chown "$SERVICE:$SERVICE" /srv/ankitov-seat/runtime 2>/dev/null || true
+    note "seat runtime ready: /srv/ankitov-seat/runtime (owner $SERVICE)"
+fi
+if [ -d /run/udev ] && command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload-rules 2>/dev/null || true
+    udevadm trigger --subsystem-match=drm --action=change 2>/dev/null || true
+fi
+
+# ---------------------------------------------------------------------------
 # 4. systemd commissioning.
 # ---------------------------------------------------------------------------
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then

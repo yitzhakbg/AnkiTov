@@ -12,6 +12,10 @@ runs this end-to-end on tag pushes; locally you can drive the same steps by hand
 | `launch/start-ankitov.bat` | Windows launcher (foreground console run; `stop`/`status` subcommands) |
 | `macos/Info.plist` | Minimal `.app` bundle metadata (`@VERSION@` substituted at assemble time) |
 | `linux/ankitov.desktop` | Desktop entry template (`@EXEC@` substituted per install layout) |
+| `linux/ankitov.service` | systemd unit (hardened base; runs as the unprivileged `ankitov` user) |
+| `linux/seat-host.conf` | additive systemd drop-in for seat hosts (installed as `/usr/lib/systemd/system/ankitov.service.d/seat-host.conf`) |
+| `linux/70-ankitov-seat-gpu.rules` | udev rule granting the `ankitov` user a GPU ACL on `/dev/dri/*` (installed to `/usr/lib/udev/rules.d/`) |
+| `linux/postinst` / `linux/postrm` | Shared .deb postinst / rpm `%post` commissioning scripts |
 | `flatpak/` | Flatpak lane: `org.ankitov.AnkiTov.json` manifest, `build-flatpak.sh`, desktop entry, appdata, entry script |
 | `assemble.sh` | Builds the artifacts: `macos` (.app → .dmg), `linux` (.deb/.AppImage/.tar.gz), `windows` (.zip) |
 | `smoke.sh` / `smoke.ps1` | Per-artifact gate: boot the binary cold, require `GET /` 200 + `register` 200 |
@@ -73,6 +77,77 @@ flatpak run org.ankitov.AnkiTov          # foreground; Ctrl-C stops
   launcher prints the URL as well.
 - **Windows ships unsigned** in Phase 1 with SmartScreen guidance in the zip's
   README; Authenticode signing is a later phase.
+
+## Seat-host drop-in
+
+A **seat host** is a Linux machine that serves live student practice seats
+(real Anki + Selkies streamed from the browser). The backend's `SeatManager`
+spawns one bubblewrap sandbox per seat. Since 2026-12-20 those sandboxes run
+**unprivileged as the `ankitov` service user** (`bwrap --unshare-user --uid 0
+--gid 0 --disable-userns`): no root, no `CAP_SYS_ADMIN`, no
+`NoNewPrivileges=false`. The base unit's systemd sandboxing therefore stays on
+for seats too, and the .deb/.rpm ships the seat-host bits already wired:
+
+| Installed path | What it does |
+|------|---------|
+| `/usr/lib/systemd/system/ankitov.service.d/seat-host.conf` | additive drop-in: adds `ReadWritePaths=-/srv/ankitov-seat/runtime` (per-seat s6 service trees, staged packs, `seat.pid`) |
+| `/usr/lib/udev/rules.d/70-ankitov-seat-gpu.rules` | grants the `ankitov` user `rw` ACL on `/dev/dri/card*` and `/dev/dri/renderD*` via `setfacl` (`acl` is a package dependency; postinst reloads + re-triggers udev) |
+| `postinst` | when `/srv/ankitov-seat` exists: creates `runtime/` owned by `ankitov`; reloads udev rules |
+
+### Why the GPU ACL (not group membership)
+
+A user namespace maps only the **primary** gid; the service user's supplemental
+`video`/`render` groups are unmapped (appear as `nogroup`) inside the seat, so
+`/dev/dri/renderD128` opens `EACCES`. The udev rule adds a POSIX ACL for the
+`ankitov` user on the DRM nodes. To apply immediately without replugging:
+
+```bash
+sudo setfacl -m u:ankitov:rw /dev/dri/card0 /dev/dri/renderD128
+sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=drm --action=change
+```
+
+### Seat-host prerequisites
+
+- **Rootfs**: `stream/seat-rootfs/build-rootfs.sh --out /srv/ankitov-seat/rootfs`
+  (on the host or copied there). `verify-rootfs.sh` gates the hardening: the
+  entrypoint must bind Selkies to `127.0.0.1` (`--addr=127.0.0.1`, never
+  `--public`) and `start-seat.sh` must lock `SELKIES_WAYLAND=true`,
+  `SELKIES_WAYLAND_X11_FALLBACK=false`, `SELKIES_ENABLE_DUAL_MODE=false`.
+- **Runtime dir**: `mkdir -p /srv/ankitov-seat/runtime && chown ankitov:ankitov
+  /srv/ankitov-seat/runtime` (postinst does this once `/srv/ankitov-seat`
+  exists).
+- **Kernel user namespaces**: unprivileged userns must be allowed for
+  `bwrap` (Ubuntu's AppArmor profile `bwrap-userns-restrict` permits it;
+  `sysctl kernel.unprivileged_userns_clone=1` on distros that gate it).
+- **Env file** (`/etc/ankitov/ankitov.env`): remove any
+  `SELKIES_WAYLAND_X11_FALLBACK=true` — Wayland is enforced by the backend
+  anyway, but the env file should not contradict it. `SELKIES_ENABLE_DUAL_MODE`
+  must stay `false` (the image default is `true` and starts coturn even when
+  `SELKIES_ENABLE_INTERNAL_TURN=false`). Secrets in that file stay in the
+  backend process only: seats are spawned with `env_clear()` + an explicit
+  allowlist.
+
+### Do NOT recreate the old override
+
+The pre-2026-12-20 production box carried an untracked
+`/etc/systemd/system/ankitov.service.d/seats.conf` that forced `User=root`,
+`Group=root`, `NoNewPrivileges=false`, `ProtectSystem=no`, `PrivateTmp=no`,
+`ProtectHome=no`, `ReadWritePaths=`. That shape is **retired** — with the
+unprivileged bwrap path it is unnecessary and re-opens the service sandbox.
+Listed in `seat-host.conf` are the systemd directives that are **incompatible**
+with bwrap seats (`ProtectKernelTunables`, `ProtectKernelLogs`,
+`ProtectHostname`, `RestrictNamespaces`, `ProcSubset=pid`, `PrivateDevices`,
+`RestrictSUIDSGID`, `MemoryDenyWriteExecute`) — do not add them to the unit
+or any drop-in.
+
+### Docker server image
+
+`docker/Dockerfile.server` runs the backend in the foreground. bwrap inside a
+container still needs the container to permit `unshare` (default Docker seccomp
+may require `--security-opt seccomp=unconfined`) and access to `/dev/dri` with
+an ACL for the in-container user (or the legacy `--cap-add SYS_ADMIN` +
+unconfined seccomp). The host-installed .deb/.rpm is the supported seat-host
+shape.
 
 ## CI
 

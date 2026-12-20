@@ -20,14 +20,26 @@ EnvironmentFile=-/etc/ankitov/ankitov.env
 Restart=always
 RestartSec=5
 TimeoutStopSec=30
-# Moderate sandboxing for the bare-install shape. Seat hosts (bwrap rootfs,
-# /srv/ankitov-seat, device binds) need a drop-in that relaxes these — see
-# packaging/README.md "Seat-host drop-in".
+# Sandboxing — ON for the bare install AND for seat hosts. Student seats are
+# bwrap sandboxes spawned as this unprivileged ankitov user in a user namespace
+# (--unshare-user), so no root/CAP_SYS_ADMIN override is needed. Seat hosts
+# only ADD the /srv/ankitov-seat/runtime write path through the packaged
+# additive drop-in seat-host.conf (see packaging/README.md "Seat-host drop-in").
+# Keep this list bwrap-compatible — never add ProtectKernelTunables,
+# ProtectKernelLogs, ProtectHostname, RestrictNamespaces, ProcSubset=pid,
+# PrivateDevices, RestrictSUIDSGID or MemoryDenyWriteExecute here or in a drop-in.
 NoNewPrivileges=true
+CapabilityBoundingSet=
 ProtectSystem=strict
 ReadWritePaths=/var/lib/ankitov
 ProtectHome=true
 PrivateTmp=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target

@@ -26,6 +26,30 @@
 //! * Runs identically on bare metal (.deb/.rpm hosts), inside Docker
 //!   (`--ro-bind / /`), and — never — inside Flatpak (dropped 2026-11-21).
 //!
+//! ## Sandbox hardening (owner-authorized 2026-12-20)
+//!
+//! * **Unprivileged bwrap**: `--unshare-user --uid 0 --gid 0
+//!   --disable-userns --new-session` — the backend needs no root and no
+//!   `CAP_SYS_ADMIN`; inside the namespace the seat's root maps to the
+//!   backend uid. Because only the primary gid maps into a userns, GPU
+//!   access for `/dev/dri/*` comes from a host udev ACL granting the
+//!   backend user rw (not from supplemental `video`/`render` groups).
+//! * **Empty environment + allowlist**: the seat is spawned with
+//!   `env_clear()`. Only the explicit variables below, the operator tuning
+//!   allowlist (`SELKIES_FRAMERATE`, `TZ`), and the explicit
+//!   `ANKITOV_SEAT_DECK`/`ANKITOV_SEAT_PACKS` fallback reach the sandbox —
+//!   never the backend's JWT secret, DB URL, or seat master password.
+//! * **Wayland only**: `SELKIES_WAYLAND=true`,
+//!   `SELKIES_WAYLAND_X11_FALLBACK=false`, `QT_QPA_PLATFORM=wayland`,
+//!   `ANKI_WAYLAND=1`, `SELKIES_ENABLE_DUAL_MODE=false` (no coturn), and
+//!   `SELKIES_WAYLAND_RENDERER=pixman` (software wlroots renderer: the
+//!   nested labwc compositor cannot init GL on a virtio-gpu seat host —
+//!   `CREATE_DUMB` on the render node is EACCES even with an ACL).
+//! * **Loopback upstream**: the rootfs entrypoint binds Selkies to
+//!   `127.0.0.1`; Caddy is the only public path and enforces `forward_auth`.
+//! * **Reaped children**: a waiter thread owns each `Child` and calls
+//!   `wait()`, so stopped seats leave no zombies.
+//!
 //! ## Configuration
 //!
 //! | Variable | Default | Description |
@@ -67,6 +91,21 @@ const PREVIEW_IDLE: Duration = Duration::from_secs(120);
 /// who wants one — but only while free slots are at or below the reserve.
 /// With capacity to spare nothing reaps before its full 900 s budget.
 const SEAT_YIELD_IDLE: Duration = Duration::from_secs(120);
+
+/// Fixed PATH for every seat: the built-in default is intentionally NOT
+/// inherited (`env_clear`) — a seat must never see the backend's PATH or
+/// any other ambient variable, and the container image's binaries live in
+/// the standard Debian locations.
+const SEAT_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+/// The ONLY parent variables forwarded into a seat beyond the explicit
+/// allowlist built in [`SeatManager::build_bwrap_command`]. Operator tuning
+/// knobs only — never credentials, tokens, database URLs, or flags that
+/// could switch the seat off Wayland. Any `SELKIES_*` secret (e.g.
+/// `SELKIES_TURN_PASSWORD`, `SELKIES_BASIC_AUTH_PASSWORD`) is deliberately
+/// excluded: the 2026-12-20 audit found the backend environment leaking into
+/// seats through the default inherited environment.
+const SEAT_ENV_INHERIT_ALLOW: &[&str] = &["SELKIES_FRAMERATE", "TZ"];
 
 /// A running seat.
 #[derive(Debug, Clone)]
@@ -409,10 +448,30 @@ impl SeatManager {
             packs.as_deref(),
             packs_dir.as_deref(),
         );
-        let child = cmd
+        let mut child = cmd
             .spawn()
             .map_err(|e| SeatError::Spawn(format!("bwrap: {e}")))?;
         let pid = child.id();
+        // Reap the bwrap child: without wait() every stopped/reaped seat
+        // leaves a zombie under the backend (live-confirmed 2026-12-20:
+        // `[bwrap] <defunct>` accumulated on the Hetzner host). A dedicated
+        // waiter thread owns the Child and blocks in wait() for the seat's
+        // whole lifetime; the manager itself stays pid-only.
+        let wait_student = safe.clone();
+        let _ = std::thread::Builder::new()
+            .name(format!("seat-wait-{safe}"))
+            .spawn(move || match child.wait() {
+                Ok(status) => {
+                    tracing::info!(
+                        "seat sandbox exited: student={wait_student} pid={pid} status={status}"
+                    )
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        "seat sandbox wait failed: student={wait_student} pid={pid} err={e}"
+                    )
+                }
+            });
         // T-220: record the spawn for the boot-time orphan reconcile —
         // written BEFORE the seat becomes visible so even a seat started
         // moments before a restart is findable. Best effort: the write
@@ -736,6 +795,17 @@ impl SeatManager {
         packs_dir: Option<&std::path::Path>,
     ) -> Command {
         let mut cmd = Command::new(&self.bwrap);
+        // SECURITY (2026-12-20 audit): NEVER inherit the backend's
+        // environment. Command inherits the parent env by default and the
+        // live seat was carrying ANKITOV_JWT_SECRET, ANKITOV_SEAT_PASSWD,
+        // DATABASE_URL, SELKIES_TURN_PASSWORD, etc. Start from an EMPTY
+        // environment and add back only what a seat needs (below).
+        cmd.env_clear()
+            .stdin(std::process::Stdio::null())
+            .env("PATH", SEAT_PATH)
+            .env("HOME", "/home/ubuntu")
+            .env("USER", "ubuntu")
+            .env("LANG", "C.UTF-8");
         cmd.arg("--ro-bind")
             .arg(&self.rootfs)
             .arg("/")
@@ -772,10 +842,22 @@ impl SeatManager {
         cmd.arg("--bind")
             .arg(collection_dir)
             .arg("/home/ubuntu/.local/share/Anki2")
+            // Unprivileged user namespace (no CAP_SYS_ADMIN, no root
+            // backend): bwrap maps our uid to 0 inside the sandbox, then
+            // locks the namespace against nested user namespaces. The
+            // kernel restriction for unprivileged userns must be off for
+            // bwrap (Ubuntu: AppArmor profile bwrap-userns-restrict).
             .arg("--unshare-pid")
             .arg("--unshare-ipc")
             .arg("--unshare-uts")
-            .arg("--die-with-parent");
+            .arg("--die-with-parent")
+            .arg("--unshare-user")
+            .arg("--uid")
+            .arg("0")
+            .arg("--gid")
+            .arg("0")
+            .arg("--disable-userns")
+            .arg("--new-session");
         // The staged writable service tree is bound WHOLESALE at /etc/service
         // (live-proven shape — see start_seat staging comment). Staged
         // uploaded packs (T-234) mount read-only at /packs so the in-seat
@@ -795,17 +877,40 @@ impl SeatManager {
             // keyboard activity keeps the seat alive. Scoped to THIS seat's
             // port — it grants nothing beyond the stream the student sees.
             .env("ANKITOV_SEAT_TOKEN", token)
+            // Wayland is the ONLY seat session on AnkiTov (owner directive
+            // 2026-11-25, enforced 2026-12-20): the labwc compositor runs
+            // nested inside Selkies and Anki uses its native Wayland
+            // platform plugin. Explicit, not defaulted — a stray operator
+            // env line (prod's SELKIES_WAYLAND_X11_FALLBACK=true added
+            // 2026-12-09) had silently flipped every seat to Xvfb/X11.
+            // env_clear() above also guarantees these cannot be shadowed.
+            .env("SELKIES_WAYLAND", "true")
+            .env("SELKIES_WAYLAND_X11_FALLBACK", "false")
+            .env("QT_QPA_PLATFORM", "wayland")
+            .env("ANKI_WAYLAND", "1")
+            .env("XDG_SESSION_TYPE", "wayland")
+            // Nested labwc renderer: software pixman. wlroots' GL path
+            // needs a working DRM render node; the Hetzner virtio-gpu
+            // renderD128 rejects dumb buffers with EACCES even with the
+            // seat-user ACL, so GL init fails and labwc creates no
+            // output (blank stream). pixman draws one Anki window on the
+            // CPU — deterministic and host-independent.
+            .env("SELKIES_WAYLAND_RENDERER", "pixman")
             // Selkies config refusals (EX_CONFIG 78) seen live 2026-11-23:
-            // basic auth ON with no password env refuses to start (army
-            // docker set PASSWD per container; seats inherit backend env),
-            // and HTTPS ON makes the seat serve TLS where the reverse proxy
-            // speaks plain HTTP (502 / curl 000). Both OFF: the namespace +
-            // public proxy are the boundary; per-seat tokens are the TODO.
+            // basic auth ON with no password env refuses to start, and
+            // HTTPS ON makes the seat serve TLS where the reverse proxy
+            // speaks plain HTTP (502 / curl 000). Both OFF: the namespace
+            // (now unprivileged user namespace) + loopback-bind + proxy
+            // forward_auth are the boundary.
             .env("SELKIES_ENABLE_BASIC_AUTH", "false")
             .env("SELKIES_ENABLE_HTTPS", "false")
-            // Websockets transport never dials TURN; keep the coturn service
-            // out of the seat's way (live launcher parity).
+            // Websockets transport never dials TURN. BOTH knobs must be
+            // false: the entrypoint starts coturn when mode=webrtc OR
+            // SELKIES_ENABLE_DUAL_MODE is truthy, and dual mode DEFAULTS TO
+            // TRUE in the image — so setting only INTERNAL_TURN=false (as
+            // before 2026-12-20) still launched a turnserver in every seat.
             .env("SELKIES_ENABLE_INTERNAL_TURN", "false")
+            .env("SELKIES_ENABLE_DUAL_MODE", "false")
             // Seat kiosk (owner directive 2026-11-23): 0 = practice-only
             // (deck auto-chosen, reviewer auto-started, escapes bounced),
             // 1 = guided (deck opened, UI free), 2 = full Anki. The level
@@ -837,22 +942,33 @@ impl SeatManager {
                 "XDG_CACHE_HOME",
                 format!("/tmp/ankitov-seat-{safe_id}/cache"),
             );
-        // Per-launch deck/packs binding (T-215): drill links pass the
-        // link's values here; management-started seats pass `None`, which
-        // inherits the backend's environment (the pre-T-215 global env
-        // fallback — Command inherits the parent env by default).
-        if let Some(deck) = deck {
-            if !deck.is_empty() {
-                cmd.env("ANKITOV_SEAT_DECK", deck);
+        // Operator tuning allowlist: the only parent variables a seat may
+        // inherit (non-secret, cannot change transport/session type).
+        for key in SEAT_ENV_INHERIT_ALLOW {
+            if let Ok(value) = std::env::var(key) {
+                if !value.is_empty() {
+                    cmd.env(key, value);
+                }
             }
         }
-        if let Some(packs) = packs {
-            if !packs.is_empty() {
-                cmd.env("ANKITOV_SEAT_PACKS", packs);
-            }
+        // Per-launch deck/packs binding (T-215): an explicit non-empty
+        // launch value wins; otherwise the operator's global
+        // ANKITOV_SEAT_DECK / ANKITOV_SEAT_PACKS is forwarded explicitly
+        // (the pre-T-215 env fallback — now allowlisted, not ambient).
+        let effective_deck = deck
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+            .or_else(|| nonempty_env("ANKITOV_SEAT_DECK"));
+        if let Some(deck) = effective_deck {
+            cmd.env("ANKITOV_SEAT_DECK", deck);
         }
-        // NOTE: QT_QPA_PLATFORM is NOT forced — the seat entrypoint decides
-        // Wayland vs X11 (Xvfb) from the GPU/compositor probe (army parity).
+        let effective_packs = packs
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+            .or_else(|| nonempty_env("ANKITOV_SEAT_PACKS"));
+        if let Some(packs) = effective_packs {
+            cmd.env("ANKITOV_SEAT_PACKS", packs);
+        }
         cmd
     }
 
@@ -950,6 +1066,11 @@ fn effective_idle(preview: bool, launch_secs: Option<u64>, default: Duration) ->
         None | Some(0) => default,
         Some(secs) => Duration::from_secs(secs),
     }
+}
+
+/// Read an operator-supplied parent variable, treating empty as unset.
+fn nonempty_env(key: &str) -> Option<String> {
+    std::env::var(key).ok().filter(|v| !v.is_empty())
 }
 
 fn pid_alive(pid: u32) -> bool {
@@ -1736,5 +1857,198 @@ mod tests {
         assert!(seats.contains_key("student-fresh"));
         drop(seats);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// Build the sandbox command against a dummy manager (no spawn).
+    fn built_bwrap(
+        mgr: &SeatManager,
+        deck: Option<&str>,
+        packs: Option<&str>,
+    ) -> std::process::Command {
+        mgr.build_bwrap_command(
+            "talmid-1",
+            std::path::Path::new("/tmp/col"),
+            std::path::Path::new("/tmp/svc"),
+            8100,
+            false,
+            "seat-pass",
+            "seat-token",
+            1,
+            Some("talmid@class.local"),
+            deck,
+            packs,
+            None,
+        )
+    }
+
+    fn cmd_env_map(cmd: &std::process::Command) -> HashMap<String, String> {
+        cmd.get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    #[serial]
+    fn bwrap_command_env_is_allowlisted_and_wayland_locked() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-env-test");
+        let mgr = test_manager(64, 2, 900, &tmp);
+        let keys = [
+            "ANKITOV_JWT_SECRET",
+            "ANKITOV_SEAT_PASSWD",
+            "DATABASE_URL",
+            "SELKIES_TURN_PASSWORD",
+            "SELKIES_WAYLAND_X11_FALLBACK",
+            "SELKIES_ENABLE_DUAL_MODE",
+            "QT_QPA_PLATFORM",
+            "ANKITOV_SEAT_DECK",
+            "ANKITOV_SEAT_PACKS",
+            "SELKIES_FRAMERATE",
+        ];
+        for k in keys {
+            std::env::remove_var(k);
+        }
+        // Hostile/ambient parent env: must not reach the sandbox.
+        std::env::set_var("ANKITOV_JWT_SECRET", "jwt-sentinel");
+        std::env::set_var("ANKITOV_SEAT_PASSWD", "op-pass-sentinel");
+        std::env::set_var("DATABASE_URL", "sqlite://host.db");
+        std::env::set_var("SELKIES_TURN_PASSWORD", "turn-sentinel");
+        std::env::set_var("SELKIES_WAYLAND_X11_FALLBACK", "true");
+        std::env::set_var("SELKIES_ENABLE_DUAL_MODE", "true");
+        std::env::set_var("QT_QPA_PLATFORM", "xcb");
+        std::env::set_var("SELKIES_FRAMERATE", "30,8-30");
+        std::env::set_var("ANKITOV_SEAT_DECK", "parent-deck");
+        std::env::set_var("ANKITOV_SEAT_PACKS", "parent-pack.apkg");
+
+        // Explicit launch values win; parent fallback applies only when the
+        // launch value is absent.
+        let cmd = built_bwrap(&mgr, None, Some("drill-pack.apkg"));
+        let env = cmd_env_map(&cmd);
+        for leak in [
+            "ANKITOV_JWT_SECRET",
+            "ANKITOV_SEAT_PASSWD",
+            "DATABASE_URL",
+            "SELKIES_TURN_PASSWORD",
+        ] {
+            assert!(!env.contains_key(leak), "{leak} leaked into seat env");
+        }
+        assert_eq!(env.get("PATH").map(String::as_str), Some(SEAT_PATH));
+        assert_eq!(
+            env.get("SELKIES_FRAMERATE").map(String::as_str),
+            Some("30,8-30")
+        );
+        assert_eq!(
+            env.get("ANKITOV_SEAT_DECK").map(String::as_str),
+            Some("parent-deck")
+        );
+        assert_eq!(
+            env.get("ANKITOV_SEAT_PACKS").map(String::as_str),
+            Some("drill-pack.apkg")
+        );
+
+        // Wayland is forced regardless of parent env.
+        assert_eq!(env.get("SELKIES_WAYLAND").map(String::as_str), Some("true"));
+        assert_eq!(
+            env.get("SELKIES_WAYLAND_X11_FALLBACK").map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
+            env.get("QT_QPA_PLATFORM").map(String::as_str),
+            Some("wayland")
+        );
+        assert_eq!(env.get("ANKI_WAYLAND").map(String::as_str), Some("1"));
+        assert_eq!(
+            env.get("XDG_SESSION_TYPE").map(String::as_str),
+            Some("wayland")
+        );
+        assert_eq!(
+            env.get("SELKIES_WAYLAND_RENDERER").map(String::as_str),
+            Some("pixman")
+        );
+        assert_eq!(
+            env.get("SELKIES_ENABLE_DUAL_MODE").map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
+            env.get("SELKIES_ENABLE_INTERNAL_TURN").map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
+            env.get("ANKITOV_SEAT_TOKEN").map(String::as_str),
+            Some("seat-token")
+        );
+        assert_eq!(env.get("PASSWD").map(String::as_str), Some("seat-pass"));
+
+        // Explicit launch deck overrides the parent fallback; explicit
+        // packs override too.
+        let cmd2 = built_bwrap(&mgr, Some("drill-deck"), Some("other.apkg"));
+        let env2 = cmd_env_map(&cmd2);
+        assert_eq!(
+            env2.get("ANKITOV_SEAT_DECK").map(String::as_str),
+            Some("drill-deck")
+        );
+        assert_eq!(
+            env2.get("ANKITOV_SEAT_PACKS").map(String::as_str),
+            Some("other.apkg")
+        );
+
+        for k in keys {
+            std::env::remove_var(k);
+        }
+    }
+
+    #[test]
+    fn bwrap_command_is_unprivileged_namespaced_and_loopback_safe() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-args-test");
+        let mgr = test_manager(64, 2, 900, &tmp);
+        let cmd = built_bwrap(&mgr, None, None);
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let pos = |flag: &str| {
+            args.iter()
+                .position(|a| a == flag)
+                .unwrap_or_else(|| panic!("missing bwrap flag {flag}: {args:?}"))
+        };
+        // Unprivileged user namespace with root mapped inside + nested
+        // userns disabled, new session, existing isolation flags kept.
+        let u = pos("--unshare-user");
+        assert_eq!(args.get(u + 1).map(String::as_str), Some("--uid"));
+        assert_eq!(args.get(u + 2).map(String::as_str), Some("0"));
+        assert_eq!(args.get(u + 3).map(String::as_str), Some("--gid"));
+        assert_eq!(args.get(u + 4).map(String::as_str), Some("0"));
+        assert_eq!(
+            args.get(u + 5).map(String::as_str),
+            Some("--disable-userns")
+        );
+        assert_eq!(args.get(u + 6).map(String::as_str), Some("--new-session"));
+        for flag in [
+            "--unshare-pid",
+            "--unshare-ipc",
+            "--unshare-uts",
+            "--die-with-parent",
+            "--ro-bind",
+            "--proc",
+            "--dev",
+        ] {
+            pos(flag);
+        }
+        assert!(!args.iter().any(|a| a == "--unshare-net"));
+        assert!(!args.iter().any(|a| a == "--public"));
+        assert_eq!(args.first().map(String::as_str), Some("--ro-bind"));
+        assert_eq!(
+            args.get(1).map(String::as_str),
+            Some(mgr.rootfs.to_str().unwrap())
+        );
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("/stream/start-seat.sh")
+        );
     }
 }

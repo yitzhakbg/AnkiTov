@@ -132,7 +132,7 @@ Section: education
 Priority: optional
 Architecture: $DEB_ARCH
 Maintainer: AnkiTov <yitzhakbargeva@gmail.com>
-Depends: ca-certificates, openssl
+Depends: ca-certificates, openssl, acl
 Recommends: bubblewrap
 Description: AnkiTov — classroom spaced-repetition practice server
  Local AnkiTov backend (dashboard + API + SQLite). Installs a systemd
@@ -150,6 +150,17 @@ EOF
   # scripts. The unit lands in /usr/lib/systemd/system (merged-usr Debian 12 +
   # Fedora alike); postinst doubles as the rpm %post via fpm --after-install.
   cp "$PKG_DIR/linux/ankitov.service" "$ROOT/usr/lib/systemd/system/ankitov.service"
+  # Seat-host support (2026-12-20): additive drop-in (extra ReadWritePaths only
+  # — the base hardening stays on because bwrap seats are unprivileged) plus the
+  # udev ACL rule that lets the ankitov user open /dev/dri/* inside its userns.
+  mkdir -p "$ROOT/usr/lib/systemd/system/ankitov.service.d" \
+           "$ROOT/usr/lib/udev/rules.d"
+  cp "$PKG_DIR/linux/seat-host.conf" \
+     "$ROOT/usr/lib/systemd/system/ankitov.service.d/seat-host.conf"
+  chmod 644 "$ROOT/usr/lib/systemd/system/ankitov.service.d/seat-host.conf"
+  cp "$PKG_DIR/linux/70-ankitov-seat-gpu.rules" \
+     "$ROOT/usr/lib/udev/rules.d/70-ankitov-seat-gpu.rules"
+  chmod 644 "$ROOT/usr/lib/udev/rules.d/70-ankitov-seat-gpu.rules"
   cp "$PKG_DIR/linux/postinst" "$ROOT/DEBIAN/postinst"
   cp "$PKG_DIR/linux/postrm" "$ROOT/DEBIAN/postrm"
   chmod 755 "$ROOT/DEBIAN/postinst" "$ROOT/DEBIAN/postrm"

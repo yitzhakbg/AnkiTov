@@ -11,13 +11,16 @@
 # where stage is the extracted release tarball (ankitov-launch, backend,
 # config/, content/).
 #
-# Run:
+# Run (2026-12-20 posture): bwrap seats are UNPRIVILEGED (--unshare-user, no
+# root/CAP_SYS_ADMIN) as the container's user. Inside a container the runtime
+# must still allow unshare() and access to /dev/dri:
 #   docker run -p 5150:5150 -v ankitov-data:/data \
-#     --cap-add SYS_ADMIN --security-opt seccomp=unconfined \
+#     --security-opt seccomp=unconfined --device /dev/dri \
 #     ghcr.io/yitzhakbg/ankitov-server:latest
-# (SYS_ADMIN + unconfined seccomp are required for bwrap to mount
-#  /proc and tmpfs inside the container; drop them only if you run seats
-#  on the host instead of inside this container.)
+# (setfacl -m u:<container-user>:rw /dev/dri/renderD128 on the host if the
+# container user lacks access). The legacy --cap-add SYS_ADMIN shape also
+# still works for root-run containers but is no longer required by AnkiTov.
+# See packaging/README.md "Seat-host drop-in".
 
 FROM debian:12-slim
 

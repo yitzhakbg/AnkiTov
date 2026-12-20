@@ -1,0 +1,10 @@
+# AnkiTov seat host: GPU access for unprivileged bwrap seats.
+#
+# A seat runs in its own user namespace (--unshare-user --uid 0 --gid 0), and
+# a user namespace maps only the primary gid — the service user's supplemental
+# video/render groups are NOT visible inside, so /dev/dri nodes owned
+# root:video / root:render open with EACCES. Grant the ankitov service user a
+# per-device POSIX ACL instead (requires /usr/bin/setfacl from the `acl`
+# package, which the ankitov package depends on).
+ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", RUN+="/usr/bin/setfacl -m u:ankitov:rw /dev/%k"
+ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="renderD[0-9]*", RUN+="/usr/bin/setfacl -m u:ankitov:rw /dev/%k"
