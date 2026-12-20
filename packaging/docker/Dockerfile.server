@@ -1,4 +1,6 @@
 # AnkiTov server image — ghcr.io/yitzhakbg/ankitov-server
+# Also published as docker.io/<DOCKERHUB_USERNAME>/ankitov-server when the
+# DOCKERHUB_USERNAME + DOCKERHUB_TOKEN repo secrets are configured (release.yml).
 #
 # Carries the static musl backend + launcher + config + seed packs. Student
 # practice seats (real Anki + Selkies via bwrap + seat-rootfs) are spawned at

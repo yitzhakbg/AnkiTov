@@ -12,6 +12,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 GATE="$HERE/check-versions.sh"
 
+# The self-test follows the repo VERSION so it does not rot on every bump.
+CUR="$(tr -d '[:space:]' < "$REPO/VERSION")"
+NEXT="$(awk -F. '{printf "%s.%s.%d", $1, $2, $3 + 1}' <<<"$CUR")"
+
 FILES=(
   VERSION
   Cargo.toml
@@ -124,35 +128,35 @@ printf 'check-versions.test: fixtures from %s\n\n' "$REPO"
 expect_exit "clean tree passes" "$(fresh clean)" 0 "sources agree on"
 
 # ── Each source bumped alone must fail ──────────────────────────────────────
-t="$(fresh version-alone)";      printf '0.6.2\n' > "$t/VERSION"
-expect_exit "VERSION alone bumped" "$t" 1 "expected 0.6.2"
+t="$(fresh version-alone)";      printf '%s\n' "$NEXT" > "$t/VERSION"
+expect_exit "VERSION alone bumped" "$t" 1 "expected $NEXT"
 
-t="$(fresh workspace-alone)";    swap "$t/Cargo.toml" 'version = "0.6.1"' 'version = "0.6.2"'
-expect_exit "root [workspace.package] alone bumped" "$t" 1 "[workspace.package] version: found 0.6.2"
+t="$(fresh workspace-alone)";    swap "$t/Cargo.toml" "version = \"$CUR\"" "version = \"$NEXT\""
+expect_exit "root [workspace.package] alone bumped" "$t" 1 "[workspace.package] version: found $NEXT"
 
-t="$(fresh backend-explicit)";   swap "$t/backend/Cargo.toml" 'version.workspace = true' 'version = "0.6.2"'
-expect_exit "backend explicit version bumped" "$t" 1 "states explicit version '0.6.2'"
+t="$(fresh backend-explicit)";   swap "$t/backend/Cargo.toml" 'version.workspace = true' "version = \"$NEXT\""
+expect_exit "backend explicit version bumped" "$t" 1 "states explicit version '$NEXT'"
 
-t="$(fresh backend-drops-inherit)"; swap "$t/backend/Cargo.toml" 'version.workspace = true' 'version = "0.6.1"'
+t="$(fresh backend-drops-inherit)"; swap "$t/backend/Cargo.toml" 'version.workspace = true' "version = \"$CUR\""
 expect_exit "backend stops inheriting (equal but not derived)" "$t" 1 "use version.workspace = true"
 
 t="$(fresh oss-template)"
 have scripts/oss-templates/Cargo.toml && {
-  swap "$t/scripts/oss-templates/Cargo.toml" 'version = "0.6.1"' 'version = "0.1.0"'
+  swap "$t/scripts/oss-templates/Cargo.toml" "version = \"$CUR\"" 'version = "0.1.0"'
   expect_exit "oss-template alone bumped" "$t" 1 "oss-templates/Cargo.toml [workspace.package] version: found 0.1.0"
 }
 
 t="$(fresh addon-manifest)"
 have addons/ankitov_session_driver/manifest.json && {
-  swap "$t/addons/ankitov_session_driver/manifest.json" '"version": "0.6.1"' '"version": "1.0.0"'
+  swap "$t/addons/ankitov_session_driver/manifest.json" '"version": "'"$CUR"'"' '"version": "1.0.0"'
   expect_exit "add-on manifest alone bumped" "$t" 1 "manifest.json version: found 1.0.0"
 }
 
-t="$(fresh metainfo)";           swap "$t/packaging/flatpak/flathub/org.ankitov.AnkiTov.metainfo.xml" '<release version="0.6.1"' '<release version="0.6.0"'
-expect_exit "flathub metainfo newest release bumped" "$t" 1 "newest <release version>: found 0.6.0"
+t="$(fresh metainfo)";           swap "$t/packaging/flatpak/flathub/org.ankitov.AnkiTov.metainfo.xml" "<release version=\"$CUR\"" '<release version="9.9.9"'
+expect_exit "flathub metainfo newest release bumped" "$t" 1 "newest <release version>: found 9.9.9"
 
-t="$(fresh changelog)";          swap "$t/CHANGELOG.md" '## [0.6.1]' '## [0.6.0]'
-expect_exit "CHANGELOG newest heading bumped" "$t" 1 "CHANGELOG newest released heading: found 0.6.0"
+t="$(fresh changelog)";          swap "$t/CHANGELOG.md" "## [$CUR]" '## [9.9.9]'
+expect_exit "CHANGELOG newest heading bumped" "$t" 1 "CHANGELOG newest released heading: found 9.9.9"
 
 # ── Unclassified new member forces a decision ───────────────────────────────
 t="$(fresh new-member)"
@@ -168,18 +172,18 @@ TOML
 expect_exit "unlisted new workspace member fails" "$t" 1 "explicit version '0.1.0'"
 
 # ── Derived sources must stay derived ───────────────────────────────────────
-t="$(fresh plist-hardcoded)";    swap_all "$t/packaging/macos/Info.plist" '@VERSION@' '0.6.1'
+t="$(fresh plist-hardcoded)";    swap_all "$t/packaging/macos/Info.plist" '@VERSION@' "$CUR"
 expect_exit "Info.plist hardcoding the number fails" "$t" 1 "Info.plist: placeholder @VERSION@ gone"
 
 t="$(fresh appdata-hardcoded)"
 have packaging/flatpak/org.ankitov.AnkiTov.appdata.xml && {
-  swap_all "$t/packaging/flatpak/org.ankitov.AnkiTov.appdata.xml" '@VERSION@' '0.6.1'
+  swap_all "$t/packaging/flatpak/org.ankitov.AnkiTov.appdata.xml" '@VERSION@' "$CUR"
   expect_exit "appdata.xml hardcoding the number fails" "$t" 1 "appdata.xml: placeholder @VERSION@ gone"
 }
 
 # ── Partial hardcoding is still a failure ──────────────────────────────────
-t="$(fresh plist-partial)";      swap "$t/packaging/macos/Info.plist" '<string>@VERSION@</string>' '<string>0.6.1</string>'
-expect_exit "Info.plist with one slot hardcoded fails" "$t" 1 "contains the literal version '0.6.1'"
+t="$(fresh plist-partial)";      swap "$t/packaging/macos/Info.plist" '<string>@VERSION@</string>' "<string>$CUR</string>"
+expect_exit "Info.plist with one slot hardcoded fails" "$t" 1 "contains the literal version '$CUR'"
 
 # ── Carve-out must not false-fail ──────────────────────────────────────────
 t="$(fresh allowlisted-bumped)"
@@ -189,7 +193,7 @@ have ankitov-budget-gate/Cargo.toml && {
 }
 
 # ── Malformed VERSION is a config error, not a mismatch ────────────────────
-t="$(fresh bad-version)";        printf 'v0.6.1\n' > "$t/VERSION"
+t="$(fresh bad-version)";        printf 'v%s\n' "$CUR" > "$t/VERSION"
 expect_exit "malformed VERSION exits 2" "$t" 2 "not MAJOR.MINOR.PATCH"
 
 printf '\n'

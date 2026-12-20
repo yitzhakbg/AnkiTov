@@ -11,7 +11,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-20
+
+Seat sandbox hardening and Wayland-only seats, the Gemini Decisions grading
+client, the T-315 trial bug sweep, and an optional Docker Hub publish lane.
+
 ### Added
+- **Gemini Decisions API grading client (adopted 2026-12-17)**:
+  `backend/src/services/decisions_client.rs` + `backend/src/controllers/management/decisions.rs`
+  add `POST /api/v1/management/decisions/evaluate` and `.../decisions/grade`.
+  Typed `choice` / `score` / `noul` primitives, trial-exact grading payloads,
+  model `gemini-decision-1`. Off unless `ANKITOV_GRADING_PROVIDER=gemini_decisions`
+  (key via `GEMINI_API_KEY` / `GOOGLE_API_KEY`). Grading only — card QA stays
+  `llm_review.py`. Smoke: `backend/tests/decisions_client_smoke.rs` (5edcb91c5).
 - **One version number — `VERSION` is now *enforced*, not just declared
   (T-258, card B-0072)**: `scripts/release/check-versions.sh` asserts that the
   root `[workspace.package]` version, every product crate, the public-mirror
@@ -37,6 +49,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
   the Flathub metainfo drift to 0.6.0.
 
 ### Security
+- **Seats run as an unprivileged bubblewrap sandbox, Wayland-only (T-320, T-238)**:
+  `SeatManager` starts bwrap as the unprivileged service user with user-namespace
+  mapping (`--unshare-user --uid 0 --gid 0 --disable-userns --new-session`),
+  `env_clear` + an allowlist (no host secrets in the sandbox), and reaps bwrap
+  children. The systemd unit is hardened (`NoNewPrivileges`, empty
+  `CapabilityBoundingSet`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`)
+  with an additive `seat-host.conf` drop-in for `ReadWritePaths=/srv/ankitov-seat/runtime`
+  and a udev ACL rule granting `/dev/dri` to the service user. Seats are
+  Wayland-only (`SELKIES_WAYLAND=true`, X11 fallback removed, `pixman` renderer
+  locked, `SELKIES_ENABLE_DUAL_MODE=false` + `SELKIES_ENABLE_INTERNAL_TURN=false`
+  so no per-seat coturn), and the Selkies entrypoint binds `127.0.0.1` instead of
+  `--public` so every seat request passes Caddy seat-token forward-auth. labwc
+  pins the Anki window maximized. `build-rootfs.sh` patches the entrypoint and
+  installs the labwc `rc.xml`; `verify-rootfs.sh` gates both.
 - **Chatbox deck and card totals follow the caller's deck scope (T-248
   S2f×S2d follow-up, card B-0076)**: `POST /management/ask` answered "how many
   decks/cards?" with a whole-table aggregate on `decks` — S2f wrote that while
@@ -376,6 +402,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
   (`/api/v1/management/teachers`), admins via the setup wizard (T-247).
 
 ### Fixed
+- **Trial bug sweep (T-315)**: per-caller deck `imported` flag (no global leak in
+  `deck_library.rs`), `populate-decks` scoped to the caller’s students,
+  case-insensitive admin check in `ask.rs`, Playwright `sync_api` probe in
+  `run.py`, and kana/harakat classifier parity in the card QA vowel-mark drift
+  check (bc7361948).
 - Tests: order-dependent flakes under plain `cargo test` — env-var / locale-global
   mutating tests are now `#[serial]`; new `.config/nextest.toml` `ci` profile
   (no retries). Upload-helper diagnostics in `management_decks_test` for a rare
