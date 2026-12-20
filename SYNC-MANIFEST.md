@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 23a44345c9583d3d51d745826ac88354f22449fe
-- exported at: 2026-12-20T18:18:25Z
+- monorepo ref: 8e24d7487da1259460f97310e7574aa3a048be0b
+- exported at: 2026-12-20T19:08:19Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -847,7 +847,7 @@ b943b28d784bcb974a8cdced5e4973f89fef0b3d6d6c79938c1506251a83f9fc  docs/src/refer
 b6df84512a635d73d72cae6d059b9749041009b16a55d1b938741105ee697ffb  docs/src/reference/rustdoc.md
 0d6b777747fdd34834c97d33df63c2a1b333f764cdd49060cc1f0b03c1eb9cf5  packaging/LICENSES/THIRD-PARTY-NOTICES.md
 3cb203452433d122843bdfe25e55ce4effc0012c0ea59a4453a3531460d75d8a  packaging/README.md
-6b1bbe2a1efe0df4422e2e5625fd6ad94fbcf4a579ea83286037413728e7b8e2  packaging/assemble.sh
+597744d315018dcf955a628bfca3f2680dfa7900e088469db490ba5c9de2460a  packaging/assemble.sh
 6cd058289385e07e4c749d26fc6df05a9a325b5201397aa43e5e41cb2a969e04  packaging/docker/Dockerfile.server
 48abcfc1155d78cc3c01813496c8375acf55675b9baee8baef94be6c67bc88f4  packaging/flatpak/README.md
 355f53c6344e307b182976d88629b373caad403b6de9c491b38c2a10aa7ac7e3  packaging/flatpak/ankitov-run

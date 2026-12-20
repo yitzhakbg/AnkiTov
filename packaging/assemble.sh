@@ -199,7 +199,13 @@ EOF
       arm64) RPM_ARCH=aarch64 ;;
       *)     RPM_ARCH=noarch ;;
     esac
+    # -p pins the output path: without it fpm drops the .rpm in the CWD
+    # (repo root), so the upload-artifact glob never saw it (v0.7.0 shipped
+    # no .rpm even though this branch logged "built ...").
+    RPM_OUT="$OUT/ankitov-$VERSION-linux-$ARCH.rpm"
+    rm -f "$RPM_OUT"
     if fpm -s dir -t rpm -C "$ROOT" \
+        -p "$RPM_OUT" \
         -n ankitov -v "$VERSION" --iteration 1 \
         --architecture "$RPM_ARCH" \
         --license "FSL-1.1-ALv2" \
@@ -210,7 +216,11 @@ EOF
         --after-install "$PKG_DIR/linux/postinst" \
         --directories /opt/ankitov \
         opt usr >/dev/null; then
-      note "built $OUT/ankitov-$VERSION-linux-$ARCH.rpm"
+      if [ -s "$RPM_OUT" ]; then
+        note "built $RPM_OUT ($(wc -c < "$RPM_OUT" | tr -d ' ') bytes)"
+      else
+        warn "fpm returned success but $RPM_OUT is missing/empty — no .rpm produced"
+      fi
     else
       warn "fpm failed; skipping .rpm (tarball still produced)"
     fi
