@@ -2643,7 +2643,7 @@ body:not([data-class-state]) .no-classes-placeholder { display: none !important;
                   <th data-i18n="table.user">User</th>
                   <th data-i18n="table.status">Status</th>
                   <th data-i18n="table.lastSync">Last Sync</th>
-                  <th data-i18n="metrics.collections">Collections</th>
+                  <th data-i18n="sync.account">Sync account</th>
                 </tr>
               </thead>
               <tbody id="sync-user-table">
@@ -4830,23 +4830,34 @@ const SyncController = {
     document.getElementById('sync-trigger-full').addEventListener('click', () => this.triggerFullSync());
   },
 
+  // T-327: keys added in en-US/he/ar; other locales fall back to English
+  // instead of showing the raw key.
+  _t(key, fallback) { return I18n.has(key) ? t(key) : fallback; },
+
+  _when(ts) { return ts ? new Date(ts * 1000).toLocaleString() : this._t('sync.never', 'never'); },
+
   async loadStatus() {
     const grid = document.getElementById('sync-status-grid');
     try {
       const status = await API.get('/sync/status');
-      const online = status.online || status.status === 'ok';
+      const server = status.status === 'ok'
+        ? { cls: 'online', label: '🟢 ' + t('sync.online') + (status.latency_ms != null ? ` (${status.latency_ms} ms)` : '') }
+        : status.status === 'unreachable'
+          ? { cls: 'offline', label: '🔴 ' + t('sync.offline') }
+          : { cls: 'lagging', label: '⚪ ' + this._t('sync.notConfigured', 'Not set up — add the sync URL in Settings') };
       grid.innerHTML = `
         <div class="sync-status-card">
-          <div class="sync-status-card__label">${t('sync.serverStatus')}</div>
-          <div class="sync-status-card__value ${online ? 'online' : 'offline'}">${online ? '🟢 ' + t('sync.online') : '🔴 ' + t('sync.offline')}</div>
+          <div class="sync-status-card__label">${esc(t('sync.serverStatus'))}</div>
+          <div class="sync-status-card__value ${esc(server.cls)}">${esc(server.label)}</div>
+          ${status.sync_url ? `<div style="font-size:var(--text-xs);color:var(--text-secondary)" dir="ltr">${esc(status.sync_url)}</div>` : ''}
         </div>
         <div class="sync-status-card">
-          <div class="sync-status-card__label">${t('sync.uptime')}</div>
-          <div class="sync-status-card__value" style="color:var(--text-primary)">${esc(status.uptime || '—')}</div>
+          <div class="sync-status-card__label">${esc(this._t('sync.accounts', 'Students with sync accounts'))}</div>
+          <div class="sync-status-card__value" style="color:var(--text-primary)">${esc(status.accounts ?? 0)}</div>
         </div>
         <div class="sync-status-card">
-          <div class="sync-status-card__label">${t('sync.lastFullSync')}</div>
-          <div class="sync-status-card__value" style="color:var(--text-primary)">${esc(status.last_full_sync || '—')}</div>
+          <div class="sync-status-card__label">${esc(this._t('sync.synced24h', 'Synced in the last 24 h'))}</div>
+          <div class="sync-status-card__value" style="color:var(--text-primary)">${esc(status.synced_last_24h ?? 0)}</div>
         </div>
       `;
     } catch (err) {
@@ -4856,35 +4867,39 @@ const SyncController = {
 
   async loadUsers(page = 1) {
     const tbody = document.getElementById('sync-user-table');
+    const PER = 25;
     try {
-      const data = await API.get('/sync/users', { page, per_page: 25 });
-      const users = data.users || data || [];
-      document.getElementById('sync-user-count').textContent = `${users.length} ${t('sync.users')}`;
+      const all = await API.get('/sync/users');
+      const rows = Array.isArray(all) ? all : [];
+      const users = rows.slice((page - 1) * PER, page * PER);
+      document.getElementById('sync-user-count').textContent = `${rows.length} ${t('sync.users')}`;
 
       if (users.length === 0) {
         tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:var(--space-8);color:var(--text-tertiary)"><span data-i18n="empty.noUsersFound">No users found.</span></td></tr>';
+        document.getElementById('sync-pagination').innerHTML = '';
         return;
       }
 
+      const view = {
+        ok: ['online', '🟢', this._t('sync.statusOk', 'synced')],
+        stale: ['lagging', '🟡', this._t('sync.statusStale', 'stale (over 7 days)')],
+        never: ['offline', '⚪', this._t('sync.statusNever', 'never synced')],
+      };
       tbody.innerHTML = users.map(u => {
-        const statusClass = u.status === 'ok' || u.status === 'synced' ? 'online'
-          : u.status === 'lagging' ? 'lagging' : 'offline';
-        const statusIcon = u.status === 'ok' || u.status === 'synced' ? '🟢'
-          : u.status === 'lagging' ? '🟡' : '🔴';
+        const [cls, icon, label] = view[u.status] || view.never;
         return `
         <tr>
-          <td>${esc(u.user_id || u.id || '—')}</td>
-          <td><span class="sync-status-card__value ${esc(statusClass)}" style="font-size:var(--text-sm)">${esc(statusIcon)} ${esc(u.status || 'unknown')}</span></td>
-          <td>${esc(u.last_sync || u.last_sync_at || '—')}</td>
-          <td>${esc(u.collections || u.collection_count || '—')}</td>
+          <td>${esc(u.full_name || u.user_id)}</td>
+          <td><span class="sync-status-card__value ${esc(cls)}" style="font-size:var(--text-sm)">${esc(icon)} ${esc(label)}</span></td>
+          <td>${esc(this._when(u.last_sync))}</td>
+          <td dir="ltr">${esc(u.username || '—')}</td>
         </tr>`;
       }).join('');
 
-      // Simple pagination
       document.getElementById('sync-pagination').innerHTML = `
         <button class="btn btn-sm btn-ghost" ${page <= 1 ? 'disabled' : ''} data-sync-page="${esc(page - 1)}">${t('pagination.prev')} ${t('general.prev')}</button>
         <span style="font-size:var(--text-xs);color:var(--text-secondary);margin:0 var(--space-2)">${t('page.of', { page })}</span>
-        <button class="btn btn-sm btn-ghost" ${users.length < 25 ? 'disabled' : ''} data-sync-page="${esc(page + 1)}">${t('general.next')} ${t('pagination.next')}</button>
+        <button class="btn btn-sm btn-ghost" ${page * PER >= rows.length ? 'disabled' : ''} data-sync-page="${esc(page + 1)}">${t('general.next')} ${t('pagination.next')}</button>
       `;
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="4"><div class="error-box"><strong>⚠️ ${esc(API.humanizeError(err))}</strong>
@@ -4902,7 +4917,10 @@ const SyncController = {
       alert('✅ ' + t('success.syncComplete'));
       this.loadStatus();
     } catch (err) {
-      alert(API.humanizeError(err));
+      // 409 = no live seat to sync; 501 = seat-side sync not shipped yet.
+      alert(err && err.status === 409
+        ? this._t('sync.noLiveSeats', 'No student seats are open right now, so there is nothing to sync.')
+        : API.humanizeError(err));
     }
     btn.disabled = false;
     btn.textContent = t('btn.triggerSync');

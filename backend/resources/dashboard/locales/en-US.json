@@ -627,5 +627,14 @@
   "setup.done.classDesc": "Invite students and assign decks for practice.",
   "setup.done.exploreTitle": "Explore the dashboard",
   "setup.done.exploreDesc": "Reports, scheduling health, and settings live in the sidebar.",
-  "setup.done.go": "Go to dashboard"
+  "setup.done.go": "Go to dashboard",
+  "sync.notConfigured": "Not set up — add the sync URL in Settings",
+  "sync.accounts": "Students with sync accounts",
+  "sync.synced24h": "Synced in the last 24 h",
+  "sync.account": "Sync account",
+  "sync.never": "never",
+  "sync.statusOk": "synced",
+  "sync.statusStale": "stale (over 7 days)",
+  "sync.statusNever": "never synced",
+  "sync.noLiveSeats": "No student seats are open right now, so there is nothing to sync."
 }

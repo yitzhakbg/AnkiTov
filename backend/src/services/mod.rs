@@ -62,6 +62,7 @@ pub mod audit_logger;
 pub mod rig_nlu;
 pub mod settings;
 pub mod student_import;
+pub mod sync_status;
 pub mod sync_user;
 pub mod telemetry_ingestor;
 pub mod track_health;

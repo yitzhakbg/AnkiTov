@@ -11,7 +11,7 @@
 //! 2. `/management/probe/deck-insert` + `/deck-insert-minimal` — diagnostic
 //!    DB write paths must insert and report `success:true`.
 //! 3. `/management/sync/status`, `/users`, `/users/{id}`, `/users/{id}/trigger`,
-//!    `/full` — per-user status stub + role-gated triggers.
+//!    `/full` — scoped per-user status (404 for unknown ids) + role-gated triggers (T-327).
 //! 4. `/locale`, `/locale/info`, `/locale/list`, `/locale/set` — public i18n
 //!    surface; setting `he` must report RTL direction (launch-wave invariant).
 //! 5. `/management/capsule-sessions/{id}` GET, `/{id}/deliver` POST,
@@ -278,33 +278,26 @@ async fn test_sync_endpoint_surface() {
             .await;
         assert_eq!(users.status_code(), 200);
 
-        // Per-user status stub — idle for any id
+        // T-327: per-user reads are scoped to visible students — a
+        // non-numeric / unknown id is 404 (no existence oracle).
         let user = server
             .get("/api/v1/management/sync/users/endpoint-cov-user")
             .add_header("Authorization", auth.clone())
             .await;
-        assert_eq!(user.status_code(), 200);
-        let body = json_body(&user.text());
-        assert_eq!(body["user_id"], "endpoint-cov-user");
-        assert_eq!(body["status"], "idle");
+        assert_eq!(user.status_code(), 404);
 
-        // Trigger per-user sync (teacher role allowed)
         let trigger = server
             .post("/api/v1/management/sync/users/endpoint-cov-user/trigger")
             .add_header("Authorization", auth.clone())
             .await;
-        assert_eq!(trigger.status_code(), 200);
-        let body = json_body(&trigger.text());
-        assert_eq!(body["success"], true, "trigger must succeed: {body:?}");
+        assert_eq!(trigger.status_code(), 404);
 
-        // Full sync (teacher/admin allowed)
+        // Full sync is admin only (T-327).
         let full = server
             .post("/api/v1/management/sync/full")
             .add_header("Authorization", auth)
             .await;
-        assert_eq!(full.status_code(), 200);
-        let body = json_body(&full.text());
-        assert_eq!(body["success"], true, "full sync must succeed: {body:?}");
+        assert_eq!(full.status_code(), 403);
     })
     .await;
 }

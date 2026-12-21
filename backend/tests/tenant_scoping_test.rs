@@ -4740,7 +4740,8 @@ const DRILL_LINKS_ROUTES: &[&str] = &[
 /// - **producers** — admin-only producer library (create/upload are gated by
 ///   `ensure_role(&actor, &["admin"])`; the two list routes are shared read).
 /// - **seats** — the instance seat driver (one AnkiWeb seat pool).
-/// - **sync** — the single shared Anki collection's sync control plane.
+/// - **sync** — the sync-server control plane; since T-327 its reads are
+///   scoped through `student_scope` (pinned in `sync_status_test.rs`).
 /// - **teachers** — admin-only staff management (`ensure_role(..., ["admin"])`
 ///   on create/resend/read; first-login routes are token-gated).
 const OTHER_MANAGEMENT_ROUTES: &[&str] = &[

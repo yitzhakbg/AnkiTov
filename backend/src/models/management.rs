@@ -118,24 +118,35 @@ pub struct DistributeAddonRequest {
 // SYNC CONTROL
 // =============================================================================
 
-/// Overall sync server status.
+/// Overall sync server status (T-327: real, from the live server + the
+/// caller's visible students).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SyncStatusResponse {
-    pub server_version: String,
-    pub connected_users: u32,
-    pub pending_syncs: u32,
-    pub last_full_sync: i64,
+    /// `app_settings.sync_url` is set (students are offered device sync).
+    pub configured: bool,
+    /// The public sync URL students enter in Anki, when configured.
+    pub sync_url: Option<String>,
+    /// `GET /health` on the loopback sync server answered 2xx within 2 s.
+    pub reachable: bool,
+    pub latency_ms: Option<u64>,
+    /// Visible students that have a sync account.
+    pub accounts: u64,
+    /// Visible students whose collection synced in the last 24 h.
+    pub synced_last_24h: u64,
+    /// `unconfigured` | `ok` | `unreachable`.
     pub status: String,
 }
 
-/// Individual user sync status.
+/// One student's sync state.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct UserSyncStatus {
     pub user_id: String,
     pub full_name: Option<String>,
-    pub cohort_id: Option<String>,
-    pub last_sync: i64,
-    pub pending_changes: u32,
+    /// Sync-server username (`s<id>`); `None` = no account yet.
+    pub username: Option<String>,
+    /// Unix seconds of the last sync; `None` = never synced.
+    pub last_sync: Option<i64>,
+    /// `never` | `ok` | `stale` (last sync older than 7 days).
     pub status: String,
 }
 
@@ -324,6 +335,7 @@ pub struct StatsQuery {
 /// Query params for user sync status listing.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct SyncStatusQuery {
+    /// Filter: `never` | `ok` | `stale`.
     pub status: Option<String>,
 }
 

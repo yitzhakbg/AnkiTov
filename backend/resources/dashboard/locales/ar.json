@@ -627,5 +627,14 @@
   "setup.done.classDesc": "دعوة الطلاب وتعيين المجموعات للممارسة.",
   "setup.done.exploreTitle": "استكشف لوحة التحكم",
   "setup.done.exploreDesc": "التقارير وصحة الجدولة والإعدادات في الشريط الجانبي.",
-  "setup.done.go": "الانتقال إلى لوحة التحكم"
+  "setup.done.go": "الانتقال إلى لوحة التحكم",
+  "sync.notConfigured": "غير مُعدّ — أضف عنوان المزامنة في الإعدادات",
+  "sync.accounts": "طلاب لديهم حساب مزامنة",
+  "sync.synced24h": "تمت مزامنتهم خلال آخر 24 ساعة",
+  "sync.account": "حساب المزامنة",
+  "sync.never": "أبدًا",
+  "sync.statusOk": "تمت المزامنة",
+  "sync.statusStale": "قديم (أكثر من 7 أيام)",
+  "sync.statusNever": "لم تتم المزامنة أبدًا",
+  "sync.noLiveSeats": "لا توجد مقاعد طلاب مفتوحة الآن، لذلك لا يوجد ما تتم مزامنته."
 }

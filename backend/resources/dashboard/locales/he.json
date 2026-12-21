@@ -627,5 +627,14 @@
   "setup.done.classDesc": "הזמינו תלמידים והקצו חפיסות לתרגול.",
   "setup.done.exploreTitle": "סיירו בלוח הבקרה",
   "setup.done.exploreDesc": "דוחות, תקינות התזמון והגדרות — הכול בסרגל הצד.",
-  "setup.done.go": "מעבר ללוח הבקרה"
+  "setup.done.go": "מעבר ללוח הבקרה",
+  "sync.notConfigured": "לא הוגדר — הוסיפו את כתובת הסנכרון בהגדרות",
+  "sync.accounts": "תלמידים עם חשבון סנכרון",
+  "sync.synced24h": "סונכרנו ב-24 השעות האחרונות",
+  "sync.account": "חשבון סנכרון",
+  "sync.never": "אף פעם",
+  "sync.statusOk": "מסונכרן",
+  "sync.statusStale": "ישן (יותר מ-7 ימים)",
+  "sync.statusNever": "לא סונכרן מעולם",
+  "sync.noLiveSeats": "אין כרגע עמדות תלמידים פתוחות, אז אין מה לסנכרן."
 }
