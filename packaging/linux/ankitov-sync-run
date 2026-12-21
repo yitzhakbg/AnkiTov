@@ -1,0 +1,32 @@
+#!/bin/sh
+# ankitov-sync-run — ExecStart wrapper for ankitov-sync.service (T-327).
+#
+# The upstream anki-sync-server reads its users from SYNC_USER1..N env vars,
+# once, at startup. The backend owns the list: it writes one
+# `username:<pbkdf2 PHC>` line per student to /var/lib/ankitov/sync/sync-users.env;
+# the unit's root ExecStartPre copies it 0400 to $RUNTIME_DIRECTORY/users.
+#
+# Lines are read literally (`read -r`, no eval, no `.`): PHC strings contain `$`,
+# which a sourced file would expand away (the server then panics on the hash).
+# Never echoes a line — the hashes are secrets too.
+set -eu
+
+users="${RUNTIME_DIRECTORY:?ankitov-sync-run: no RUNTIME_DIRECTORY (run via ankitov-sync.service)}/users"
+[ -r "$users" ] || { echo "ankitov-sync-run: user list $users not readable" >&2; exit 1; }
+
+n=0
+while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+        '' | '#'*) continue ;;
+        *:*) ;;
+        *) echo "ankitov-sync-run: skipping malformed line $((n + 1)) (no ':')" >&2; continue ;;
+    esac
+    n=$((n + 1))
+    export "SYNC_USER$n=$line"
+done < "$users"
+
+[ "$n" -gt 0 ] || { echo "ankitov-sync-run: no users in $users; nothing to serve" >&2; exit 1; }
+echo "ankitov-sync-run: starting anki-sync-server with $n user(s) on ${SYNC_HOST:-0.0.0.0}:${SYNC_PORT:-8080}"
+
+export PASSWORDS_HASHED=1
+exec /opt/ankitov/sync/anki-sync-server

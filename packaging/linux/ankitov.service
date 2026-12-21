@@ -16,6 +16,12 @@ StateDirectory=ankitov
 # EnvironmentFile (below) overrides any of these per deployment.
 Environment=DATABASE_URL=sqlite://ankitov.db?mode=rwc
 Environment=ANKITOV_SEED_DIR=/opt/ankitov/content/seed
+# T-327 sync server wiring (package defaults; the EnvironmentFile overrides):
+# the user list the backend writes, the collections it stats for status, and
+# the loopback URL seats and the health probe use.
+Environment=ANKITOV_SYNC_USER_FILE=/var/lib/ankitov/sync/sync-users.env
+Environment=ANKITOV_SYNC_BASE=/var/lib/ankitov-sync
+Environment=ANKITOV_SYNC_INTERNAL_URL=http://127.0.0.1:27701/
 EnvironmentFile=-/etc/ankitov/ankitov.env
 Restart=always
 RestartSec=5

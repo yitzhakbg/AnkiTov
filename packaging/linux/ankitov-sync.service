@@ -1,0 +1,64 @@
+[Unit]
+Description=AnkiTov — self-hosted Anki sync server (upstream anki-sync-server, no AnkiWeb)
+Documentation=https://docs.ankiweb.net/sync-server.html
+After=network-online.target
+Wants=network-online.target
+# The backend writes the user list on the first student enrollment; until then
+# there is nothing to serve (upstream refuses to start with zero users). The
+# ankitov-sync-reload.path unit (re)starts this unit when the file appears.
+ConditionFileNotEmpty=/var/lib/ankitov/sync/sync-users.env
+ConditionPathExists=/opt/ankitov/sync/anki-sync-server
+
+[Service]
+Type=exec
+User=ankitov-sync
+Group=ankitov-sync
+# Per-student collections live in SYNC_BASE/<username>/. Group-readable
+# (0750 + UMask 0027) so the backend user — a member of ankitov-sync — can stat
+# collection.anki2 for "last synced" status, read-only.
+StateDirectory=ankitov-sync
+StateDirectoryMode=0750
+UMask=0027
+# Loopback by default: the public route is Caddy (TLS) → 127.0.0.1:27701.
+# Never 8080 (headscale on hetzner). A LAN school can set SYNC_HOST=0.0.0.0
+# in /etc/ankitov/sync.env.
+Environment=SYNC_BASE=/var/lib/ankitov-sync
+Environment=SYNC_HOST=127.0.0.1
+Environment=SYNC_PORT=27701
+Environment=MAX_SYNC_PAYLOAD_MEGS=100
+EnvironmentFile=-/etc/ankitov/sync.env
+# Hand the user list to the dropped-privilege process: a root (`+`) pre-step
+# copies it 0400 into this unit's private runtime dir. Not LoadCredential=:
+# on systemd 252 (Debian 12) the credentials dir stays root 0700 for a
+# User= service, so the server could never read it.
+RuntimeDirectory=ankitov-sync
+RuntimeDirectoryMode=0700
+ExecStartPre=+/usr/bin/install -m 0400 -o ankitov-sync -g ankitov-sync /var/lib/ankitov/sync/sync-users.env /run/ankitov-sync/users
+ExecStart=/opt/ankitov/sync/ankitov-sync-run
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+# Hardening. Unlike ankitov.service this process spawns no sandboxes, so the
+# stricter set applies.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

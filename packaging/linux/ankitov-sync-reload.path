@@ -1,0 +1,16 @@
+[Unit]
+Description=AnkiTov — restart the sync server when the student list changes (T-327)
+# The upstream server reads its users once at startup, so a new or rotated
+# account only takes effect after a restart. The backend rewrites the file
+# atomically and skips unchanged content, so this fires once per real change.
+# A burst (e.g. a 30-row CSV import) coalesces in the oneshot's settle sleep:
+# the path unit does not re-fire while ankitov-sync-reload.service is active.
+# No TriggerLimit*= here — a path unit that hits its limit FAILS and stops
+# watching, which would silently freeze the user list.
+
+[Path]
+PathChanged=/var/lib/ankitov/sync/sync-users.env
+Unit=ankitov-sync-reload.service
+
+[Install]
+WantedBy=multi-user.target

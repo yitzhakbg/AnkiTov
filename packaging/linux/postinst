@@ -31,6 +31,30 @@ if ! getent passwd "$SERVICE" >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------------------
+# 1b. Sync server (T-327): its own system user owns the per-student
+#     collections (/var/lib/ankitov-sync, created by StateDirectory=). The
+#     backend user joins that group so it can stat collection.anki2 for the
+#     "last synced" status, and owns the user-list directory it writes.
+# ---------------------------------------------------------------------------
+SYNC_USER=ankitov-sync
+if ! getent passwd "$SYNC_USER" >/dev/null 2>&1; then
+    useradd --system --user-group \
+        --home-dir /var/lib/ankitov-sync --no-create-home \
+        --shell /usr/sbin/nologin "$SYNC_USER" 2>/dev/null \
+    || adduser --system --group \
+        --home /var/lib/ankitov-sync --no-create-home --shell /usr/sbin/nologin "$SYNC_USER" 2>/dev/null \
+    || note "WARNING: could not create system user $SYNC_USER — the sync server will not start"
+fi
+if getent group "$SYNC_USER" >/dev/null 2>&1 && getent passwd "$SERVICE" >/dev/null 2>&1; then
+    usermod -a -G "$SYNC_USER" "$SERVICE" 2>/dev/null \
+        || adduser "$SERVICE" "$SYNC_USER" >/dev/null 2>&1 \
+        || note "WARNING: could not add $SERVICE to group $SYNC_USER — sync status will read as 'never'"
+fi
+mkdir -p "$STATE_DIR/sync"
+chown "$SERVICE:$SERVICE" "$STATE_DIR" "$STATE_DIR/sync" 2>/dev/null || true
+chmod 0700 "$STATE_DIR/sync"
+
+# ---------------------------------------------------------------------------
 # 2. Secret env file — generated on FIRST INSTALL only, never overwritten.
 #    systemd (root) parses EnvironmentFile before dropping privileges, so the
 #    file stays root:root 0600; the service process never reads it directly.
@@ -100,9 +124,22 @@ if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
         systemctl start "$SERVICE" || note "WARNING: start failed — check systemctl status $SERVICE"
         note "service started (enabled at boot)"
     fi
+
+    # Sync server (T-327). The path unit restarts it whenever the backend
+    # rewrites the user list; the server itself stays skipped (Condition*) until
+    # the first student has an account. Restart on upgrade so the new binary runs.
+    systemctl enable --now ankitov-sync-reload.path >/dev/null 2>&1 \
+        || note "WARNING: could not enable ankitov-sync-reload.path"
+    systemctl enable ankitov-sync >/dev/null 2>&1 || true
+    if systemctl is-active --quiet ankitov-sync; then
+        systemctl restart ankitov-sync || note "WARNING: sync server restart failed — check systemctl status ankitov-sync"
+    else
+        systemctl start ankitov-sync 2>/dev/null || true
+    fi
+    note "sync server: $(systemctl is-active ankitov-sync 2>/dev/null || true) (starts with the first student account)"
 else
     note "systemd not active — skipping auto-start; run manually with:"
-    note "  systemctl daemon-reload && systemctl enable --now $SERVICE"
+    note "  systemctl daemon-reload && systemctl enable --now $SERVICE ankitov-sync-reload.path ankitov-sync"
 fi
 
 exit 0

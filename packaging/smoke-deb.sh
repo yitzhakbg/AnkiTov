@@ -77,6 +77,76 @@ code="$(docker exec "$NAME" curl -s -o /dev/null -w '%{http_code}' \
 [ "$code" = "200" ] || fail "authed management call returned $code (want 200)"
 echo "management/classes -> $code"
 
+# --- T-327: self-hosted sync server (ankitov-sync.service) -------------------
+# The real-client login (hostKey + full sync) is pinned by
+# packaging/sync-login-probe.py against the same server binary; here we prove
+# the packaging: backend-written user list → path unit → server restart with
+# exactly those users, loopback only, no secrets in the journal.
+SYNC_FILE=/var/lib/ankitov/sync/sync-users.env
+sync_starts() { docker exec "$NAME" journalctl -u ankitov-sync --no-pager -o cat 2>/dev/null | grep -c 'starting anki-sync-server with' || true; }
+provision() { # provision <class_id> <json names array> → prints user ids
+    docker exec "$NAME" curl -fsS -X POST "$BASE/management/classes/$1/provision-students" \
+        -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' \
+        -d "{\"names\":$2}" | grep -o '"user_id":"[0-9]*"' | grep -o '[0-9][0-9]*'
+}
+wait_starts() { # wait_starts <n>: until the server has started n times (30 s)
+    for _ in $(seq 1 30); do [ "$(sync_starts)" -ge "$1" ] && return 0; sleep 1; done; return 1
+}
+
+step "sync: before any student the server is skipped (nothing to serve), path unit armed"
+docker exec "$NAME" systemctl is-active ankitov-sync-reload.path | grep -qx active || fail "reload path unit not active"
+docker exec "$NAME" systemctl is-enabled ankitov-sync >/dev/null || fail "ankitov-sync not enabled"
+[ "$(sync_starts)" = 0 ] || fail "sync server started with no users"
+
+step "sync: provisioning 2 students writes the user list and starts the server"
+class="$(docker exec "$NAME" curl -fsS -X POST "$BASE/management/classes" \
+    -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' \
+    -d '{"name":"Smoke class","subject_area":"smoke"}' | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)"
+[ -n "$class" ] || fail "class create"
+ids="$(provision "$class" '["Smoke Pupil One","Smoke Pupil Two"]')"
+[ "$(printf '%s\n' "$ids" | grep -c .)" = 2 ] || fail "provision-students returned ids: $ids"
+docker exec "$NAME" stat -c '%a %U' "$SYNC_FILE" | grep -qx '600 ankitov' || fail "users file not 0600 ankitov"
+[ "$(docker exec "$NAME" grep -c '^s[0-9]*:\$pbkdf2-sha256\$' "$SYNC_FILE")" = 2 ] || fail "users file does not hold 2 PHC lines"
+wait_starts 1 || fail "sync server never started after the first accounts"
+for _ in $(seq 1 15); do
+    code="$(docker exec "$NAME" curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:27701/health || true)"
+    [ "$code" = 200 ] && break; sleep 1
+done
+[ "$code" = 200 ] || fail "sync /health returned $code"
+docker exec "$NAME" journalctl -u ankitov-sync --no-pager -o cat | grep -q 'with 2 user(s)' || fail "server did not load 2 users"
+for id in $ids; do
+    docker exec "$NAME" test -d "/var/lib/ankitov-sync/s$id" || fail "no SYNC_BASE folder for s$id (user not loaded)"
+done
+docker exec "$NAME" stat -c '%a %G' /var/lib/ankitov-sync | grep -qx '750 ankitov-sync' || fail "SYNC_BASE not 0750 group ankitov-sync"
+first="$(printf '%s\n' "$ids" | head -1)"
+docker exec "$NAME" runuser -u ankitov -- stat "/var/lib/ankitov-sync/s$first" >/dev/null \
+    || fail "backend user cannot stat SYNC_BASE (status would always read 'never')"
+
+step "sync: loopback only on :27701, never :8080; no secrets in the journal"
+docker exec "$NAME" bash -c 'cat /proc/net/tcp /proc/net/tcp6 2>/dev/null' | awk '$4=="0A"{print $2}' > /tmp/smoke-listen.$$ || true
+grep -qi ':6C35$' /tmp/smoke-listen.$$ || fail "nothing listening on 27701"
+grep -i ':6C35$' /tmp/smoke-listen.$$ | grep -qv '^0100007F:' && fail "27701 bound beyond 127.0.0.1"
+grep -qi ':1F90$' /tmp/smoke-listen.$$ && fail "something listens on 8080"
+rm -f /tmp/smoke-listen.$$
+docker exec "$NAME" journalctl -u ankitov-sync -u ankitov --no-pager -o cat | grep -q 'pbkdf2-sha256\$' && fail "a password hash leaked into the journal"
+
+step "sync: a 3rd student restarts the server exactly once; earlier users stay loaded"
+before="$(sync_starts)"
+third="$(provision "$class" '["Smoke Pupil Three"]')"
+[ -n "$third" ] || fail "3rd provision"
+wait_starts $((before + 1)) || fail "server did not restart for the 3rd student"
+sleep 8   # a second (spurious) restart would land inside this window
+[ "$(sync_starts)" = $((before + 1)) ] || fail "expected exactly one restart, saw $(( $(sync_starts) - before ))"
+docker exec "$NAME" journalctl -u ankitov-sync --no-pager -o cat | grep 'starting anki-sync-server with' | tail -1 | grep -q 'with 3 user(s)' \
+    || fail "restarted server did not load 3 users"
+docker exec "$NAME" test -d "/var/lib/ankitov-sync/s$third" || fail "no folder for the 3rd student"
+
+step "sync: re-provisioning the same names changes nothing (no restart)"
+before="$(sync_starts)"
+provision "$class" '["Smoke Pupil One","Smoke Pupil Two","Smoke Pupil Three"]' >/dev/null || fail "re-provision"
+sleep 6
+[ "$(sync_starts)" = "$before" ] || fail "idempotent re-provision restarted the server"
+
 step "second setup attempt is rejected (admin already exists)"
 code="$(docker exec "$NAME" curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/setup" \
     -H 'Content-Type: application/json' \
@@ -96,9 +166,23 @@ status="$(docker exec "$NAME" curl -fsS "$BASE/setup/status")" || fail "setup/st
 echo "$status"
 echo "$status" | grep -q '"setup_required":false' || fail "admin did not survive restart"
 
+step "sync server came back after the restart"
+for _ in $(seq 1 30); do
+    [ "$(docker exec "$NAME" systemctl is-active ankitov-sync 2>/dev/null || true)" = active ] && break
+    sleep 1
+done
+docker exec "$NAME" systemctl is-active ankitov-sync | grep -qx active || fail "ankitov-sync not active after restart"
+
 step "secret env survived: still 0600, still the same secret"
 s1="$(docker exec "$NAME" sha256sum /etc/ankitov/ankitov.env | cut -d' ' -f1)"
 docker exec "$NAME" stat -c '%a' /etc/ankitov/ankitov.env | grep -q '^600$' || fail "env file not 0600"
 [ -n "$s1" ] || fail "env file missing"
 
-printf '\n=== smoke-deb: ALL GREEN — install → active → claimable → reboot survival\n'
+step "purge: units stop, students' synced collections are kept"
+docker exec "$NAME" bash -c 'apt-get purge -y -qq ankitov >/dev/null' || fail "apt purge"
+for u in ankitov ankitov-sync ankitov-sync-reload.path; do
+    [ "$(docker exec "$NAME" systemctl is-active "$u" 2>/dev/null || true)" = active ] && fail "$u still active after purge"
+done
+docker exec "$NAME" test -d "/var/lib/ankitov-sync/s$first" || fail "purge deleted synced collections (operator data)"
+
+printf '\n=== smoke-deb: ALL GREEN — install → active → claimable → sync server → reboot survival → purge\n'

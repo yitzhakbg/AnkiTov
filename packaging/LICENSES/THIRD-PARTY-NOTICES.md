@@ -11,6 +11,7 @@ AnkiTov talks to every component below across OS process boundaries
 | Component | License | Role | Source |
 |-----------|---------|------|--------|
 | Anki (desktop, incl. `anki --syncserver`) | AGPL-3.0 | Student practice surface inside each seat | https://github.com/ankitects/anki |
+| anki-sync-server (upstream, unmodified) | AGPL-3.0-or-later | Self-hosted sync server (`ankitov-sync.service`), no AnkiWeb — T-327 | https://github.com/ankitects/anki (`rslib/sync`); see `anki-sync-server.txt` |
 | Selkies (v2, incl. Smithay capture compositor) | MPL-2.0 | Wayland capture + WebRTC/WebSocket streaming | https://github.com/selkies-project/selkies |
 | labwc | GPL-2.0 | Wayland window manager inside each seat | https://github.com/labwc/labwc |
 | bubblewrap (`bwrap`) | LGPL-2.0+ | Seat sandbox (namespace isolation) | https://github.com/containers/bubblewrap |
@@ -30,6 +31,12 @@ provided in the same release as this artifact:
 Both ship in the `stream/seat-rootfs/` directory of the source repository
 (https://github.com/yitzhakbg/AnkiTov) and inside `/usr/share/doc/ankitov/`
 of packaged artifacts.
+
+The `.deb`/`.rpm` also distribute the upstream `anki-sync-server` binary
+(AGPL-3.0-or-later), built unmodified from the upstream tag recorded in
+`LICENSES/anki-sync-server.SOURCE` by `packaging/build-anki-sync-server.sh`;
+that tag plus the script are its Corresponding Source
+(`LICENSES/anki-sync-server.txt`).
 
 ## Anki add-ons
 

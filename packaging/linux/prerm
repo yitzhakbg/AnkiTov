@@ -1,0 +1,19 @@
+#!/bin/sh
+# AnkiTov prerm (T-327) — shared by the .deb prerm and the .rpm %preun
+# (fpm --before-remove). On a real removal, stop and disable the units so no
+# service keeps running a deleted binary. Upgrades (deb "upgrade", rpm "1")
+# do nothing: postinst restarts the units with the new binaries.
+set -eu
+
+case "${1:-}" in
+    remove | 0) ;;
+    *) exit 0 ;;
+esac
+
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl disable --now ankitov-sync-reload.path >/dev/null 2>&1 || true
+    systemctl disable --now ankitov-sync.service >/dev/null 2>&1 || true
+    systemctl disable --now ankitov.service >/dev/null 2>&1 || true
+fi
+
+exit 0

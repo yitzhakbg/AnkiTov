@@ -536,7 +536,7 @@ pub async fn provision_students(
                     user_id: u.id.to_string(),
                     status: "exists".to_string(),
                 });
-                continue;
+                u.id
             }
             None => {
                 // Fresh account: dedupe the email across the whole server.
@@ -595,7 +595,12 @@ pub async fn provision_students(
                 inserted.id
             }
         };
-        let _ = user_id;
+        // Best-effort (T-327): every provisioned student (new or existing) has
+        // a sync-server account, so "Continue on your device" needs no
+        // teacher step. Idempotent; never fails provisioning.
+        if let Err(e) = crate::services::sync_user::ensure_account(db, user_id).await {
+            tracing::warn!("provision: sync account for user {user_id} failed: {e}");
+        }
     }
 
     format::json(serde_json::json!({

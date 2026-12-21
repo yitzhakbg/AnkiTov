@@ -39,9 +39,10 @@
 # payload as the .deb via fpm (best-effort: skipped with a warning if fpm is
 # unavailable — the tarball always covers the distro).
 #
-# Phase 1 ships the backend only; the Anki sync-server is a documented optional
-# add-on (official Anki binary + --syncserver). Student seats (Selkies + Anki
-# via bwrap + seat-rootfs) are spawned by the backend's SeatManager at runtime;
+# Linux packages also ship the upstream anki-sync-server (unmodified, static
+# musl, AGPL; T-327) as ankitov-sync.service — built by
+# packaging/build-anki-sync-server.sh and cached per arch + script hash.
+# Student seats (Selkies + Anki via bwrap + seat-rootfs) are spawned by the backend's SeatManager at runtime;
 # the seat-rootfs bundle is a separate release asset, not baked into this image.
 
 name: Release
@@ -134,12 +135,22 @@ jobs:
       - name: Smoke the binary (boot cold + GET / + register)
         run: bash packaging/smoke.sh target/x86_64-unknown-linux-musl/release/backend
 
+      - name: Restore anki-sync-server build (T-327)
+        uses: actions/cache@v4
+        with:
+          path: dist-sync
+          key: anki-sync-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/build-anki-sync-server.sh') }}
+
+      - name: Build anki-sync-server (upstream, unmodified, static musl)
+        run: '[ -x dist-sync/anki-sync-server ] || bash packaging/build-anki-sync-server.sh dist-sync'
+
       - name: Assemble .deb + .rpm + .tar.gz
         run: |
           bash packaging/assemble.sh linux \
             --arch x86_64 \
             --version "${{ steps.ver.outputs.version }}" \
             --backend target/x86_64-unknown-linux-musl/release/backend \
+            --sync-server dist-sync \
             --out dist
 
       - name: Verify the .deb artifact (build-procedure gate)
@@ -195,12 +206,22 @@ jobs:
       - name: Smoke the binary (boot cold + GET / + register)
         run: bash packaging/smoke.sh target/aarch64-unknown-linux-musl/release/backend
 
+      - name: Restore anki-sync-server build (T-327)
+        uses: actions/cache@v4
+        with:
+          path: dist-sync
+          key: anki-sync-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/build-anki-sync-server.sh') }}
+
+      - name: Build anki-sync-server (upstream, unmodified, static musl)
+        run: '[ -x dist-sync/anki-sync-server ] || bash packaging/build-anki-sync-server.sh dist-sync'
+
       - name: Assemble .deb + .rpm + .tar.gz
         run: |
           bash packaging/assemble.sh linux \
             --arch aarch64 \
             --version "${{ steps.ver.outputs.version }}" \
             --backend target/aarch64-unknown-linux-musl/release/backend \
+            --sync-server dist-sync \
             --out dist
 
       - name: Verify the .deb artifact (aarch64) (build-procedure gate)

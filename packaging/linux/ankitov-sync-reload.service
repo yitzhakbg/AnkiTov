@@ -1,0 +1,12 @@
+[Unit]
+Description=AnkiTov — reload the sync server's user list (T-327)
+# In-flight syncs are dropped by the restart; Anki clients retry.
+
+[Service]
+Type=oneshot
+# Settle 2 s so a burst of enrollments lands as one restart, then restart and
+# re-check: the path unit does not fire while this oneshot is active, so a
+# write that lands DURING the restart would otherwise wait for the next change.
+# `restart`, not `try-restart`: the first enrollment must START a server that
+# ConditionFileNotEmpty skipped at boot.
+ExecStart=/bin/sh -c 'f=/var/lib/ankitov/sync/sync-users.env; sleep 2; for _ in 1 2 3; do a=$(cksum < "$f"); systemctl restart ankitov-sync.service || exit 1; b=$(cksum < "$f"); [ "$a" = "$b" ] && exit 0; sleep 2; done'

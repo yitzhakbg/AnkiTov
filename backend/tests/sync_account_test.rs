@@ -162,3 +162,73 @@ async fn file_lists_every_account_sorted_and_0600() {
     })
     .await;
 }
+
+/// The teacher's class setup (`provision-students`) is the main way students
+/// are created; both fresh and re-provisioned students must end up with an
+/// account and in the users file (plan Task 1, missed in the first draft).
+#[tokio::test]
+async fn provision_students_creates_sync_accounts() {
+    let (_dir, path) = users_file();
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        let now = chrono::Utc::now().timestamp();
+        user::Entity::insert(user::ActiveModel {
+            id: Set(501),
+            username: Set("t327-teacher".into()),
+            email: Set("t327-teacher@test.edu".into()),
+            full_name: Set(Some("T327 Teacher".into())),
+            role: Set("teacher".into()),
+            kiosk_level: Set(0),
+            token_version: Set(0),
+            is_active: Set(true),
+            subsection_id: Set(None),
+            password_hash: Set(None),
+            created_at: Set(now),
+            updated_at: Set(now),
+        })
+        .exec(&ctx.db)
+        .await
+        .unwrap();
+        let token = backend::services::auth::encode_token(
+            501,
+            "teacher",
+            "t327-teacher@test.edu",
+            0,
+            86400,
+        )
+        .unwrap();
+        let auth = format!("Bearer {token}");
+
+        let resp = server
+            .post("/api/v1/management/classes")
+            .add_header("Authorization", auth.clone())
+            .json(&serde_json::json!({ "name": "T327 class", "subject_area": "t327" }))
+            .await;
+        assert_eq!(resp.status_code().as_u16(), 200, "{}", resp.text());
+        let class_id = resp.json::<serde_json::Value>()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let prov = format!("/api/v1/management/classes/{class_id}/provision-students");
+
+        for expected in ["created", "exists"] {
+            let resp = server
+                .post(&prov)
+                .add_header("Authorization", auth.clone())
+                .json(&serde_json::json!({ "names": ["Dana Levi", "Omar Haddad"] }))
+                .await;
+            assert_eq!(resp.status_code().as_u16(), 200, "{}", resp.text());
+            let body = resp.json::<serde_json::Value>();
+            assert_eq!(body["students"][0]["status"], expected);
+        }
+
+        let rows = sync_account::Entity::find().all(&ctx.db).await.unwrap();
+        assert_eq!(rows.len(), 2, "one account per provisioned student");
+        let file = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(file.lines().count(), 2);
+        for r in &rows {
+            assert_eq!(r.username, format!("s{}", r.user_id));
+            assert!(file.contains(&format!("{}:{}", r.username, r.password_phc)));
+        }
+    })
+    .await;
+}

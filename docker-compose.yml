@@ -4,13 +4,11 @@
 # Services:
 #   caddy        — Automatic HTTPS reverse proxy (:80, :443)
 #   backend      — Loco.rs API & Management Console server (:5150)
-#   sync-server  — Anki standalone sync server (:8080)
 #   libsql       — libSQL database engine (:8081)
 #
 # Volumes:
 #   caddy-data   — Persistent SSL/TLS certificates
 #   libsql-data  — Persistent database storage
-#   sync-data    — Anki sync server collections
 # ─────────────────────────────────────────────────────────────────
 
 services:
@@ -49,13 +47,10 @@ services:
       ANKITOV_BIND: "0.0.0.0"
       ANKITOV_JWT_SECRET: "${ANKITOV_JWT_SECRET}"
       DATABASE_URL: "${DATABASE_URL:-sqlite://data/ankitov.db?mode=rwc}"
-      ANKITOV_SYNC_URL: "http://sync-server:8080"
-      ANKITOV_SYNC_USER_FILE: "/etc/ankitov/sync-users.env"
       ANKICONNECT_PORT: "8765"
     volumes:
       - backend-data:/app/data
       - backend-logs:/app/logs
-      - sync-user-config:/etc/ankitov
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5150/health"]
@@ -64,31 +59,11 @@ services:
       retries: 3
       start_period: 15s
 
-  # ── Anki Sync Server ──
-  sync-server:
-    build:
-      context: .
-      dockerfile: Dockerfile.sync-server
-    container_name: ankitov-sync-server
-    expose:
-      - "8080"
-    environment:
-      SYNC_USER_FILE: "/etc/ankitov/sync-users.env"
-      SYNC_HOST: "0.0.0.0"
-      SYNC_PORT: "8080"
-      SYNC_BASE: "/data/sync-server"
-    volumes:
-      - sync-data:/data/sync-server
-      - sync-user-config:/etc/ankitov
-    restart: unless-stopped
-    # The Anki sync server is not a plain HTTP server (it 404s on GET /);
-    # a TCP connect probe is the correct liveness check.
-    healthcheck:
-      test: ["CMD", "bash", "-c", "timeout 3 bash -c '</dev/tcp/localhost/8080' 2>/dev/null && exit 0 || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+  # ── Anki sync server: retired from compose (T-327) ──
+  # The self-hosted sync server now ships in the .deb/.rpm as
+  # ankitov-sync.service (upstream anki-sync-server, loopback :27701, user list
+  # written by the backend, Caddy TLS route on hetzner). See
+  # specs/plans/2026-12-21-classic-deck-sync.md and packaging/linux/.
 
 # ── Persistent Volumes ──
 volumes:
@@ -99,8 +74,4 @@ volumes:
   backend-data:
     driver: local
   backend-logs:
-    driver: local
-  sync-data:
-    driver: local
-  sync-user-config:
     driver: local

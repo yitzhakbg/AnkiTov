@@ -25,7 +25,7 @@
 set -eu
 
 usage() {
-  echo "usage: $0 <macos|linux|windows> --arch <aarch64|x86_64> --version <X.Y.Z> --backend <binary> --out <dir>" >&2
+  echo "usage: $0 <macos|linux|windows> --arch <aarch64|x86_64> --version <X.Y.Z> --backend <binary> --out <dir> [--sync-server <dir>]" >&2
   exit 1
 }
 
@@ -33,13 +33,14 @@ usage() {
 OS=$1
 shift
 
-ARCH="" VERSION="" BACKEND="" OUT=""
+ARCH="" VERSION="" BACKEND="" OUT="" SYNC_DIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch)    ARCH=${2:?}; shift 2 ;;
     --version) VERSION=${2:?}; shift 2 ;;
     --backend) BACKEND=${2:?}; shift 2 ;;
     --out)     OUT=${2:?}; shift 2 ;;
+    --sync-server) SYNC_DIR=${2:?}; shift 2 ;;   # dir from packaging/build-anki-sync-server.sh (T-327)
     *) usage ;;
   esac
 done
@@ -161,9 +162,30 @@ EOF
   cp "$PKG_DIR/linux/70-ankitov-seat-gpu.rules" \
      "$ROOT/usr/lib/udev/rules.d/70-ankitov-seat-gpu.rules"
   chmod 644 "$ROOT/usr/lib/udev/rules.d/70-ankitov-seat-gpu.rules"
+  # T-327 self-hosted Anki sync server: upstream anki-sync-server (unmodified,
+  # static musl, AGPL — source offer in LICENSES/), its ExecStart wrapper and
+  # three units. The units are always shipped; without the binary the server
+  # unit is skipped by ConditionPathExists (dev builds without docker).
+  mkdir -p "$ROOT/opt/ankitov/sync"
+  cp "$PKG_DIR/linux/ankitov-sync-run" "$ROOT/opt/ankitov/sync/ankitov-sync-run"
+  chmod 755 "$ROOT/opt/ankitov/sync/ankitov-sync-run"
+  for u in ankitov-sync.service ankitov-sync-reload.path ankitov-sync-reload.service; do
+    cp "$PKG_DIR/linux/$u" "$ROOT/usr/lib/systemd/system/$u"
+    chmod 644 "$ROOT/usr/lib/systemd/system/$u"
+  done
+  if [ -n "$SYNC_DIR" ]; then
+    [ -x "$SYNC_DIR/anki-sync-server" ] || { echo "assemble: --sync-server $SYNC_DIR has no executable anki-sync-server" >&2; exit 1; }
+    cp "$SYNC_DIR/anki-sync-server" "$ROOT/opt/ankitov/sync/anki-sync-server"
+    chmod 755 "$ROOT/opt/ankitov/sync/anki-sync-server"
+    mkdir -p "$ROOT/usr/share/doc/ankitov/LICENSES"
+    cp "$SYNC_DIR/anki-sync-server.SOURCE" "$ROOT/usr/share/doc/ankitov/LICENSES/anki-sync-server.SOURCE" 2>/dev/null || true
+  else
+    warn "no --sync-server dir: the package ships without anki-sync-server (ankitov-sync stays skipped)"
+  fi
   cp "$PKG_DIR/linux/postinst" "$ROOT/DEBIAN/postinst"
+  cp "$PKG_DIR/linux/prerm" "$ROOT/DEBIAN/prerm"
   cp "$PKG_DIR/linux/postrm" "$ROOT/DEBIAN/postrm"
-  chmod 755 "$ROOT/DEBIAN/postinst" "$ROOT/DEBIAN/postrm"
+  chmod 755 "$ROOT/DEBIAN/postinst" "$ROOT/DEBIAN/prerm" "$ROOT/DEBIAN/postrm"
   copy_seed_packs "$ROOT/opt/ankitov"
   sed "s|@EXEC@|/opt/ankitov/ankitov-launch start|" "$PKG_DIR/linux/ankitov.desktop" \
     > "$ROOT/usr/share/applications/ankitov.desktop"
@@ -214,6 +236,7 @@ EOF
         --url "https://github.com/yitzhakbg/AnkiTov" \
         --description "AnkiTov — classroom spaced-repetition practice server" \
         --after-install "$PKG_DIR/linux/postinst" \
+        --before-remove "$PKG_DIR/linux/prerm" \
         --directories /opt/ankitov \
         opt usr >/dev/null; then
       if [ -s "$RPM_OUT" ]; then
