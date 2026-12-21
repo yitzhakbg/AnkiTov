@@ -11,6 +11,61 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-21
+
+Classic Anki deck sync (self-hosted, no AnkiWeb), waiting-room class join,
+hardened class-trial supervisor, and the first slice of the landing-gate data model.
+
+### Added
+- **Classic deck sync — self-hosted anki-sync-server (T-327)**: students sync
+  their real Anki desktop/mobile collections through AnkiTov instead of AnkiWeb.
+  - `sync_accounts` table + `services::sync_user` generate per-student sync
+    credentials — 16-symbol random passwords stored only as PBKDF2-SHA256 PHC,
+    stable `s<id>` usernames, DB-derived users file — hooked into CSV import and
+    join approval (222bdb54c).
+  - `.deb`/`.rpm` ship upstream `anki-sync-server` 26.09.2 (static musl) as
+    `ankitov-sync.service`: own system user, loopback `:27701`,
+    `SYNC_BASE=/var/lib/ankitov-sync`, plus `ankitov-sync-reload.path` for
+    users-file rewrites; `release.yml` builds and caches the server per arch;
+    the Docker sync-server shape is retired (29d988105).
+  - New public `/continue` ("Continue on your device") page + `/api/v1/me/sync`
+    (sync URL, username, one-time password reveal with `no-store`, 5/hour
+    rotation limit) in en/he/ar, with per-OS setup steps (778c2e28f).
+  - `/management/sync/*` returns real data: sync-server health probe + latency,
+    per-student `last_sync` from the collection mtime, scoped to the caller's
+    students (fixes an unscoped `/users` route), and a dashboard Sync page wired
+    to those fields (8da07139f).
+- **Waiting-room class join (T-326)**: migration, public join API, teacher
+  Waiting Room endpoints, dashboard panel and tests (56227fc15).
+- **Landing gates as data (T-312 slice A)**: `hive/landing-gates.tsv` is the
+  single source the lander reads from main (`scripts/hive/landing_gates.py`),
+  with tests (190e51b0c).
+- **Almanac design tokens + OFL fonts (T-295)**: Hallmark Almanac token set and
+  vendored fonts (Frank Ruhl Libre, Noto Naskh Arabic, Hanken Grotesk, Newsreader,
+  IBM Plex Mono) under `specs/launch/site-org/fonts/` (9739b95d9).
+- **Class-trial supervisor hardening (T-324)**: `ankitov-trials.service` runs as
+  dedicated system user `ankitov-trials` under a systemd sandbox
+  (`ProtectSystem=strict`, `ReadWritePaths` limited to state + `trials.d`, empty
+  capability set); tracked deploy source at `deploy/hetzner/trials/` with an
+  idempotent `deploy-trials.sh` (ea6f32142).
+- **Trademark footer**: neutral "Anki Software, LLC" disclaimer across the
+  remaining 194 .com/.org pages and the 3 public templates (c6763625e, 042594a29).
+- **Site**: ankitov.com orphan-gate baseline cleared — `scripts/bind-fragile.py`
+  build step, 0 findings on the full .com tree (0ba708e5a); teaser-he v10
+  re-render + "See it in action" CTA across 13 locales (cc4280d0d).
+
+### Fixed
+- **Lander takes the land lock before candidate selection (T-321)** — no ledger
+  write can happen without it (3fc04335d).
+- **Version-gate literal check ignores comment lines** — a comment quoting an
+  old version could trip the literal guard (0b5abb10f).
+
+### Changed
+- **Version line 0.7.1 → 0.8.0**: MINOR bump per `specs/plans/semver-policy.md`
+  (pre-1.0 MINOR marks feature/milestone releases). All version sources
+  converged on `VERSION` = 0.8.0 (`check-versions.sh`: 13 sources agree).
+- HyperFrames render caches under `specs/launch/video/**` gitignored (4778595e7).
+
 ## [0.7.1] — 2026-12-20
 
 Re-release of v0.7.0 so Linux `.rpm` packages actually ship, plus the
