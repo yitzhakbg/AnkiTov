@@ -651,38 +651,28 @@ pub async fn import_file(
             Ok(_) => {
                 enrolled += 1;
 
-                // Best-effort: provision this student's Anki sync-server
-                // credentials (unique profile name from display_name, password =
-                // their numeric id) into the shared sync-users.env. A failure
-                // here must NOT abort the import.
-                if let Some((uid, fname)) = resolve_student_name(db, row.student_id.as_str()).await
-                {
-                    match services::sync_user::upsert_sync_user(db, uid, &fname).await {
-                        Ok(profile) => {
-                            imported_students.push(serde_json::json!({
-                                "student_id": row.student_id,
-                                "display_name": row.display_name,
-                                "anki_profile": profile,
-                            }));
+                // Best-effort: give this student an account on the self-hosted
+                // Anki sync server (T-327; stable `s<id>` username, generated
+                // password the student reveals on /continue). A failure here
+                // must NOT abort the import.
+                let mut entry = serde_json::json!({
+                    "student_id": row.student_id,
+                    "display_name": row.display_name,
+                });
+                if let Some((uid, _)) = resolve_student_name(db, row.student_id.as_str()).await {
+                    match services::sync_user::ensure_account(db, uid).await {
+                        Ok(account) => {
+                            entry["sync_username"] = serde_json::json!(account.username);
                         }
                         Err(e) => {
                             tracing::warn!(
-                                "sync-user provisioning failed for student {}: {:?}",
-                                row.student_id,
-                                e
+                                "sync account provisioning failed for student {}: {e}",
+                                row.student_id
                             );
-                            imported_students.push(serde_json::json!({
-                                "student_id": row.student_id,
-                                "display_name": row.display_name,
-                            }));
                         }
                     }
-                } else {
-                    imported_students.push(serde_json::json!({
-                        "student_id": row.student_id,
-                        "display_name": row.display_name,
-                    }));
                 }
+                imported_students.push(entry);
             }
             Err(_) => {
                 skipped += 1;

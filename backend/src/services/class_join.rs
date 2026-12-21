@@ -321,6 +321,16 @@ pub async fn approve_pending(
         loco_rs::Error::InternalServerError
     })?;
 
+    // Best-effort (T-327): the new student gets a sync-server account so
+    // "Continue on your device" works without a teacher step. Never fails
+    // the approval.
+    if let Err(e) = crate::services::sync_user::ensure_account(db, inserted.id).await {
+        tracing::warn!(
+            "join approve: sync account for user {} failed: {e}",
+            inserted.id
+        );
+    }
+
     Ok(ApprovedStudent {
         request_id: req.id,
         class_id: class_row.id.clone(),

@@ -1,60 +1,65 @@
-//! Per-student Anki sync-server user provisioning.
+//! Per-student accounts on the self-hosted Anki sync server (T-327).
 //!
 //! # Why this exists
 //!
-//! The self-hosted Anki sync server (`ankitov-sync-server`, Anki `--syncserver`)
-//! is a *multi-user* sync hub: each student connects with their own
-//! `username:password` and the server keeps their collection isolated. The
-//! server discovers its users from `SYNC_USER1..N` env vars, which the
-//! container entrypoint populates from a shared file
-//! (`/etc/ankitov/sync-users.env`, one `username:password` per line) that both
-//! the **backend** and **sync-server** containers mount.
+//! The upstream Anki sync server (`anki-sync-server`, run by the
+//! `ankitov-sync` systemd unit) is multi-user: it reads `SYNC_USER1..N` =
+//! `name:secret` once at startup and keeps each user's collection in
+//! `SYNC_BASE/<name>/`. With `PASSWORDS_HASHED=1`, `secret` is a PHC
+//! `$pbkdf2-sha256$…` string, so the server never sees a plaintext password.
 //!
-//! This module is the *writer* of that file. When a student is imported/enrolled
-//! it:
+//! The backend is the **only writer** of that user list. The source of truth
+//! is the `sync_accounts` table; [`regenerate_users_file`] rewrites the whole
+//! `sync-users.env` from it (one `username:password_phc` per line). The unit's
+//! path watcher restarts the server when the file changes.
 //!
-//! 1. Derives a **unique Anki profile name from the student's name** —
-//!    `first.last`, lowercased, non-alphanumerics stripped, with a `-<id>`
-//!    suffix if another student already resolved to the same base name.
-//! 2. Sets the sync **password = the student's numeric id** (the id from the
-//!    imported student list, i.e. the `users.id` primary key).
-//! 3. Writes `profile_name:<id>` into the shared `sync-users.env`.
-//!
-//! The same `profile_name` / `id` pair is the credential the Selkies stream
-//! container uses to log in as that student (stream `PASSWD` = the student id),
-//! so a single identity map drives both "sync your deck on your device" and
-//! "pick up where you left off on the streamed device."
-//!
-//! # Safety rules
+//! # Rules
 //!
 //! | Rule | Enforcement |
 //! |------|-------------|
-//! | Profile names are unique in the sync file | base name + `-<id>` suffix on collision; the numeric `id` (the password) is always unique regardless |
-//! | Sync password is never the real login password | password = numeric id only; the *sync* credential is separate from the AnkiTov login password |
-//! | File is a 600-mode file, written atomically | temp file + rename; `set_permissions(0o600)` |
-//! | Never a write to the Anki DB | this only touches the credential file, never the `.anki2` collection |
+//! | Username is stable | `s<user_id>`, written once in [`ensure_account`], never re-derived (the server's data folder is keyed by it) |
+//! | No plaintext at rest | only the PHC hash is stored; the password is returned once by [`rotate_password`] |
+//! | Seats never need the password | `hkey` = `hex(sha1("{username}:{password_phc}"))`, exactly what upstream derives (`rslib/src/sync/http_server/mod.rs::derive_hkey`) |
+//! | File is 0600 and written atomically | temp file + rename; unchanged content is not rewritten (no spurious server restart) |
+//! | Never a write to an Anki collection | this module touches the DB row and the credential file only |
+//!
+//! Plan: `specs/plans/2026-12-21-classic-deck-sync.md` (Task 1).
 
-// `ColumnTrait` supplies `user::Column::Username.eq(..)`. Without it the
-// compiler resolves `.eq` against the enclosing `Iterator` impl and reports
-// the misleading "`user::Column` is not an iterator" (E0599).
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use pbkdf2::password_hash::{PasswordHasher, SaltString};
+use pbkdf2::{Params, Pbkdf2};
+use rand::Rng;
+use sea_orm::{ActiveModelTrait, DatabaseConnection, EntityTrait, QueryOrder, Set};
+use sha1::{Digest, Sha1};
 use thiserror::Error;
 
-use crate::models::entities::user;
+use crate::models::entities::sync_account;
 
 #[derive(Error, Debug)]
 pub enum SyncUserError {
-    #[error("no full_name and no username for user {0}; cannot derive a profile name")]
-    NoName(i64),
     #[error("could not write sync user file: {0}")]
     Io(std::io::Error),
+    #[error("database error: {0}")]
+    Db(#[from] sea_orm::DbErr),
     #[error("{0}")]
     Other(String),
 }
 
-/// The shared file path. The backend container mounts the sync-server's
-/// `/etc/ankitov` volume at the same path; overridable via `ANKITOV_SYNC_USER_FILE`.
-pub const DEFAULT_SYNC_USER_FILE: &str = "/etc/ankitov/sync-users.env";
+/// Default credential-file path. It lives under the backend's state dir
+/// because `ankitov.service` runs with `ProtectSystem=strict` and may write
+/// only `/var/lib/ankitov`. `ankitov-sync.service` reads it via
+/// `LoadCredential=`. Overridable with `ANKITOV_SYNC_USER_FILE`.
+pub const DEFAULT_SYNC_USER_FILE: &str = "/var/lib/ankitov/sync/sync-users.env";
+
+/// Password alphabet: lowercase + digits without the look-alikes 0 o 1 i l.
+const PASSWORD_ALPHABET: &[u8] = b"23456789abcdefghjkmnpqrstuvwxyz";
+/// Four groups of four → 16 symbols ≈ 79 bits of entropy.
+const PASSWORD_GROUPS: usize = 4;
+const PASSWORD_GROUP_LEN: usize = 4;
+
+/// PBKDF2 rounds. The password is 79 random bits, so its strength does not
+/// come from the work factor; a modest count keeps the public `hostKey`
+/// endpoint (which runs one verification per login attempt) cheap to serve.
+const PBKDF2_ROUNDS: u32 = 50_000;
 
 /// Resolve the file path from env (or default).
 pub fn sync_user_file() -> std::path::PathBuf {
@@ -63,155 +68,132 @@ pub fn sync_user_file() -> std::path::PathBuf {
         .unwrap_or_else(|_| std::path::PathBuf::from(DEFAULT_SYNC_USER_FILE))
 }
 
-/// Derive a base Anki profile name from a full name: `first.last`,
-/// lowercased, non-alphanumeric characters (except `.`) removed.
-///
-/// Mirrors `derive_username` in `management/teachers.rs` so a student's
-/// AnkiTov username and Anki profile stay in the same family.
-///
-/// # Examples
-/// ```
-/// use backend::services::sync_user::base_profile_name;
-/// assert_eq!(base_profile_name("Alice Smith"), "alice.smith");
-/// assert_eq!(base_profile_name("  Marcus  Nguyen  "), "marcus.nguyen");
-/// assert_eq!(base_profile_name("O'Neil"), "oneil");
-/// assert_eq!(base_profile_name("Solo"), "solo");
-/// ```
-pub fn base_profile_name(full_name: &str) -> String {
-    let parts: Vec<&str> = full_name
-        .split_whitespace()
-        .filter(|p| !p.is_empty())
+/// The sync-server username for a student.
+pub fn username_for(user_id: i64) -> String {
+    format!("s{user_id}")
+}
+
+/// A fresh random password, shown as `xxxx-xxxx-xxxx-xxxx`. The dashes are
+/// part of the password (students copy it as displayed).
+pub fn generate_password() -> String {
+    let mut rng = rand::thread_rng();
+    let groups: Vec<String> = (0..PASSWORD_GROUPS)
+        .map(|_| {
+            (0..PASSWORD_GROUP_LEN)
+                .map(|_| PASSWORD_ALPHABET[rng.gen_range(0..PASSWORD_ALPHABET.len())] as char)
+                .collect()
+        })
         .collect();
-    let first = parts.first().copied().unwrap_or("");
-    let last = if parts.len() >= 2 {
-        parts.last().copied().unwrap_or(first)
-    } else {
-        ""
+    groups.join("-")
+}
+
+/// PHC `$pbkdf2-sha256$…` string with a random salt — the format the upstream
+/// server verifies when `PASSWORDS_HASHED` is set.
+pub fn hash_password(password: &str) -> Result<String, SyncUserError> {
+    let salt = SaltString::generate(&mut rand::rngs::OsRng);
+    let params = Params {
+        rounds: PBKDF2_ROUNDS,
+        output_length: 32,
     };
-
-    let mut out = String::new();
-    for c in first.chars() {
-        out.push(c.to_ascii_lowercase());
-    }
-    if !last.is_empty() {
-        if !out.is_empty() {
-            out.push('.');
-        }
-        for c in last.chars() {
-            out.push(c.to_ascii_lowercase());
-        }
-    }
-    let cleaned: String = out
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '.')
-        .collect();
-    let trimmed = cleaned.trim_matches('.').to_string();
-    if trimmed.is_empty() {
-        "user".into()
-    } else {
-        trimmed
-    }
+    Pbkdf2
+        .hash_password_customized(password.as_bytes(), None, None, params, &salt)
+        .map(|h| h.to_string())
+        .map_err(|e| SyncUserError::Other(format!("pbkdf2: {e}")))
 }
 
-/// Produce a *unique* profile name for the given user, deduping against
-/// existing students.
-///
-/// Starts from the name-derived base. If another student already has a row
-/// whose username equals the base (i.e. the bare name is taken), append the
-/// student's numeric `id` as a `-<id>` suffix so the two never collide. The
-/// password (also `id`) is the true uniqueness key, so even a base-name
-/// collision still yields a distinct sync identity; the suffix keeps the
-/// *name* readable and unambiguous in the UI.
-pub async fn unique_profile_name(
-    db: &DatabaseConnection,
-    user_id: i64,
-    full_name: &str,
-) -> Result<String, SyncUserError> {
-    let base = base_profile_name(full_name);
+/// Session key the upstream server issues for this user:
+/// `hex(sha1("{username}:{password_phc}"))` over the raw `SYNC_USERn` value.
+pub fn derive_hkey(username: &str, password_phc: &str) -> String {
+    let mut h = Sha1::new();
+    h.update(format!("{username}:{password_phc}").as_bytes());
+    hex::encode(h.finalize())
+}
 
-    // One filter on the base username, then exclude ourselves in Rust (an id
-    // exclusion would need a second predicate, and `Select::filter` takes a
-    // condition directly — chain a second `.filter(..)` if that ever changes).
-    let candidates = user::Entity::find()
-        .filter(user::Column::Username.eq(base.clone()))
-        .all(db)
+async fn hash_blocking(password: String) -> Result<String, SyncUserError> {
+    tokio::task::spawn_blocking(move || hash_password(&password))
         .await
-        .map_err(|e| SyncUserError::Other(e.to_string()))?;
-
-    let others = candidates.iter().filter(|u| u.id != user_id).count();
-
-    if others > 0 {
-        Ok(format!("{base}-{user_id}"))
-    } else {
-        Ok(base)
-    }
+        .map_err(|e| SyncUserError::Other(format!("hash task: {e}")))?
 }
 
-/// Write a single student's sync credential into the shared file.
-///
-/// `user_id` (the student's numeric id) becomes the *password*. Adds-or-replaces
-/// the line for this student's profile name, preserving every other student's
-/// line. Returns the profile name that was written.
-pub async fn upsert_sync_user(
+/// Idempotently give `user_id` a sync account. Creates the row (with a
+/// password nobody has seen yet — the student generates a visible one on
+/// `/continue`) if missing, then regenerates the users file. Never rotates an
+/// existing account.
+pub async fn ensure_account(
     db: &DatabaseConnection,
     user_id: i64,
-    full_name: &str,
-) -> Result<String, SyncUserError> {
-    let profile = unique_profile_name(db, user_id, full_name).await?;
-    let line = format!("{}:{}", profile, user_id);
+) -> Result<sync_account::Model, SyncUserError> {
+    if let Some(existing) = sync_account::Entity::find_by_id(user_id).one(db).await? {
+        regenerate_users_file(db).await?;
+        return Ok(existing);
+    }
+    let username = username_for(user_id);
+    let phc = hash_blocking(generate_password()).await?;
+    let now = chrono::Utc::now().timestamp();
+    let row = sync_account::ActiveModel {
+        user_id: Set(user_id),
+        username: Set(username.clone()),
+        hkey: Set(derive_hkey(&username, &phc)),
+        password_phc: Set(phc),
+        created_at: Set(now),
+        rotated_at: Set(now),
+        revealed_at: Set(None),
+    };
+    let model = match row.insert(db).await {
+        Ok(m) => m,
+        // Lost a race with a concurrent ensure for the same student: the
+        // other insert won; use its row.
+        Err(e) => match sync_account::Entity::find_by_id(user_id).one(db).await? {
+            Some(m) => m,
+            None => return Err(SyncUserError::Db(e)),
+        },
+    };
+    regenerate_users_file(db).await?;
+    Ok(model)
+}
+
+/// Issue a new password for `user_id` (creating the account if needed) and
+/// return it in plaintext exactly once. The old password and hkey stop
+/// working when the server reloads the users file.
+pub async fn rotate_password(
+    db: &DatabaseConnection,
+    user_id: i64,
+) -> Result<(sync_account::Model, String), SyncUserError> {
+    let account = ensure_account(db, user_id).await?;
+    let password = generate_password();
+    let phc = hash_blocking(password.clone()).await?;
+    let now = chrono::Utc::now().timestamp();
+    let mut active: sync_account::ActiveModel = account.clone().into();
+    active.hkey = Set(derive_hkey(&account.username, &phc));
+    active.password_phc = Set(phc);
+    active.rotated_at = Set(now);
+    active.revealed_at = Set(Some(now));
+    let model = active.update(db).await?;
+    regenerate_users_file(db).await?;
+    Ok((model, password))
+}
+
+/// Rewrite the users file from every `sync_accounts` row (sorted by
+/// `user_id`). Returns the number of users written. Skips the write when the
+/// content is unchanged so the server's path watcher does not restart it.
+pub async fn regenerate_users_file(db: &DatabaseConnection) -> Result<usize, SyncUserError> {
+    let rows = sync_account::Entity::find()
+        .order_by_asc(sync_account::Column::UserId)
+        .all(db)
+        .await?;
+    let content = render_users_file(&rows);
     let path = sync_user_file();
-    upsert_line(&path, &line)?;
-    Ok(profile)
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {
+        write_atomic(&path, &content)?;
+    }
+    Ok(rows.len())
 }
 
-/// Add-or-replace a `username:password` line, preserving all other lines.
-fn upsert_line(path: &std::path::Path, line: &str) -> Result<(), SyncUserError> {
-    let target_user: &str = line.split(':').next().unwrap_or("");
-    let existing = std::fs::read_to_string(path).unwrap_or_default();
-    let mut out = String::new();
-    let mut replaced = false;
-    for l in existing.lines() {
-        let l = l.trim();
-        if l.is_empty() || l.starts_with('#') {
-            out.push_str(l);
-            out.push('\n');
-            continue;
-        }
-        let existing_user = l.split(':').next().unwrap_or("");
-        if existing_user == target_user {
-            out.push_str(line);
-            out.push('\n');
-            replaced = true;
-        } else {
-            out.push_str(l);
-            out.push('\n');
-        }
-    }
-    if !replaced {
-        out.push_str(line);
-        out.push('\n');
-    }
-    write_atomic(path, &out)
-}
-
-/// Rewrite the whole file from a slice of `(profile_name, user_id)` pairs,
-/// de-duplicated by profile name and sorted for deterministic output. Used by
-/// the batch re-provisioning endpoint so a full import can be (re)written in
-/// one shot.
-pub async fn rewrite_sync_user_file(
-    path: &std::path::Path,
-    pairs: &[(String, i64)],
-) -> Result<(), SyncUserError> {
-    let mut seen: std::collections::HashSet<String> = Default::default();
-    let mut out = String::new();
-    for (u, id) in pairs {
-        if !seen.insert(u.clone()) {
-            continue;
-        }
-        out.push_str(&format!("{}:{}", u, id));
-        out.push('\n');
-    }
-    write_atomic(path, &out)
+/// `username:password_phc` lines, one per account, in the given order.
+pub fn render_users_file(rows: &[sync_account::Model]) -> String {
+    rows.iter()
+        .map(|r| format!("{}:{}\n", r.username, r.password_phc))
+        .collect()
 }
 
 /// Write `content` to `path` atomically (temp file + rename) with 0600 mode.
@@ -219,19 +201,18 @@ fn write_atomic(path: &std::path::Path, content: &str) -> Result<(), SyncUserErr
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(SyncUserError::Io)?;
     }
-    let mut tmp = path.to_path_buf();
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("sync-users.env");
-    let suffix = std::process::id();
-    tmp.push(format!(".{}.{}.tmp", name, suffix));
+    let tmp = path.with_file_name(format!(".{}.{}.tmp", name, std::process::id()));
 
     std::fs::write(&tmp, content).map_err(SyncUserError::Io)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))
+            .map_err(SyncUserError::Io)?;
     }
     std::fs::rename(&tmp, path).map_err(SyncUserError::Io)?;
     Ok(())
@@ -242,29 +223,73 @@ fn write_atomic(path: &std::path::Path, content: &str) -> Result<(), SyncUserErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pbkdf2::password_hash::{PasswordHash, PasswordVerifier};
 
     #[test]
-    fn base_name_two_words() {
-        assert_eq!(base_profile_name("Alice Smith"), "alice.smith");
+    fn password_shape() {
+        for _ in 0..50 {
+            let pw = generate_password();
+            assert_eq!(pw.len(), 19, "{pw}");
+            let groups: Vec<&str> = pw.split('-').collect();
+            assert_eq!(groups.len(), 4, "{pw}");
+            for g in groups {
+                assert_eq!(g.len(), 4, "{pw}");
+                assert!(g.bytes().all(|b| PASSWORD_ALPHABET.contains(&b)), "{pw}");
+            }
+        }
     }
+
     #[test]
-    fn base_name_extra_whitespace() {
-        assert_eq!(base_profile_name("  Marcus   Nguyen  "), "marcus.nguyen");
+    fn passwords_differ() {
+        assert_ne!(generate_password(), generate_password());
     }
+
     #[test]
-    fn base_name_single_word() {
-        assert_eq!(base_profile_name("Solo"), "solo");
+    fn phc_verifies_with_pbkdf2() {
+        let phc = hash_password("abcd-efgh-jkmn-pqrs").unwrap();
+        assert!(phc.starts_with("$pbkdf2-sha256$"), "{phc}");
+        let parsed = PasswordHash::new(&phc).unwrap();
+        assert!(Pbkdf2
+            .verify_password(b"abcd-efgh-jkmn-pqrs", &parsed)
+            .is_ok());
+        assert!(Pbkdf2
+            .verify_password(b"abcd-efgh-jkmn-pqrt", &parsed)
+            .is_err());
     }
+
     #[test]
-    fn base_name_strips_punctuation() {
-        assert_eq!(base_profile_name("O'Neil"), "oneil");
+    fn salts_are_random() {
+        assert_ne!(
+            hash_password("same").unwrap(),
+            hash_password("same").unwrap()
+        );
     }
+
     #[test]
-    fn base_name_empty_falls_back() {
-        assert_eq!(base_profile_name("   "), "user");
+    fn hkey_matches_upstream_derivation() {
+        // Upstream: hex(sha1_of_data(SYNC_USERn value)); value = "s7:<phc>".
+        let phc = "$pbkdf2-sha256$i=50000,l=32$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo";
+        let mut h = Sha1::new();
+        h.update(b"s7:$pbkdf2-sha256$i=50000,l=32$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo");
+        assert_eq!(derive_hkey("s7", phc), hex::encode(h.finalize()));
+        assert_eq!(derive_hkey("s7", phc).len(), 40);
     }
+
+    /// Upstream-compat fixture (run by hand, see packaging/sync-login-probe.py):
+    /// prints `SYNC_USER1` + expected hkey for `T327_PW` so the real
+    /// `anki-sync-server` can be checked against this module's hashing.
     #[test]
-    fn base_name_multisyllabic_last() {
-        assert_eq!(base_profile_name("Mary Jane Watson"), "mary.watson");
+    #[ignore = "manual upstream-compat check"]
+    fn emit_upstream_fixture() {
+        let pw = std::env::var("T327_PW").unwrap_or_else(|_| generate_password());
+        let phc = hash_password(&pw).unwrap();
+        println!("T327_PASSWORD={pw}");
+        println!("T327_SYNC_USER1=s7:{phc}");
+        println!("T327_HKEY={}", derive_hkey("s7", &phc));
+    }
+
+    #[test]
+    fn username_is_stable_ascii() {
+        assert_eq!(username_for(42), "s42");
     }
 }
