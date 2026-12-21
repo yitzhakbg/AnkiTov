@@ -169,8 +169,8 @@ schools and downstream deck authors.
   convention).
 - Required disclaimer in the OSS `README.md` (visible, near the top):
   > AnkiTov is an independent project and is **not affiliated with, endorsed by, or
-  > connected to Anki, AnkiMobile, AnkiDesktop, or AnkiWeb**. "Anki" is a trademark of its
-  > respective owner (Damien Elmes). AnkiTov is built to interoperate with the open Anki
+  > connected to Anki, AnkiMobile, AnkiDesktop, or AnkiWeb**. Anki and designs are
+  > trademarks of Anki Software, LLC. AnkiTov is built to interoperate with the open Anki
   > ecosystem.
 - Do not use the Anki logo in OSS branding; textual "works with Anki" interop statements
   are fine under the disclaimer.

@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 778c2e28fb9a447723ab9e2b3d2e0204bbd99d99
-- exported at: 2026-12-21T07:16:57Z
+- monorepo ref: 042594a293b08e9f589f75c9b7f7241aaf901f4b
+- exported at: 2026-12-21T10:49:40Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -15,8 +15,8 @@ ada47362899add07df543de3051b80e6d9532fca7131b7fe5701fb754aa65ee2  Caddyfile
 9fe1b3a0759f7bee131a2371531050fef6e8b2fdb858c3cc9606aa6a71c00f2b  Cargo.toml
 d82b5029d202b7358385e7268a010b64f5b0d6ac5861bfd091734ff12b13680d  Dockerfile.backend
 b4f907ae793744a68c9c6c43ac066d8aa4d5dcab7b74f88c165260c7d474dcc1  LICENSE
-1fa09f43d4d8447c3ddb8795a77c558308a32471f46fe205830eab256a99ade9  README.md
-872e35b7547e48903461a2203444e2cbacf40610779db1a9a99afe8226a384e7  TRADEMARKS.md
+26d1a44a2e14275b556935c3872158e84cdd81f2b3ddfcac91ecb63882d2dfcd  README.md
+a3e545564d1ca36758e24d0a805a7a03a1949265a39ca170999cb9f63d479980  TRADEMARKS.md
 902311c7bb38fa1658ff403def6158ee7378fe9d6e2e284fa1c38735c31bd30b  VERSION
 398113b8b2496eca626f87824fb237da24a75c59c5980f771115a29ce7b3aa5d  backend/Cargo.lock
 faadad37d97feaff059fb60006324a29e68cd4c75bc0c69528d025e2f5e4b068  backend/Cargo.toml
@@ -920,7 +920,7 @@ b18b9879ce0df2b88da9c78823013b90c4c47e60a971b7d2f9960c37382543c2  session-driver
 2b95f55903425b24f57944ac7c1d56dec423c9354b9a89779a5d5dc54259bd51  specs/audits/fsrs-sort-invariants.txt
 e8a12dcaf4e5f47b0c7bee578a3cac9e1c9d410e39309843dd3029c0b5c98d73  specs/audits/generator-invariants.txt
 a254b24243d1c87d00669fa723deed57376fd1a7581bcf350903534bf6260991  specs/design/2026-07-01-interleaved-mastery-pipeline.md
-add27fd38c2c1723df4cbaa1d1f231bbe9a6eb2aa9121b2bb7b2c22b3c79644b  specs/oss/2026-09-03-ankitov-core-boundary-map.md
+c0f3a21473edace124336603f19bc3187723d611b749803f402a5b09899aa533  specs/oss/2026-09-03-ankitov-core-boundary-map.md
 44771a24b8452ef9baf71476258ba7d1bccfd65252a58e3b362e55ac19084a0e  stream/selkies-anki/Dockerfile.anki-base
 f0c2a6f3fc247e54b29a72143833a9c54cd02e2056d3333aaaf6c957c8423056  stream/selkies-anki/README.md
 003ec5d9aec23cde5fadae3c1e0e7ac7c833bcada104ff6b52490bb4142b8231  stream/selkies-anki/bench/seat_loadtest.sh

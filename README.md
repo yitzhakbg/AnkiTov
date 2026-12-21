@@ -4,7 +4,7 @@
 
 AnkiTov™ Core is an open-source spaced repetition engine, retention management system, and Anki addon bridge designed for schools, educators, and independent learners.
 
-> **Disclaimer:** AnkiTov is an independent project and is **not affiliated with, endorsed by, or connected to Anki, AnkiMobile, AnkiDesktop, or AnkiWeb**. "Anki" is a registered trademark of Damien Elmes. AnkiTov is built to interoperate with the open Anki ecosystem.
+> **Disclaimer:** AnkiTov is an independent project and is **not affiliated with, endorsed by, or connected to Anki, AnkiMobile, AnkiDesktop, or AnkiWeb**. Anki and designs are trademarks of Anki Software, LLC. AnkiTov is built to interoperate with the open Anki ecosystem.
 
 > **Automated sync:** this repository is auto-synced from the private AnkiTov monorepo by its drift-gate workflow. Direct edits made here are overwritten on the next sync — file changes in the monorepo instead.
 
