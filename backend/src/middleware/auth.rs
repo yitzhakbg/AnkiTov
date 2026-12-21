@@ -302,6 +302,15 @@ fn is_seat_session_path(path: &str) -> bool {
     p.trim_end_matches('/') == "/seats/start"
 }
 
+/// Whether a path is a session-authenticated **self-service** route: the
+/// caller acts on its own account only (T-327 `GET /api/v1/me/sync`,
+/// `POST /api/v1/me/sync/password`). Same gate as [`is_seat_session_path`]:
+/// credential required, no role gate here (the handlers require `student`).
+fn is_self_service_path(path: &str) -> bool {
+    let p = path.strip_prefix("/api/v1").unwrap_or(path);
+    matches!(p.trim_end_matches('/'), "/me/sync" | "/me/sync/password")
+}
+
 /// Axum middleware: require a valid session credential for seat actions that
 /// belong to the caller, and inject [`AuthUser`].
 ///
@@ -317,7 +326,7 @@ pub async fn require_auth_for_seat_actions(
     mut req: Request,
     next: Next,
 ) -> Result<Response, std::convert::Infallible> {
-    if !is_seat_session_path(req.uri().path()) {
+    if !is_seat_session_path(req.uri().path()) && !is_self_service_path(req.uri().path()) {
         // Public path (seat authz / heartbeat / everything else) — pass
         // through without touching the credential.
         return Ok(next.run(req).await);

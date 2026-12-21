@@ -161,6 +161,9 @@ impl Hooks for App {
             // Class join waiting room (T-326): public submit/status JSON under
             // /api/v1/public/join — outside the JWT-gated /management prefix.
             .add_route(controllers::join::routes())
+            // T-327 "Continue on your device": /api/v1/me/sync* — session-gated
+            // by `require_auth_for_seat_actions` (self-service paths).
+            .add_route(controllers::continue_device::routes())
     }
 
     async fn after_routes(router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
@@ -290,6 +293,15 @@ impl Hooks for App {
             // `/join/join.js` (CSP `script-src 'self'`; no inline script).
             .route("/join/join.js", get(controllers::join::join_js))
             .route("/join/{code}", get(controllers::join::join_page))
+            // T-327: student "Continue on your device" page (root, like /join).
+            .route(
+                "/continue",
+                get(controllers::continue_device::continue_page),
+            )
+            .route(
+                "/continue/continue.js",
+                get(controllers::continue_device::continue_js),
+            )
             .with_state(ctx.clone());
 
         // Gate `/api/v1/management/*` with the JWT middleware, applied as a

@@ -1,0 +1,315 @@
+// "Continue on your own device" (T-327). Served as /continue/continue.js —
+// the page has no inline script (CSP). Every string comes from COPY and is
+// written with textContent only. The password is held in this page's memory
+// just long enough to show it; nothing is written to web storage.
+(function () {
+  "use strict";
+
+  var COPY = {
+    en: {
+      title: "Continue on your own device",
+      lede: "Keep practicing the same cards in Anki on your computer or phone. Your progress syncs with your school's own server.",
+      signInLede: "Sign in with the login and password you use for practice.",
+      loginUser: "Your login",
+      loginPw: "Password",
+      signIn: "Sign in",
+      badLogin: "That login or password didn't work. Check with your teacher.",
+      tryAgain: "Something went wrong. Please try again.",
+      tooMany: "You made several new passwords just now. Please wait an hour and try again.",
+      notStudent: "This page is for students. Sign in with a student login.",
+      notEnabled: "Your school hasn't turned on device sync yet. Ask your teacher.",
+      yourAccount: "Your sync details",
+      serverUrl: "Sync server address",
+      username: "Sync username",
+      password: "Sync password",
+      pwNone: "You don't have a sync password yet.",
+      pwSet: "You already made a sync password. If you lost it, make a new one.",
+      pwMake: "Create my sync password",
+      pwNew: "Make a new password",
+      pwOnce: "Copy it or write it down now — it is shown only once. A new password signs your other devices out until you type it there.",
+      confirmNew: "Make a new password? Your other devices will need the new one.",
+      copy: "Copy",
+      copied: "Copied",
+      setup: "Set up Anki",
+      osDesktop: "Computer",
+      osAndroid: "Android",
+      osIos: "iPhone / iPad",
+      oneDevice: "Use one device at a time: close your practice tab before you sync on your phone or computer, and sync again when you finish.",
+      steps: {
+        desktop: [
+          "Install Anki on your computer (it is free).",
+          "Open Anki and go to Tools → Preferences → Syncing (on a Mac: Anki → Settings → Syncing).",
+          "In “Self-hosted sync server”, paste the sync server address from above.",
+          "Close the settings, press Sync, and sign in with your sync username and password.",
+          "If Anki asks which copy to keep, choose “Download” so you get your practice cards.",
+        ],
+        android: [
+          "Install AnkiDroid from Google Play (it is free).",
+          "Open AnkiDroid and go to Settings → Sync → Custom sync server.",
+          "Paste the sync server address from above into “Sync url” and turn it on.",
+          "Go back, tap the sync button, and sign in with your sync username and password.",
+          "If AnkiDroid asks which copy to keep, choose “Download”.",
+        ],
+        ios: [
+          "Install AnkiMobile from the App Store.",
+          "Open AnkiMobile and go to Settings → Syncing → Custom server.",
+          "Paste the sync server address from above.",
+          "Tap Sync and sign in with your sync username and password.",
+          "If AnkiMobile asks which copy to keep, choose “Download”.",
+        ],
+      },
+    },
+    he: {
+      title: "ממשיכים במכשיר שלך",
+      lede: "אפשר להמשיך לתרגל את אותם כרטיסים ב-Anki במחשב או בטלפון. ההתקדמות שלך מסתנכרנת עם השרת של בית הספר.",
+      signInLede: "התחברו עם שם המשתמש והסיסמה שבהם אתם מתרגלים.",
+      loginUser: "שם משתמש",
+      loginPw: "סיסמה",
+      signIn: "התחברות",
+      badLogin: "שם המשתמש או הסיסמה לא נכונים. כדאי לבדוק עם המורה.",
+      tryAgain: "משהו השתבש. נסו שוב.",
+      tooMany: "יצרת כמה סיסמאות חדשות ממש עכשיו. המתינו שעה ונסו שוב.",
+      notStudent: "הדף הזה מיועד לתלמידים. התחברו עם חשבון תלמיד.",
+      notEnabled: "בית הספר עוד לא הפעיל סנכרון למכשירים. אפשר לשאול את המורה.",
+      yourAccount: "פרטי הסנכרון שלך",
+      serverUrl: "כתובת שרת הסנכרון",
+      username: "שם משתמש לסנכרון",
+      password: "סיסמת סנכרון",
+      pwNone: "עדיין אין לך סיסמת סנכרון.",
+      pwSet: "כבר יצרת סיסמת סנכרון. אם היא אבדה, אפשר ליצור חדשה.",
+      pwMake: "יצירת סיסמת סנכרון",
+      pwNew: "יצירת סיסמה חדשה",
+      pwOnce: "העתיקו או רשמו אותה עכשיו — היא מוצגת פעם אחת בלבד. סיסמה חדשה מנתקת את המכשירים האחרים עד שתקלידו אותה בהם.",
+      confirmNew: "ליצור סיסמה חדשה? המכשירים האחרים יצטרכו את הסיסמה החדשה.",
+      copy: "העתקה",
+      copied: "הועתק",
+      setup: "הגדרת Anki",
+      osDesktop: "מחשב",
+      osAndroid: "אנדרואיד",
+      osIos: "אייפון / אייפד",
+      oneDevice: "משתמשים במכשיר אחד בכל פעם: סגרו את לשונית התרגול לפני סנכרון בטלפון או במחשב, וסנכרנו שוב בסיום.",
+      steps: {
+        desktop: [
+          "התקינו את Anki במחשב (חינם).",
+          "פתחו את Anki ועברו אל Tools ← Preferences ← Syncing (במק: Anki ← Settings ← Syncing).",
+          "בשדה “Self-hosted sync server” הדביקו את כתובת שרת הסנכרון שלמעלה.",
+          "סגרו את ההגדרות, לחצו על Sync והתחברו עם שם המשתמש והסיסמה לסנכרון.",
+          "אם Anki שואל איזה עותק לשמור, בחרו “Download” כדי לקבל את כרטיסי התרגול.",
+        ],
+        android: [
+          "התקינו את AnkiDroid מ-Google Play (חינם).",
+          "פתחו את AnkiDroid ועברו אל Settings ← Sync ← Custom sync server.",
+          "הדביקו את כתובת שרת הסנכרון שלמעלה בשדה “Sync url” והפעילו.",
+          "חזרו, הקישו על כפתור הסנכרון והתחברו עם שם המשתמש והסיסמה לסנכרון.",
+          "אם AnkiDroid שואל איזה עותק לשמור, בחרו “Download”.",
+        ],
+        ios: [
+          "התקינו את AnkiMobile מה-App Store.",
+          "פתחו את AnkiMobile ועברו אל Settings ← Syncing ← Custom server.",
+          "הדביקו את כתובת שרת הסנכרון שלמעלה.",
+          "הקישו על Sync והתחברו עם שם המשתמש והסיסמה לסנכרון.",
+          "אם AnkiMobile שואל איזה עותק לשמור, בחרו “Download”.",
+        ],
+      },
+    },
+    ar: {
+      title: "تابِع على جهازك",
+      lede: "واصل التدرّب على البطاقات نفسها في Anki على حاسوبك أو هاتفك. يتزامن تقدّمك مع خادم مدرستك.",
+      signInLede: "سجّل الدخول باسم المستخدم وكلمة المرور اللذين تتدرّب بهما.",
+      loginUser: "اسم المستخدم",
+      loginPw: "كلمة المرور",
+      signIn: "تسجيل الدخول",
+      badLogin: "اسم المستخدم أو كلمة المرور غير صحيحة. راجع معلّمك.",
+      tryAgain: "حدث خطأ ما. حاول مرة أخرى.",
+      tooMany: "أنشأت عدة كلمات مرور جديدة للتو. انتظر ساعة ثم حاول مرة أخرى.",
+      notStudent: "هذه الصفحة مخصّصة للطلاب. سجّل الدخول بحساب طالب.",
+      notEnabled: "لم تفعّل مدرستك المزامنة مع الأجهزة بعد. اسأل معلّمك.",
+      yourAccount: "تفاصيل المزامنة الخاصة بك",
+      serverUrl: "عنوان خادم المزامنة",
+      username: "اسم مستخدم المزامنة",
+      password: "كلمة مرور المزامنة",
+      pwNone: "ليست لديك كلمة مرور للمزامنة بعد.",
+      pwSet: "أنشأت كلمة مرور للمزامنة من قبل. إذا فقدتها، أنشئ كلمة جديدة.",
+      pwMake: "إنشاء كلمة مرور المزامنة",
+      pwNew: "إنشاء كلمة مرور جديدة",
+      pwOnce: "انسخها أو اكتبها الآن — تظهر مرة واحدة فقط. كلمة المرور الجديدة تُخرج أجهزتك الأخرى حتى تكتبها فيها.",
+      confirmNew: "إنشاء كلمة مرور جديدة؟ ستحتاج أجهزتك الأخرى إلى الكلمة الجديدة.",
+      copy: "نسخ",
+      copied: "تم النسخ",
+      setup: "إعداد Anki",
+      osDesktop: "الحاسوب",
+      osAndroid: "أندرويد",
+      osIos: "آيفون / آيباد",
+      oneDevice: "استخدم جهازًا واحدًا في كل مرة: أغلق تبويب التدرّب قبل المزامنة على هاتفك أو حاسوبك، وزامِن مرة أخرى عند الانتهاء.",
+      steps: {
+        desktop: [
+          "ثبّت Anki على حاسوبك (مجاني).",
+          "افتح Anki وانتقل إلى Tools ← Preferences ← Syncing (على ماك: Anki ← Settings ← Syncing).",
+          "في خانة “Self-hosted sync server” الصق عنوان خادم المزامنة من الأعلى.",
+          "أغلق الإعدادات، واضغط Sync، وسجّل الدخول باسم مستخدم المزامنة وكلمة مرورها.",
+          "إذا سألك Anki أي نسخة تحتفظ بها، اختر “Download” لتحصل على بطاقات التدرّب.",
+        ],
+        android: [
+          "ثبّت AnkiDroid من Google Play (مجاني).",
+          "افتح AnkiDroid وانتقل إلى Settings ← Sync ← Custom sync server.",
+          "الصق عنوان خادم المزامنة من الأعلى في خانة “Sync url” وفعّلها.",
+          "ارجع، واضغط زر المزامنة، وسجّل الدخول باسم مستخدم المزامنة وكلمة مرورها.",
+          "إذا سألك AnkiDroid أي نسخة تحتفظ بها، اختر “Download”.",
+        ],
+        ios: [
+          "ثبّت AnkiMobile من App Store.",
+          "افتح AnkiMobile وانتقل إلى Settings ← Syncing ← Custom server.",
+          "الصق عنوان خادم المزامنة من الأعلى.",
+          "اضغط Sync وسجّل الدخول باسم مستخدم المزامنة وكلمة مرورها.",
+          "إذا سألك AnkiMobile أي نسخة تحتفظ بها، اختر “Download”.",
+        ],
+      },
+    },
+  };
+
+  var params = new URLSearchParams(window.location.search);
+  var lang = params.get("lang") || document.documentElement.lang || "en";
+  if (!COPY[lang]) lang = "en";
+  if (params.get("lang") && COPY[lang]) {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "he" || lang === "ar" ? "rtl" : "ltr";
+  }
+  var T = COPY[lang];
+  var token = null; // session token from the sign-in form (memory only)
+  var state = null; // last GET /api/v1/me/sync body
+
+  function $(id) { return document.getElementById(id); }
+  function show(id, on) { $(id).hidden = !on; }
+
+  function applyCopy() {
+    document.title = T.title + " — AnkiTov";
+    var nodes = document.querySelectorAll("[data-k]");
+    for (var i = 0; i < nodes.length; i++) {
+      var v = T[nodes[i].getAttribute("data-k")];
+      if (typeof v === "string") nodes[i].textContent = v;
+    }
+  }
+
+  function detectOs() {
+    var forced = params.get("os");
+    if (forced && T.steps[forced]) return forced;
+    var ua = navigator.userAgent || "";
+    if (/Android/i.test(ua)) return "android";
+    if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
+    return "desktop";
+  }
+
+  function selectOs(os) {
+    var tabs = $("tabs").querySelectorAll("button[data-os]");
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].setAttribute("aria-selected", tabs[i].getAttribute("data-os") === os ? "true" : "false");
+    }
+    var ol = $("steps");
+    while (ol.firstChild) ol.removeChild(ol.firstChild);
+    T.steps[os].forEach(function (s) {
+      var li = document.createElement("li");
+      li.textContent = s;
+      ol.appendChild(li);
+    });
+  }
+
+  function api(method, path, body) {
+    var headers = { Accept: "application/json" };
+    if (body) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = "Bearer " + token;
+    return fetch(path, {
+      method: method,
+      headers: headers,
+      credentials: "same-origin",
+      cache: "no-store",
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  function renderPasswordState() {
+    $("pw-state").textContent = state.password_set ? T.pwSet : T.pwNone;
+    $("pw-btn").textContent = state.password_set ? T.pwNew : T.pwMake;
+  }
+
+  function render(body) {
+    state = body;
+    show("loading", false);
+    show("login", false);
+    if (!body.enabled) { show("off", true); return; }
+    $("v-url").textContent = body.sync_url;
+    $("v-user").textContent = body.username;
+    renderPasswordState();
+    selectOs(detectOs());
+    show("ready", true);
+  }
+
+  function load() {
+    return api("GET", "/api/v1/me/sync").then(function (r) {
+      if (r.status === 401) { show("loading", false); show("login", true); return; }
+      if (r.status === 403) { show("loading", false); show("login", true); fail("login-err", T.notStudent); return; }
+      if (!r.ok) throw new Error("me/sync " + r.status);
+      return r.json().then(render);
+    }).catch(function () {
+      show("loading", false); show("login", true); fail("login-err", T.tryAgain);
+    });
+  }
+
+  function fail(id, msg) { $(id).textContent = msg; show(id, true); }
+
+  $("login").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    show("login-err", false);
+    var user = $("login-user").value.trim();
+    var pw = $("login-pw").value;
+    if (!user || !pw) { fail("login-err", T.badLogin); return; }
+    api("POST", "/api/v1/auth/login", { email: user, password: pw }).then(function (r) {
+      if (!r.ok) { fail("login-err", r.status === 401 || r.status === 422 ? T.badLogin : T.tryAgain); return; }
+      return r.json().then(function (b) {
+        token = b.token || null;
+        $("login-pw").value = "";
+        return load();
+      });
+    }).catch(function () { fail("login-err", T.tryAgain); });
+  });
+
+  $("pw-btn").addEventListener("click", function () {
+    if (state && state.password_set && !window.confirm(T.confirmNew)) return;
+    var btn = $("pw-btn");
+    btn.disabled = true;
+    show("pw-err", false);
+    api("POST", "/api/v1/me/sync/password").then(function (r) {
+      if (r.status === 429) { fail("pw-err", T.tooMany); return; }
+      if (!r.ok) throw new Error("rotate " + r.status);
+      return r.json().then(function (b) {
+        $("v-pw").textContent = b.password;
+        show("pw-row", true);
+        show("pw-once", true);
+        state.password_set = true;
+        renderPasswordState();
+        // The fresh password is on screen: the "you already made one" line
+        // would only confuse here.
+        show("pw-state", false);
+      });
+    }).catch(function () { fail("pw-err", T.tryAgain); }).then(function () { btn.disabled = false; });
+  });
+
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest ? ev.target.closest("button[data-copy]") : null;
+    if (b) {
+      var text = $(b.getAttribute("data-copy")).textContent;
+      var done = function () {
+        b.textContent = T.copied;
+        setTimeout(function () { b.textContent = T.copy; }, 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {});
+      }
+      return;
+    }
+    var tab = ev.target.closest ? ev.target.closest("button[data-os]") : null;
+    if (tab) selectOs(tab.getAttribute("data-os"));
+  });
+
+  applyCopy();
+  load();
+})();

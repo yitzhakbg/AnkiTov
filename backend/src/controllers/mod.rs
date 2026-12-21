@@ -24,4 +24,5 @@ pub mod seats;
 pub mod drill;
 
 // Class join waiting room (T-326): public join page + JSON submit/status
+pub mod continue_device;
 pub mod join;
