@@ -7,7 +7,7 @@ resolver = "2"
 [workspace.package]
 # T-258: the public-mirror template's workspace version tracks the product
 # line; asserted equal to the repo-root VERSION by scripts/release/check-versions.sh.
-version = "0.8.0"
+version = "0.7.2"
 edition = "2021"
 license = "FSL-1.1-ALv2"
 repository = "https://github.com/ankitov/ankitov-core"

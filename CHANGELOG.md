@@ -11,7 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
 
 ## [Unreleased]
 
-## [0.8.0] — 2026-12-21
+## [0.7.2] — 2026-12-21
 
 Classic Anki deck sync (self-hosted, no AnkiWeb), waiting-room class join,
 hardened class-trial supervisor, and the first slice of the landing-gate data model.
@@ -61,9 +61,10 @@ hardened class-trial supervisor, and the first slice of the landing-gate data mo
   old version could trip the literal guard (0b5abb10f).
 
 ### Changed
-- **Version line 0.7.1 → 0.8.0**: MINOR bump per `specs/plans/semver-policy.md`
-  (pre-1.0 MINOR marks feature/milestone releases). All version sources
-  converged on `VERSION` = 0.8.0 (`check-versions.sh`: 13 sources agree).
+- **Version line 0.7.1 → 0.7.2**: PATCH bump by owner ruling (2026-12-21):
+  "don't advance semver so fast — 7.1 to 8.0 is too fast." MINOR bumps are
+  reserved for milestones the owner explicitly declares. All version sources
+  converged on `VERSION` = 0.7.2 (`check-versions.sh`: 13 sources agree).
 - HyperFrames render caches under `specs/launch/video/**` gitignored (4778595e7).
 
 ## [0.7.1] — 2026-12-20
