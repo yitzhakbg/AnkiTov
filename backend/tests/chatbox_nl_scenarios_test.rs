@@ -73,6 +73,8 @@ async fn test_teacher_plain_language_scenarios() {
             period: ActiveValue::Set(None),
             academic_year: ActiveValue::Set(None),
             class_code: ActiveValue::Set(None),
+            join_mode: ActiveValue::Set("approval".to_string()),
+            require_identifier: ActiveValue::Set(false),
             created_at: ActiveValue::Set(now),
             updated_at: ActiveValue::Set(now),
             idle_secs: ActiveValue::NotSet,

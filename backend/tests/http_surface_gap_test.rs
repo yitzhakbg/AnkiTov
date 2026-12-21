@@ -516,6 +516,82 @@ async fn classes_generate_sessions_and_code_enroll() {
     .await;
 }
 
+/// T-326 / T-254 — the student join path is the PUBLIC `/public/join/{code}`
+/// surface plus the root `/join/{code}` page, mounted OUTSIDE the JWT gate.
+/// Unauthenticated callers must never get 403 there (the old self-enroll on
+/// `/api/v1/management/classes/code/{code}/enroll` stays 403, asserted above).
+#[tokio::test]
+async fn public_join_surface_answers_unauthenticated() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed_all(&ctx, &[(881, "gap-teacher@example.edu", "teacher")]).await;
+        let auth = format!("Bearer {}", teacher_token());
+
+        let create = server
+            .post("/api/v1/management/classes")
+            .add_header("Authorization", auth.clone())
+            .json(&json!({
+                "name": "Gap Public Join Class",
+                "teacher_id": "881",
+                "subject_area": "testing"
+            }))
+            .await;
+        assert_eq!(create.status_code(), 200, "class create failed: {}", create.text());
+        let created = json_body(&create.text());
+        let class_code = created["class_code"]
+            .as_str()
+            .or_else(|| created["class"]["class_code"].as_str())
+            .expect("class_code")
+            .to_string();
+
+        // Status probe without a cookie - 200 {status:"none"}, not 401/403.
+        let status = server
+            .get(&format!("/api/v1/public/join/{class_code}/status"))
+            .await;
+        assert_eq!(
+            status.status_code(),
+            200,
+            "public join status must be 200, got {} - {}",
+            status.status_code(),
+            status.text()
+        );
+        assert_eq!(json_body(&status.text())["status"], "none");
+
+        // Join submission without any Authorization header.
+        let submit = server
+            .post(&format!("/api/v1/public/join/{class_code}"))
+            .json(&json!({ "proposed_name": "Gap Join Kid", "identifier": "G-1" }))
+            .await;
+        assert_eq!(
+            submit.status_code(),
+            200,
+            "public join submit must be 200, got {} - {}",
+            submit.status_code(),
+            submit.text()
+        );
+        let body = json_body(&submit.text());
+        assert_eq!(body["status"], "pending", "body: {body}");
+
+        // Unknown code is a clean 404, never 403/5xx.
+        let unknown = server
+            .post("/api/v1/public/join/NOSUCH")
+            .json(&json!({ "proposed_name": "Nobody" }))
+            .await;
+        assert_eq!(unknown.status_code(), 404);
+
+        // Root join page + its script are public too.
+        let page = server.get(&format!("/join/{class_code}")).await;
+        assert_eq!(page.status_code(), 200, "join page must render");
+        assert!(
+            page.text().contains("join-app"),
+            "join page missing app root: {}",
+            page.text()
+        );
+        let js = server.get("/join/join.js").await;
+        assert_eq!(js.status_code(), 200, "join.js must be served");
+    })
+    .await;
+}
+
 // ---------------------------------------------------------------------------
 // 7. Compliance — weekly + students list
 // ---------------------------------------------------------------------------

@@ -3238,6 +3238,18 @@ const API = {
     return resp.json();
   },
 
+  async patch(path, body = {}) {
+    const resp = await fetch(this.BASE + path, {
+      method: 'PATCH',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, Session.authHeaders()),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (resp.status === 401) Session.expire();
+    if (!resp.ok) throw { status: resp.status, body: await resp.json().catch(() => ({})) };
+    return resp.json();
+  },
+
   async upload(path, file, extraFields = {}) {
     const form = new FormData();
     form.append('file', file);
@@ -5192,6 +5204,7 @@ const ClassesGUI = {
         <td>${esc(c.academic_year || '—')}</td>
         <td>
           <button class="btn btn-sm btn-secondary" data-class-id="${esc(c.id)}" data-class-name="${esc(c.name)}" onclick="ClassesGUI.showRoster(this.dataset.classId,this.dataset.className)">${t('btn.roster')}</button>
+          <button class="btn btn-sm btn-secondary" data-class-id="${esc(c.id)}" data-class-name="${esc(c.name)}" onclick="JoinWaitingRoom.open(this.dataset.classId,this.dataset.className)" title="Approve join requests from the class join link">⏳ Waiting Room</button>
           <button class="btn btn-sm btn-ghost" data-class-id="${esc(c.id)}" data-class-name="${esc(c.name)}" data-teacher-id="${esc(c.teacher_id||'')}" data-period="${esc(c.period||'')}" data-academic-year="${esc(c.academic_year||'')}" onclick="ClassesGUI.showEdit(this.dataset.classId,this.dataset.className,this.dataset.teacherId,this.dataset.period,this.dataset.academicYear)">${t('btn.edit')}</button>
           <button class="btn btn-sm btn-ghost" data-class-id="${esc(c.id)}" data-class-name="${esc(c.name)}" onclick="ClassesGUI.deleteClass(this.dataset.classId,this.dataset.className)" style="color:var(--color-error-500)">${t('btn.delete')}</button>
         </td>
@@ -7188,6 +7201,240 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   setTimeout(() => { gotoLibrary(); tick(); }, 600);
 })();
+
+// ── T-326: WhatsApp waiting-room class join ──────────────────────────
+// Teacher-side panel: share the class join link, edit join settings, and
+// approve / edit / reject / merge pending join requests. No student account
+// exists until a request is approved or merged.
+const JoinWaitingRoom = {
+  _classId: null,
+  _className: null,
+  _data: null,
+
+  async open(classId, className) {
+    this._classId = classId;
+    this._className = className;
+    this._data = null;
+    document.querySelectorAll('.join-wr-backdrop').forEach(m => m.remove());
+    const modal = document.createElement('div');
+    modal.className = 'modal-backdrop join-wr-backdrop';
+    modal.innerHTML = `<div class="modal" style="max-width:880px">
+      <div class="modal__header">
+        <span class="modal__title">⏳ Waiting Room — ${esc(className)}</span>
+        <button class="modal__close" onclick="JoinWaitingRoom.close()">✕</button>
+      </div>
+      <div class="modal__body" id="join-wr-body" style="max-height:70vh;overflow:auto"><p style="color:var(--text-tertiary)">Loading…</p></div>
+    </div>`;
+    document.body.appendChild(modal);
+    await this.refresh();
+  },
+
+  close() {
+    document.querySelectorAll('.join-wr-backdrop').forEach(m => m.remove());
+  },
+
+  async refresh() {
+    const body = document.getElementById('join-wr-body');
+    if (!body) return;
+    try {
+      this._data = await API.get('/classes/' + encodeURIComponent(this._classId) + '/join-requests', { status: 'all' });
+    } catch (e) {
+      body.innerHTML = `<div class="error-box">Could not load the waiting room: ${esc(API.humanizeError(e))}</div>`;
+      return;
+    }
+    this.render();
+  },
+
+  joinLink() {
+    const code = (this._data && this._data.class_code) || '';
+    return location.origin + '/join/' + encodeURIComponent(code);
+  },
+
+  isPrivateHost() {
+    const h = location.hostname;
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || h.endsWith('.local');
+  },
+
+  render() {
+    const body = document.getElementById('join-wr-body');
+    if (!body || !this._data) return;
+    const d = this._data;
+    const link = this.joinLink();
+    const counts = d.counts || {};
+    const reqs = d.requests || [];
+    const pending = reqs.filter(r => r.status === 'pending');
+    const decided = reqs.filter(r => r.status !== 'pending');
+    const badge = (text, bg, fg) => `<span style="background:${bg};color:${fg};border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600">${text}</span>`;
+    const flagHtml = (r) => {
+      const f = r.flags || {};
+      const out = [];
+      if (f.duplicate) out.push(badge('duplicate', '#fde68a', '#78350f'));
+      if (f.similar) out.push(badge('similar name', '#bfdbfe', '#1e3a8a'));
+      if (f.incomplete) out.push(badge('incomplete', '#fecaca', '#7f1d1d'));
+      return out.join(' ');
+    };
+    const pendingRows = pending.map(r => `<tr>
+        <td><input type="checkbox" class="join-wr-cb" value="${esc(r.id)}" onchange="JoinWaitingRoom.updateBar()"></td>
+        <td><strong>${esc(r.proposed_name)}</strong> ${flagHtml(r)}${r.identifier ? `<div style="font-size:var(--text-xs);color:var(--text-tertiary)">ID: ${esc(r.identifier)}</div>` : ''}</td>
+        <td style="font-size:var(--text-xs);color:var(--text-tertiary)">${esc(new Date((r.created_at || 0) * 1000).toLocaleString())}</td>
+        <td style="white-space:nowrap">
+          <button class="btn btn-sm btn-primary" data-rid="${esc(r.id)}" data-name="${esc(r.proposed_name)}" onclick="JoinWaitingRoom.approve(this.dataset.rid,this.dataset.name)">Approve…</button>
+          <button class="btn btn-sm btn-secondary" data-rid="${esc(r.id)}" data-name="${esc(r.proposed_name)}" onclick="JoinWaitingRoom.merge(this.dataset.rid,this.dataset.name)">Merge…</button>
+          <button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" data-rid="${esc(r.id)}" onclick="JoinWaitingRoom.reject(this.dataset.rid)">Reject…</button>
+        </td>
+      </tr>`).join('');
+    const decidedRows = decided.map(r => {
+      const m = r.metadata || {};
+      let detail = '—';
+      if (r.status === 'merged') detail = esc(m.display_name || '') + (m.login ? ' → ' + esc(m.login) : '');
+      else if (r.status === 'approved') detail = esc(m.display_name || '') + (m.login ? ' · login: ' + esc(m.login) : '');
+      else if (r.status === 'rejected') detail = m.reason ? esc(m.reason) : '(no reason given)';
+      return `<tr><td>${esc(r.proposed_name)}</td><td>${esc(r.status)}</td><td>${detail}</td></tr>`;
+    }).join('');
+    const modeOpt = (val, label) => `<option value="${val}"${d.join_mode === val ? ' selected' : ''}>${label}</option>`;
+    body.innerHTML = `
+      <div style="margin-bottom:var(--space-4);padding:var(--space-3);border:1px solid var(--border-light);border-radius:8px;background:var(--surface-secondary)">
+        <div style="font-size:var(--text-xs);color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">Join link — share in your WhatsApp group</div>
+        <div style="display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap">
+          <code id="join-wr-link" style="font-size:var(--text-sm);word-break:break-all">${esc(link)}</code>
+          <button class="btn btn-sm btn-secondary" onclick="JoinWaitingRoom.copyLink()">Copy link</button>
+          <button class="btn btn-sm btn-ghost" onclick="JoinWaitingRoom.rotate()">Rotate link</button>
+          <button class="btn btn-sm btn-ghost" onclick="JoinWaitingRoom.downloadRoster()">Download roster CSV</button>
+        </div>
+        ${d.join_mode === 'closed' ? '<div style="margin-top:var(--space-2);font-size:var(--text-xs);color:var(--color-error-500)">Join is currently CLOSED — the link refuses new requests.</div>' : ''}
+        ${this.isPrivateHost() ? '<div style="margin-top:var(--space-2);font-size:var(--text-xs);color:var(--color-error-500)">Heads-up: this page is on a private address (' + esc(location.hostname) + '), so phones on WhatsApp cannot open this link unless they are on the same network.</div>' : ''}
+        <div style="display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap;margin-top:var(--space-3)">
+          <label style="font-size:var(--text-sm)">Join mode: <select class="form-select" id="join-wr-mode" style="width:auto;font-size:var(--text-sm);padding:4px 8px">${trustedHtml(modeOpt('approval', 'Approval (teacher approves each request)'))}${trustedHtml(modeOpt('open', 'Open (auto-approve on join)'))}${trustedHtml(modeOpt('closed', 'Closed (join link off)'))}</select></label>
+          <label style="font-size:var(--text-sm);display:flex;align-items:center;gap:4px"><input type="checkbox" id="join-wr-req-id"${d.require_identifier ? ' checked' : ''}> Require student ID / phone</label>
+          <button class="btn btn-sm btn-primary" onclick="JoinWaitingRoom.saveSettings()">Save settings</button>
+        </div>
+      </div>
+      <div style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:var(--space-2)">Pending: <strong>${esc(counts.pending || 0)}</strong> · Approved: ${esc(counts.approved || 0)} · Rejected: ${esc(counts.rejected || 0)} · Merged: ${esc(counts.merged || 0)}</div>
+      <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-bottom:var(--space-2)">
+        <label style="font-size:var(--text-sm);display:flex;align-items:center;gap:4px"><input type="checkbox" id="join-wr-sa" onchange="JoinWaitingRoom.toggleAll(this.checked)"> Select all pending</label>
+        <span id="join-wr-count" style="font-size:var(--text-xs);color:var(--text-tertiary)">0 selected</span>
+        <button class="btn btn-sm btn-secondary" onclick="JoinWaitingRoom.bulk('approve')">Approve selected</button>
+        <button class="btn btn-sm btn-ghost" style="color:var(--color-error-500)" onclick="JoinWaitingRoom.bulk('reject')">Reject selected</button>
+      </div>
+      ${trustedHtml(pending.length ? `<table class="table" style="width:100%;font-size:var(--text-sm)"><thead><tr><th></th><th>Name (as typed by student)</th><th>Requested</th><th>Action</th></tr></thead><tbody>${trustedHtml(pendingRows)}</tbody></table>` : '<p style="color:var(--text-tertiary);font-size:var(--text-sm)">No pending requests.</p>')}
+      ${trustedHtml(decided.length ? `<details style="margin-top:var(--space-4)"><summary style="cursor:pointer;font-size:var(--text-sm)">Decided (${esc(decided.length)})</summary><table class="table" style="width:100%;font-size:var(--text-xs);margin-top:var(--space-2)"><thead><tr><th>Name</th><th>Status</th><th>Detail</th></tr></thead><tbody>${trustedHtml(decidedRows)}</tbody></table></details>` : '')}
+    `;
+    this.updateBar();
+  },
+
+  updateBar() {
+    const cbs = document.querySelectorAll('.join-wr-cb:checked');
+    const el = document.getElementById('join-wr-count');
+    if (el) el.textContent = cbs.length + ' selected';
+  },
+
+  toggleAll(checked) {
+    document.querySelectorAll('.join-wr-cb').forEach(cb => { cb.checked = checked; });
+    this.updateBar();
+  },
+
+  copyLink() {
+    const link = this.joinLink();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(() => alert('Join link copied:\n' + link)).catch(() => alert(link));
+    } else { alert(link); }
+  },
+
+  async saveSettings() {
+    const modeEl = document.getElementById('join-wr-mode');
+    const reqEl = document.getElementById('join-wr-req-id');
+    if (!modeEl || !reqEl) return;
+    try {
+      await API.patch('/classes/' + encodeURIComponent(this._classId) + '/join-settings', { join_mode: modeEl.value, require_identifier: reqEl.checked });
+      await this.refresh();
+    } catch (e) { alert(API.humanizeError(e)); }
+  },
+
+  async rotate() {
+    if (!confirm('Rotate the join link? The current link will stop accepting new requests.')) return;
+    try {
+      const res = await API.post('/classes/' + encodeURIComponent(this._classId) + '/join-code/rotate', {});
+      alert('Join link rotated. New link:\n' + location.origin + '/join/' + encodeURIComponent(res.class_code));
+      await this.refresh();
+    } catch (e) { alert(API.humanizeError(e)); }
+  },
+
+  async approve(rid, name) {
+    const edited = prompt('Approve — confirm or edit the display name for this student:', name);
+    if (edited === null) return;
+    try {
+      const res = await API.post('/classes/' + encodeURIComponent(this._classId) + '/join-requests/' + encodeURIComponent(rid) + '/approve', { display_name: edited });
+      alert('Approved: ' + res.display_name + '\nLogin: ' + res.login + '\nActivation code: ' + res.activation_code + '\n\nShare the login and activation code with the student — the code is shown only once.');
+      await this.refresh();
+    } catch (e) { alert(API.humanizeError(e)); }
+  },
+
+  async reject(rid) {
+    const reason = prompt('Reject this request. Reason (optional — shown to the student):', '');
+    if (reason === null) return;
+    try {
+      await API.post('/classes/' + encodeURIComponent(this._classId) + '/join-requests/' + encodeURIComponent(rid) + '/reject', { reason: reason || null });
+      await this.refresh();
+    } catch (e) { alert(API.humanizeError(e)); }
+  },
+
+  async merge(rid, name) {
+    let hint = '';
+    try {
+      const roster = await API.get('/classes/' + encodeURIComponent(this._classId) + '/students');
+      if (roster && roster.length) {
+        hint = '\n\nExisting students on the roster:\n' + roster.slice(0, 15).map(s => '- ' + (s.display_name || s.username || s.student_id)).join('\n');
+      }
+    } catch {}
+    const key = prompt('Merge "' + name + '" into an existing student. Enter the student\'s username, email, or numeric ID:' + hint, '');
+    if (key === null || !key.trim()) return;
+    try {
+      const res = await API.post('/classes/' + encodeURIComponent(this._classId) + '/join-requests/' + encodeURIComponent(rid) + '/merge', { student_id: key.trim() });
+      alert('Merged into ' + res.login + ' (' + res.display_name + ').');
+      await this.refresh();
+    } catch (e) { alert(API.humanizeError(e)); }
+  },
+
+  async bulk(action) {
+    const ids = [...document.querySelectorAll('.join-wr-cb:checked')].map(cb => Number(cb.value));
+    if (!ids.length) { alert('Select at least one pending request first.'); return; }
+    let reason = null;
+    if (action === 'approve') {
+      if (!confirm('Approve ' + ids.length + ' request(s)? Each one creates a student account.')) return;
+    } else {
+      const r = prompt('Reject ' + ids.length + ' request(s). Reason (optional — shown to the student):', '');
+      if (r === null) return;
+      reason = r || null;
+    }
+    try {
+      const res = await API.post('/classes/' + encodeURIComponent(this._classId) + '/join-requests/bulk', { ids: ids, action: action, reason: reason });
+      const lines = ['Bulk ' + action + ': ' + res.succeeded + ' succeeded, ' + res.failed + ' failed.'];
+      (res.results || []).forEach(r => {
+        if (r.ok && r.status === 'approved') lines.push('✓ ' + r.display_name + ' — login ' + r.login + ' / code ' + r.activation_code);
+        else if (!r.ok) lines.push('✗ #' + r.id + ': ' + (r.error || 'failed'));
+      });
+      alert(lines.join('\n'));
+      await this.refresh();
+    } catch (e) { alert(API.humanizeError(e)); }
+  },
+
+  async downloadRoster() {
+    try {
+      const resp = await fetch(API.BASE + '/classes/' + encodeURIComponent(this._classId) + '/roster.csv', { headers: Session.authHeaders(), signal: AbortSignal.timeout(15000) });
+      if (resp.status === 401) { Session.expire(); return; }
+      if (!resp.ok) throw { status: resp.status, body: await resp.json().catch(() => ({})) };
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'roster-' + String(this._className || this._classId).replace(/[^A-Za-z0-9_-]+/g, '_') + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { alert(API.humanizeError(e)); }
+  }
+};
 
 // ── T-249b: delegated handlers for runtime-built markup ──────────────
 // Rows that are generated per record cannot carry an inline handler whose text

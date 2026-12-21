@@ -147,6 +147,7 @@ impl Hooks for App {
             .add_route(controllers::management::track_profiles::routes())
             .add_route(controllers::management::capsule_sessions::routes())
             .add_route(controllers::management::classes::routes())
+            .add_route(controllers::management::join_requests::routes())
             .add_route(controllers::management::classroom::routes())
             .add_route(controllers::management::seats::routes())
             .add_route(controllers::management::drill_links::routes())
@@ -157,6 +158,9 @@ impl Hooks for App {
             .add_route(controllers::management::teachers::routes())
             .add_route(controllers::management::settings::routes())
             .add_route(controllers::locale::routes())
+            // Class join waiting room (T-326): public submit/status JSON under
+            // /api/v1/public/join — outside the JWT-gated /management prefix.
+            .add_route(controllers::join::routes())
     }
 
     async fn after_routes(router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
@@ -280,6 +284,12 @@ impl Hooks for App {
                 post(controllers::management::teachers::first_login),
             )
             .route("/drill/{id}", get(controllers::drill::drill))
+            // Class join waiting room (T-326): the shareable link a teacher
+            // posts in a WhatsApp group is ROOT `/join/<class-code>` (no
+            // /api/v1 prefix), and the page's external script is same-origin
+            // `/join/join.js` (CSP `script-src 'self'`; no inline script).
+            .route("/join/join.js", get(controllers::join::join_js))
+            .route("/join/{code}", get(controllers::join::join_page))
             .with_state(ctx.clone());
 
         // Gate `/api/v1/management/*` with the JWT middleware, applied as a

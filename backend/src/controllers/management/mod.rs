@@ -24,6 +24,7 @@ pub mod decks;
 pub mod drill_links;
 pub mod decisions;
 pub mod jev;
+pub mod join_requests;
 pub mod probe;
 pub mod producers;
 pub mod profile_assignments;
@@ -164,6 +165,15 @@ const TAG: &str = "Management Console";
         compliance::weekly_compliance,
         compliance::student_compliance,
         compliance::list_students,
+        // Class join waiting room (T-326)
+        join_requests::list_join_requests,
+        join_requests::approve_join_request,
+        join_requests::reject_join_request,
+        join_requests::merge_join_request,
+        join_requests::bulk_join_requests,
+        join_requests::update_join_settings,
+        join_requests::roster_csv,
+        join_requests::rotate_join_code,
     ),
     components(
         schemas(
@@ -238,6 +248,12 @@ const TAG: &str = "Management Console";
             crate::controllers::management::jev::JevToHumanRequest,
             crate::controllers::management::jev::JevToHumanResponse,
             crate::controllers::management::jev::EvaluateRequest,
+            // Class join waiting room (T-326)
+            crate::controllers::management::join_requests::ApproveJoinRequest,
+            crate::controllers::management::join_requests::RejectJoinRequest,
+            crate::controllers::management::join_requests::MergeJoinRequest,
+            crate::controllers::management::join_requests::BulkJoinRequest,
+            crate::controllers::management::join_requests::JoinSettingsRequest,
         ),
     ),
     tags((name = TAG, description = "Management Console — deck, addon, sync, and Anki operations"))

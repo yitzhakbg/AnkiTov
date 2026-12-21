@@ -22,3 +22,6 @@ pub mod seats;
 // Drill-link front door (public by design — the token IS the credential;
 // see drill.rs / T-215)
 pub mod drill;
+
+// Class join waiting room (T-326): public join page + JSON submit/status
+pub mod join;

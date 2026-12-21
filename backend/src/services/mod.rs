@@ -75,6 +75,9 @@ pub mod auth;
 // In-process rate limiting (T-251) — login / change-password / setup / drill
 pub mod rate_limit;
 
+// Class join waiting room (T-326) — shared public/teacher join rules
+pub mod class_join;
+
 // Prong 8 (Teacher Registration) — password policy
 pub mod password_policy;
 

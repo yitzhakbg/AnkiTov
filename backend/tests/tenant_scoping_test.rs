@@ -188,6 +188,15 @@ const MATRIX_ROUTES: &[&str] = &[
     "post /api/v1/management/classes/{id}/provision-students",
     "get /api/v1/management/classes/code/{code}",
     "post /api/v1/management/classes/code/{code}/enroll",
+    // T-326 waiting-room join surface (same owner-or-admin rule as classes).
+    "get /api/v1/management/classes/{id}/join-requests",
+    "post /api/v1/management/classes/{id}/join-requests/bulk",
+    "post /api/v1/management/classes/{id}/join-requests/{rid}/approve",
+    "post /api/v1/management/classes/{id}/join-requests/{rid}/reject",
+    "post /api/v1/management/classes/{id}/join-requests/{rid}/merge",
+    "patch /api/v1/management/classes/{id}/join-settings",
+    "get /api/v1/management/classes/{id}/roster.csv",
+    "post /api/v1/management/classes/{id}/join-code/rotate",
 ];
 
 // ── 1. list ──────────────────────────────────────────────────────────────────
@@ -609,6 +618,141 @@ async fn code_routes_are_owner_scoped() {
         // Sanity: the scoped routes still leave the class untouched for B.
         let (status, _) = http!(get, server, tb, &format!("/api/v1/management/classes/{class_a}/students"));
         assert_eq!(status, 404);
+    })
+    .await;
+}
+
+// ── 7b. T-326 waiting-room join routes ──────────────────────────────────────
+
+/// Seed one pending join request on `class_id` and return its id.
+async fn seed_join_request(ctx: &loco_rs::app::AppContext, class_id: &str, name: &str) -> i32 {
+    use sea_orm::ActiveValue::Set;
+    let now = chrono::Utc::now().timestamp();
+    let row = backend::models::entities::class_join_request::ActiveModel {
+        class_id: Set(class_id.to_string()),
+        proposed_name: Set(name.to_string()),
+        normalized_name: Set(name.to_lowercase()),
+        identifier: Set(None),
+        device_token: Set(Some(format!("t326-device-{now}"))),
+        status: Set("pending".to_string()),
+        created_at: Set(now),
+        ..Default::default()
+    };
+    backend::models::entities::class_join_request::Entity::insert(row)
+        .exec(&ctx.db)
+        .await
+        .expect("inserting a seeded join request must succeed")
+        .last_insert_id
+}
+
+/// T-326 Waiting Room endpoints inherit the class ownership rule: a foreign
+/// teacher gets 404 on every route (and every request id in that class — even
+/// a real one — is invisible), the owner and admin succeed. A request from
+/// class A addressed through class B's URL is a 404 (no cross-class oracle).
+#[tokio::test]
+async fn join_request_routes_are_owner_scoped() {
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed_world(&ctx).await;
+        let ta = mint(TEACHER_A, "teacher");
+        let tb = mint(TEACHER_B, "teacher");
+        let adm = mint(ADMIN, "admin");
+        let (class_a, code_a) = create_class!(server, ta, "T326 A Owned");
+        let (class_b, _) = create_class!(server, tb, "T326 B Owned");
+        let rid = seed_join_request(&ctx, &class_a, "T326 Pending Pupil").await;
+
+        let base = format!("/api/v1/management/classes/{class_a}");
+        let rb = format!("/api/v1/management/classes/{class_b}");
+
+        // Foreign teacher B on A's class: every route → 404.
+        let (status, _) = http!(get, server, tb, &format!("{base}/join-requests"));
+        assert_eq!(status, 404, "foreign list must be 404");
+        let (status, _) = http!(
+            patch, server, tb, &format!("{base}/join-settings"),
+            json!({ "join_mode": "closed" })
+        );
+        assert_eq!(status, 404, "foreign join-settings must be 404");
+        let (status, _) = http!(get, server, tb, &format!("{base}/roster.csv"));
+        assert_eq!(status, 404, "foreign roster.csv must be 404");
+        let (status, _) = http!(post, server, tb, &format!("{base}/join-code/rotate"));
+        assert_eq!(status, 404, "foreign join-code rotate must be 404");
+        let (status, _) = http!(
+            post, server, tb, &format!("{base}/join-requests/{rid}/approve"),
+            json!({})
+        );
+        assert_eq!(status, 404, "foreign approve must be 404");
+        let (status, _) = http!(
+            post, server, tb, &format!("{base}/join-requests/{rid}/reject"),
+            json!({})
+        );
+        assert_eq!(status, 404, "foreign reject must be 404");
+        let (status, _) = http!(
+            post, server, tb, &format!("{base}/join-requests/{rid}/merge"),
+            json!({ "student_id": STUDENT_B.to_string() })
+        );
+        assert_eq!(status, 404, "foreign merge must be 404");
+        let (status, _) = http!(
+            post, server, tb, &format!("{base}/join-requests/bulk"),
+            json!({ "ids": [rid], "action": "approve" })
+        );
+        assert_eq!(status, 404, "foreign bulk must be 404");
+
+        // Cross-class oracle: a real id from class A through class B's URL is
+        // indistinguishable from a nonexistent request.
+        let (status, _) = http!(
+            post, server, ta, &format!("{rb}/join-requests/{rid}/approve"),
+            json!({})
+        );
+        assert_eq!(status, 404, "a foreign class's request id must be 404");
+        let (status, _) = http!(
+            post, server, ta, &format!("{rb}/join-requests/999999/approve"),
+            json!({})
+        );
+        assert_eq!(status, 404, "nonexistent request id must be 404");
+
+        // Owner: list shows the pending row with flags; settings + CSV work.
+        let (status, text) = http!(get, server, ta, &format!("{base}/join-requests"));
+        assert_eq!(status, 200, "owner list must succeed: {text}");
+        let body = json_body(&text);
+        assert_eq!(body["requests"].as_array().map(|a| a.len()), Some(1));
+        assert_eq!(body["counts"]["pending"].as_u64(), Some(1));
+        assert_eq!(body["join_mode"].as_str(), Some("approval"));
+        assert_eq!(body["require_identifier"].as_bool(), Some(false));
+        assert_eq!(body["requests"][0]["flags"]["duplicate"].as_bool(), Some(false));
+
+        let (status, text) = http!(
+            patch, server, ta, &format!("{base}/join-settings"),
+            json!({ "join_mode": "open", "require_identifier": true })
+        );
+        assert_eq!(status, 200, "owner join-settings must succeed: {text}");
+        assert_eq!(json_body(&text)["join_mode"].as_str(), Some("open"));
+        assert_eq!(json_body(&text)["require_identifier"].as_bool(), Some(true));
+
+        let (status, text) = http!(get, server, ta, &format!("{base}/roster.csv"));
+        assert_eq!(status, 200, "owner roster.csv must succeed: {text}");
+
+        let (status, text) = http!(post, server, ta, &format!("{base}/join-code/rotate"));
+        assert_eq!(status, 200, "owner rotate must succeed: {text}");
+        let new_code = json_body(&text)["class_code"].as_str().unwrap_or_default().to_string();
+        assert!(!new_code.is_empty() && new_code != code_a, "rotate must issue a new code");
+
+        // Admin passes the same routes (unscoped).
+        let (status, _) = http!(get, server, adm, &format!("{base}/join-requests"));
+        assert_eq!(status, 200, "admin list must be allowed");
+        let (status, _) = http!(patch, server, adm, &format!("{base}/join-settings"), json!({ "join_mode": "approval" }));
+        assert_eq!(status, 200, "admin join-settings must be allowed");
+        let (status, _) = http!(get, server, adm, &format!("{base}/roster.csv"));
+        assert_eq!(status, 200, "admin roster.csv must be allowed");
+
+        // Owner approves its own pending request.
+        let (status, text) = http!(
+            post, server, ta, &format!("{base}/join-requests/{rid}/approve"),
+            json!({})
+        );
+        assert_eq!(status, 200, "owner approve must succeed: {text}");
+        let approved = json_body(&text);
+        assert_eq!(approved["status"].as_str(), Some("approved"));
+        assert!(approved["login"].as_str().unwrap_or_default().starts_with("stu-"));
+        assert!(!approved["activation_code"].as_str().unwrap_or_default().is_empty());
     })
     .await;
 }
@@ -5878,7 +6022,7 @@ fn s2e_every_management_route_is_in_the_scoping_matrix() {
 
     assert_eq!(
         documented.len(),
-        102,
+        110,
         "T-248 S2e: the documented management-route inventory changed — update the scoping \
          matrix deliberately. Documented now: {documented:#?}"
     );

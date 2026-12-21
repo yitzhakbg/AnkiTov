@@ -22,6 +22,11 @@ pub struct Model {
     pub academic_year: Option<String>,
     /// 6-character alphanumeric code for student self-enrollment.
     pub class_code: Option<String>,
+    /// Join procedure mode for the public `/join/<class-code>` page
+    /// (T-326): `approval` (default) | `open` | `closed`.
+    pub join_mode: String,
+    /// When true the public join page requires the optional school-ID field.
+    pub require_identifier: bool,
     /// Per-class seat idle override in seconds (2026-12-09 durable-seat
     /// flow §3.1). NULL = no override — the manager default
     /// (`ANKITOV_SEAT_IDLE_SECS`, 900 s) applies.

@@ -75,7 +75,7 @@ pub(crate) fn lan_ip() -> Option<String> {
 }
 
 /// Generate a random 6-character class code.
-fn generate_class_code() -> String {
+pub(crate) fn generate_class_code() -> String {
     use rand::Rng;
     let mut rng = rand::thread_rng();
     (0..CODE_LENGTH)
@@ -92,6 +92,10 @@ pub struct ClassSummary {
     pub id: String,
     pub name: String,
     pub class_code: Option<String>,
+    /// T-326 join procedure mode: `approval` (default) | `open` | `closed`.
+    pub join_mode: String,
+    /// T-326: whether the public join page requires the school-ID field.
+    pub require_identifier: bool,
     pub subject_area: Option<String>,
     pub teacher_id: String,
     pub period: Option<String>,
@@ -180,6 +184,8 @@ pub async fn list(
             id: c.id,
             name: c.name,
             class_code: c.class_code,
+            join_mode: c.join_mode,
+            require_identifier: c.require_identifier,
             subject_area: c.subject_area,
             teacher_id: c.teacher_id,
             period: c.period,
@@ -233,6 +239,9 @@ pub async fn create(
         id: sea_orm::ActiveValue::Set(id.clone()),
         name: sea_orm::ActiveValue::Set(payload.name),
         class_code: sea_orm::ActiveValue::Set(Some(class_code.clone())),
+        // T-326: new classes start in the waiting-room (approval) flow.
+        join_mode: sea_orm::ActiveValue::Set("approval".to_string()),
+        require_identifier: sea_orm::ActiveValue::Set(false),
         subject_area: sea_orm::ActiveValue::Set(payload.subject_area),
         teacher_id: sea_orm::ActiveValue::Set(teacher_id.clone()),
         period: sea_orm::ActiveValue::Set(payload.period),
@@ -256,6 +265,8 @@ pub async fn create(
         id,
         name,
         class_code: Some(class_code),
+        join_mode: "approval".to_string(),
+        require_identifier: false,
         subject_area,
         teacher_id,
         period,
