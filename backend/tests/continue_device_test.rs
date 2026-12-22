@@ -363,18 +363,26 @@ async fn continue_page_is_csp_clean_and_ankiweb_free() {
         );
         // T-327 rule: never send a student to AnkiWeb (no URL, no add-on
         // code, no "AnkiWeb account"). The ONE exception (owner trial
-        // 2026-12-22) is quoting AnkiDroid's own mislabelled UI: its custom-
-        // server login says "Log in to AnkiWeb" and its first-sync prompt calls
-        // the school server "AnkiWeb". Only those exact quoted labels may appear.
+        // 2026-12-22) is quoting the clients' own mislabelled UI against a
+        // custom server: AnkiDroid's "Log in to AnkiWeb" login and its
+        // "AnkiWeb" first-sync option, and Anki desktop 26.9.2's
+        // "Download from AnkiWeb?" / "Upload to AnkiWeb" prompts. Only these
+        // exact quoted labels may appear, and they must be present.
+        const LABELS: [&str; 5] = [
+            "“Log in to AnkiWeb”",
+            "“Download from AnkiWeb?”",
+            "“Download from AnkiWeb”",
+            "“Upload to AnkiWeb”",
+            "“AnkiWeb”",
+        ];
         let js_lower = js.to_ascii_lowercase();
         assert!(!js_lower.contains("ankiweb.net"), "no AnkiWeb URL");
-        assert!(
-            js.contains("“Log in to AnkiWeb”") && js.contains("“AnkiWeb”"),
-            "AnkiDroid steps warn about its AnkiWeb labels"
-        );
-        let stripped = js
-            .replace("“Log in to AnkiWeb”", "")
-            .replace("“AnkiWeb”", "")
+        for label in LABELS {
+            assert!(js.contains(label), "steps warn about the {label} label");
+        }
+        let stripped = LABELS
+            .iter()
+            .fold(js.clone(), |acc, l| acc.replace(l, ""))
             .to_ascii_lowercase();
         for text in [&lower, &stripped] {
             assert!(

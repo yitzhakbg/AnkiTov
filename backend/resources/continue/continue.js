@@ -47,8 +47,8 @@
           "Install Anki on your computer (it is free).",
           "Open Anki and go to Tools → Preferences → Syncing (on a Mac: Anki → Settings → Syncing).",
           "In “Self-hosted sync server”, paste the sync server address from above.",
-          "Close the settings, press Sync, and sign in with your sync username and password.",
-          "If Anki asks which copy to keep, choose “Download” so you get your practice cards.",
+          "Close the settings and press Sync. Anki shows an “Account Required” box that asks you to sign up for an account. Do not sign up: you already have a sync account from your school. Type your sync username in “Email:” and your sync password in “Password:”.",
+          "On the first sync Anki calls your school's server “AnkiWeb”. If it asks “Download from AnkiWeb?”, say Yes. If it asks you to choose, pick “Download from AnkiWeb”: those are your class cards. Do not pick “Upload to AnkiWeb”: it would replace your class cards on the school's server with the cards on this computer.",
         ],
         android: [
           "Install AnkiDroid from Google Play (it is free).",
@@ -105,8 +105,8 @@
           "התקינו את Anki במחשב (חינם).",
           "פתחו את Anki ועברו אל Tools ← Preferences ← Syncing (במק: Anki ← Settings ← Syncing).",
           "בשדה “Self-hosted sync server” הדביקו את כתובת שרת הסנכרון שלמעלה.",
-          "סגרו את ההגדרות, לחצו על Sync והתחברו עם שם המשתמש והסיסמה לסנכרון.",
-          "אם Anki שואל איזה עותק לשמור, בחרו “Download” כדי לקבל את כרטיסי התרגול.",
+          "סגרו את ההגדרות ולחצו על Sync. Anki מציג חלון “Account Required” שמבקש להירשם לחשבון. אל תירשמו: כבר יש לכם חשבון סנכרון מבית הספר. הקלידו את שם המשתמש לסנכרון בשדה “Email:” ואת סיסמת הסנכרון בשדה “Password:”.",
+          "בסנכרון הראשון Anki קורא לשרת של בית הספר “AnkiWeb”. אם הוא שואל “Download from AnkiWeb?”, ענו Yes. אם הוא מבקש לבחור, בחרו “Download from AnkiWeb”: אלה כרטיסי הכיתה שלכם. אל תבחרו “Upload to AnkiWeb”: זה יחליף את כרטיסי הכיתה בשרת של בית הספר בכרטיסים שבמחשב הזה.",
         ],
         android: [
           "התקינו את AnkiDroid מ-Google Play (חינם).",
@@ -163,8 +163,8 @@
           "ثبّت Anki على حاسوبك (مجاني).",
           "افتح Anki وانتقل إلى Tools ← Preferences ← Syncing (على ماك: Anki ← Settings ← Syncing).",
           "في خانة “Self-hosted sync server” الصق عنوان خادم المزامنة من الأعلى.",
-          "أغلق الإعدادات، واضغط Sync، وسجّل الدخول باسم مستخدم المزامنة وكلمة مرورها.",
-          "إذا سألك Anki أي نسخة تحتفظ بها، اختر “Download” لتحصل على بطاقات التدرّب.",
+          "أغلق الإعدادات واضغط Sync. يعرض Anki نافذة “Account Required” تطلب منك إنشاء حساب. لا تنشئ حسابًا: لديك حساب مزامنة من مدرستك. اكتب اسم مستخدم المزامنة في خانة “Email:” وكلمة مرور المزامنة في خانة “Password:”.",
+          "في أول مزامنة يسمّي Anki خادم مدرستك “AnkiWeb”. إذا سألك “Download from AnkiWeb?” فأجب Yes. وإذا طلب منك الاختيار، فاختر “Download from AnkiWeb”: فهذه بطاقات صفّك. لا تختر “Upload to AnkiWeb”: فهذا يستبدل بطاقات صفّك على خادم المدرسة بالبطاقات الموجودة على هذا الحاسوب.",
         ],
         android: [
           "ثبّت AnkiDroid من Google Play (مجاني).",
