@@ -195,7 +195,7 @@ async fn rotate_returns_password_once_and_no_store() {
         assert_eq!(r.header("cache-control"), "no-store");
         let body = r.json::<Value>();
         let password = body["password"].as_str().unwrap().to_string();
-        assert_eq!(password.len(), 19);
+        assert_eq!(password.len(), 6);
         assert_eq!(body["username"], format!("s{STUDENT}"));
 
         let row = sync_account::Entity::find_by_id(STUDENT)

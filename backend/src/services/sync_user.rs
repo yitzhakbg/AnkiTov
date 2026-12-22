@@ -52,13 +52,16 @@ pub const DEFAULT_SYNC_USER_FILE: &str = "/var/lib/ankitov/sync/sync-users.env";
 
 /// Password alphabet: lowercase + digits without the look-alikes 0 o 1 i l.
 const PASSWORD_ALPHABET: &[u8] = b"23456789abcdefghjkmnpqrstuvwxyz";
-/// Four groups of four → 16 symbols ≈ 79 bits of entropy.
-const PASSWORD_GROUPS: usize = 4;
-const PASSWORD_GROUP_LEN: usize = 4;
+/// One group of six → 6 symbols ≈ 30 bits of entropy (owner ruling 2026-12-22:
+/// 16 chars was too long to type; 6 is sufficient for low-sensitivity student
+/// decks — see the S4 security summary for the accepted brute-force posture).
+const PASSWORD_GROUPS: usize = 1;
+const PASSWORD_GROUP_LEN: usize = 6;
 
-/// PBKDF2 rounds. The password is 79 random bits, so its strength does not
-/// come from the work factor; a modest count keeps the public `hostKey`
-/// endpoint (which runs one verification per login attempt) cheap to serve.
+/// PBKDF2 rounds. The password is only 6 random symbols (~30 bits), so the
+/// work factor is the main online-guessing cost: each `hostKey` login attempt
+/// runs one verification, so this count slows brute force at the public
+/// endpoint while staying cheap enough to serve.
 const PBKDF2_ROUNDS: u32 = 50_000;
 
 /// Resolve the file path from env (or default).
@@ -73,8 +76,7 @@ pub fn username_for(user_id: i64) -> String {
     format!("s{user_id}")
 }
 
-/// A fresh random password, shown as `xxxx-xxxx-xxxx-xxxx`. The dashes are
-/// part of the password (students copy it as displayed).
+/// A fresh random password, shown as `xxxxxx` (6 symbols, no dashes).
 pub fn generate_password() -> String {
     let mut rng = rand::thread_rng();
     let groups: Vec<String> = (0..PASSWORD_GROUPS)
@@ -268,13 +270,9 @@ mod tests {
     fn password_shape() {
         for _ in 0..50 {
             let pw = generate_password();
-            assert_eq!(pw.len(), 19, "{pw}");
-            let groups: Vec<&str> = pw.split('-').collect();
-            assert_eq!(groups.len(), 4, "{pw}");
-            for g in groups {
-                assert_eq!(g.len(), 4, "{pw}");
-                assert!(g.bytes().all(|b| PASSWORD_ALPHABET.contains(&b)), "{pw}");
-            }
+            assert_eq!(pw.len(), 6, "{pw}");
+            assert!(!pw.contains('-'), "{pw}");
+            assert!(pw.bytes().all(|b| PASSWORD_ALPHABET.contains(&b)), "{pw}");
         }
     }
 
@@ -285,14 +283,14 @@ mod tests {
 
     #[test]
     fn phc_verifies_with_pbkdf2() {
-        let phc = hash_password("abcd-efgh-jkmn-pqrs").unwrap();
+        let phc = hash_password("abc234").unwrap();
         assert!(phc.starts_with("$pbkdf2-sha256$"), "{phc}");
         let parsed = PasswordHash::new(&phc).unwrap();
         assert!(Pbkdf2
-            .verify_password(b"abcd-efgh-jkmn-pqrs", &parsed)
+            .verify_password(b"abc234", &parsed)
             .is_ok());
         assert!(Pbkdf2
-            .verify_password(b"abcd-efgh-jkmn-pqrt", &parsed)
+            .verify_password(b"abc235", &parsed)
             .is_err());
     }
 

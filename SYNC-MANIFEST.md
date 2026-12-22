@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 211abe25a35167db1a56719d1e649d2c0087bc26
-- exported at: 2026-12-22T10:40:52Z
+- monorepo ref: 5f27b9be3e77500b7f6ac5159ebef752f36a1d35
+- exported at: 2026-12-22T11:12:56Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -197,7 +197,7 @@ ea023fdc15d0091fa7bea8106516734ab93cdeca872f3226aba0b570b9fde260  backend/src/se
 4a711e6f92984f089a7155b3b258efaf82128ee8ce0c4934a13f58c21b46af9e  backend/src/services/settings.rs
 e88604c8113924ded4fb52039d194970c1e4f786b9f1eacb8e6874f039ad69b1  backend/src/services/student_import.rs
 4ce0acb2543ac838cd902c79f367570e0c9f31a85a6ad0a4a0bd57097d7d3b9a  backend/src/services/sync_status.rs
-06dc3c77bf6d9c38d57c91f59e0f97bc310152ff9021c4e705421d8647c304fb  backend/src/services/sync_user.rs
+59f6a69b273c8e46e03f02ba47ff53fcc3a04acaf14b3eaa36611126f0c5ddc0  backend/src/services/sync_user.rs
 ea71d668923d94ec0ab45e491475a3485d380edd859f4049129329845dd6b019  backend/src/services/telemetry_ingestor.rs
 922529f8895a2e33716372ea57fa7d98cead4c5a1677d8f5ff75e754122f15a8  backend/src/services/track_health.rs
 3074f3fcbf77e27bdd149a1629e0f99e0af3d3465a7dc75b228d5a3c880434ec  backend/tests/admin_bootstrap_test.rs
@@ -208,7 +208,7 @@ cf2951833526b757a32b6059f04421c710b10bde040aa0c4caa02f889afa56d5  backend/tests/
 9e82efead2e582990f2409f4d25f3a20ec2fc76dd38db2f557025109ad7430c4  backend/tests/chatbox_actions_test.rs
 4175b5d763bcc67f0f636d1d9bc6684ec957f70f3e06855402fcdc73e38513bc  backend/tests/chatbox_nl_scenarios_test.rs
 c93e6debc0c1c1c76e5069c3cdcccd5802de7573f87904d589ca18d493eee718  backend/tests/common/mod.rs
-3edf45474d2ed455da9563806abe319728939a79273797980e58c93273d2398d  backend/tests/continue_device_test.rs
+ec2414f62086f6b5830e1e57767d7e2abfbf6fc09f16e5dcb44abf5c72379bdc  backend/tests/continue_device_test.rs
 d39a101fd37531166aec45b36933cf312dbe6cbe577e5e2d9ba537d0e9de4bb3  backend/tests/dashboard_test.rs
 5c445407c5104b8054d94d3a488a67706d98d79e07955c8f64b2276235768ea4  backend/tests/decisions_client_smoke.rs
 b87a29ca622cae7c20a2edd53b6af50715c25896e8ca8943788199d2ec8e9145  backend/tests/drill_links_test.rs
