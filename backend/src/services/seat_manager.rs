@@ -74,6 +74,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -198,8 +199,15 @@ pub struct SeatSyncOutcome {
 
 /// How long a full seat may be idle before the reaper syncs it (once per idle
 /// period), well before any idle reap: progress reaches the sync server soon
-/// after the student stops, even while the seat stays up.
+/// after the student stops, even while the seat stays up. The reaper runs on
+/// every `start_seat` AND on the background [`SEAT_TICK`] — without the
+/// ticker an abandoned seat (tab closed, no successor start) never synced
+/// and never reaped (hetzner trial 2026-12-22).
 pub const SEAT_SYNC_IDLE: Duration = Duration::from_secs(120);
+/// T-327: period of the background reaper ticker ([`SeatManager::spawn_ticker`]).
+/// A student's progress reaches the sync server 120–150 s after their last
+/// activity.
+pub const SEAT_TICK: Duration = Duration::from_secs(30);
 /// Upper bound for one seat sync over the session-driver port.
 // Must exceed the add-on's worst case (30 s collection I/O + 30 s media wait).
 const SEAT_SYNC_TIMEOUT: Duration = Duration::from_secs(90);
@@ -308,6 +316,31 @@ impl SeatManager {
     /// the `classroom::set_router` OnceLock pattern).
     pub fn global() -> &'static Self {
         MANAGER.get_or_init(Self::from_env)
+    }
+
+    /// T-327: start the process-wide background reaper (once per process;
+    /// later calls are no-ops). Each [`SEAT_TICK`] it runs [`Self::tick`] on
+    /// the global manager — but only once that manager EXISTS: the ticker
+    /// never builds it, so a backend that never runs a seat never runs the
+    /// boot-time orphan reconcile early (that stays tied to the first seat
+    /// action, as before). Must be called inside the tokio runtime.
+    pub fn spawn_ticker() {
+        static STARTED: AtomicBool = AtomicBool::new(false);
+        if STARTED.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        tokio::spawn(run_ticker(SEAT_TICK, || MANAGER.get()));
+    }
+
+    /// One ticker pass: the reaper (idle pre-sync, idle reap, capacity
+    /// yield). An empty seat table is a no-op. Returns how many seats were
+    /// reaped.
+    pub async fn tick(&self) -> usize {
+        let empty = self.lock().is_empty();
+        if empty {
+            return 0;
+        }
+        self.reap_idle().await
     }
 
     fn from_env() -> Self {
@@ -1482,6 +1515,24 @@ fn effective_sync(preview: bool, launch: &SeatLaunch) -> Option<&SeatSync> {
     }
 }
 
+/// The ticker loop behind [`SeatManager::spawn_ticker`]. Passes never
+/// overlap (each awaits the previous; a slow pass delays, not stacks, the
+/// next), and a concurrent `start_seat` reaper cannot double-sync a seat:
+/// `sync_idle_seats` claims due seats under the lock first.
+async fn run_ticker<F>(period: Duration, manager: F)
+where
+    F: Fn() -> Option<&'static SeatManager> + Send + 'static,
+{
+    let mut every = tokio::time::interval(period);
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        every.tick().await;
+        if let Some(m) = manager() {
+            m.tick().await;
+        }
+    }
+}
+
 /// `POST /sync` on the seat's session-driver port (stream port + 500). Any
 /// transport error or non-JSON answer is a failed outcome, never a panic.
 async fn post_seat_sync(port: u16) -> SeatSyncOutcome {
@@ -2250,6 +2301,80 @@ mod tests {
             0,
             "one attempt per idle period: a failing seat is not retried every tick"
         );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// A fake session driver on 127.0.0.1: answers every request with a
+    /// sync success and counts them. Returns (seat stream port, counter).
+    async fn fake_driver() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let driver_port = listener.local_addr().unwrap().port();
+        assert!(driver_port > 500, "ephemeral port {driver_port}");
+        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = hits.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    return;
+                };
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                counted.fetch_add(1, Ordering::SeqCst);
+                let body = r#"{"ok": true, "action": "normal", "required": 0}"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+        (driver_port - 500, hits)
+    }
+
+    /// The hetzner-trial bug: an abandoned seat (no successor `start_seat`)
+    /// must still be synced — by the background ticker alone. An active seat
+    /// is left alone, and an empty table is a no-op.
+    #[tokio::test]
+    async fn ticker_syncs_an_abandoned_seat_without_any_start() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-ticker-test");
+        let mgr: &'static SeatManager = Box::leak(Box::new(test_manager(64, 2, 900, &tmp)));
+        assert_eq!(mgr.tick().await, 0, "empty table");
+        let (idle_port, idle_hits) = fake_driver().await;
+        let (busy_port, busy_hits) = fake_driver().await;
+        {
+            let mut seats = mgr.lock();
+            let mut idle = seat_record("left", idle_port, 300, 900);
+            idle.info.sync = true;
+            seats.insert("left".into(), idle);
+            let mut busy = seat_record("busy", busy_port, 5, 900);
+            busy.info.sync = true;
+            seats.insert("busy".into(), busy);
+        }
+        let ticker = tokio::spawn(run_ticker(Duration::from_millis(20), move || Some(mgr)));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while mgr.lock()["left"].synced_at.is_none() {
+            assert!(
+                Instant::now() < deadline,
+                "ticker never synced the abandoned seat"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        // Several more passes: still exactly one sync for the idle period,
+        // none for the active seat, and nothing reaped before its budget.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        ticker.abort();
+        assert_eq!(
+            idle_hits.load(Ordering::SeqCst),
+            1,
+            "one sync per idle period"
+        );
+        assert_eq!(
+            busy_hits.load(Ordering::SeqCst),
+            0,
+            "an active seat is not synced"
+        );
+        assert_eq!(mgr.lock().len(), 2, "no reap before the idle budget");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

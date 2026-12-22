@@ -4,6 +4,7 @@
 //! nextest runs each test in its own process, so `ANKITOV_SYNC_USER_FILE` /
 //! `ANKITOV_SYNC_ENC_KEY_FILE` cannot leak between tests.
 
+use serial_test::serial;
 use backend::models::entities::{sync_account, user};
 use backend::services::settings;
 use loco_rs::testing;
@@ -45,7 +46,13 @@ async fn seed(ctx: &loco_rs::app::AppContext) {
     }
 }
 
+/// Points the sync env at a fresh temp dir and resets the student's rotate
+/// limiter. Both are PROCESS-global, so every test in this file is
+/// `#[serial]`: in parallel, one test's env swap made another write its
+/// users file into a dropped temp dir (500 / NotFound), and serially the
+/// shared limiter leaked rotations from test to test (429).
 fn users_file() -> (tempfile::TempDir, std::path::PathBuf) {
+    backend::services::rate_limit::clear(&format!("me-sync-rotate:{STUDENT}"));
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sync-users.env");
     std::env::set_var("ANKITOV_SYNC_USER_FILE", &path);
@@ -69,6 +76,7 @@ async fn enable_sync(ctx: &loco_rs::app::AppContext) {
 }
 
 #[tokio::test]
+#[serial]
 async fn me_sync_requires_session() {
     let _f = users_file();
     testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
@@ -97,6 +105,7 @@ async fn me_sync_requires_session() {
 }
 
 #[tokio::test]
+#[serial]
 async fn me_sync_is_for_students_only() {
     let _f = users_file();
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
@@ -122,6 +131,7 @@ async fn me_sync_is_for_students_only() {
 }
 
 #[tokio::test]
+#[serial]
 async fn me_sync_disabled_without_sync_url() {
     let _f = users_file();
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
@@ -157,6 +167,7 @@ async fn me_sync_disabled_without_sync_url() {
 }
 
 #[tokio::test]
+#[serial]
 async fn me_sync_returns_url_and_username_not_password() {
     let _f = users_file();
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
@@ -193,6 +204,7 @@ async fn me_sync_returns_url_and_username_not_password() {
 }
 
 #[tokio::test]
+#[serial]
 async fn rotate_returns_password_and_reveal_returns_the_same_one() {
     let (_d, path) = users_file();
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
@@ -286,6 +298,7 @@ async fn rotate_returns_password_and_reveal_returns_the_same_one() {
 }
 
 #[tokio::test]
+#[serial]
 async fn reveal_before_any_password_is_conflict() {
     let _f = users_file();
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
@@ -330,6 +343,7 @@ async fn reveal_before_any_password_is_conflict() {
 }
 
 #[tokio::test]
+#[serial]
 async fn continue_page_is_csp_clean_and_ankiweb_free() {
     let _f = users_file();
     testing::request::request::<backend::App, _, _>(|server, _ctx| async move {
@@ -395,6 +409,7 @@ async fn continue_page_is_csp_clean_and_ankiweb_free() {
 }
 
 #[tokio::test]
+#[serial]
 async fn continue_page_rtl_for_he() {
     let _f = users_file();
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
@@ -412,6 +427,7 @@ async fn continue_page_rtl_for_he() {
 }
 
 #[tokio::test]
+#[serial]
 async fn rotate_is_rate_limited_per_student() {
     let _f = users_file();
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {

@@ -180,8 +180,11 @@ def test_open_and_close_round_trip_with_conflicts(server, tmp_path):
     _add(phone, "phone-1")
     assert seat_sync.sync_collection(phone, server, "close")["ok"]
     r = seat_sync.sync_collection(seat, server, "open")
-    assert r["ok"] and r["action"] in ("none", "normal"), r
+    assert r["ok"] and r["action"] == "normal", r  # changes came down
     assert _fronts(seat) == ["phone-1", "seat-1"]
+    # Nothing new on either side: an honest "none".
+    r = seat_sync.sync_collection(seat, server, "close")
+    assert r["ok"] and r["action"] == "none", r
 
     # Schema change on the seat (a pack import adding a field) → FULL_SYNC.
     # At session end the SEAT wins.

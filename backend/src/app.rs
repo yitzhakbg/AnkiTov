@@ -172,6 +172,10 @@ impl Hooks for App {
         use axum::routing::{get, post};
         use axum::Router;
 
+        // T-327: background seat reaper (idle pre-sync + idle reap). Server
+        // modes only — `after_routes` never runs for worker/task modes.
+        crate::services::seat_manager::SeatManager::spawn_ticker();
+
         // CORS: allow the Management Console GUI loaded from file:// or local dev.
         let cors = CorsLayer::new()
             .allow_origin(Any)

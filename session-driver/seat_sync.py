@@ -68,6 +68,14 @@ def config_from_env(environ=None):
     return cfg if all(cfg.values()) else None
 
 
+def _last_sync(col):
+    """The collection's last-sync stamp (`col.ls`), or None if unreadable."""
+    try:
+        return col.db.scalar("select ls from col")
+    except Exception:  # noqa: BLE001 — a label hint only, never fatal
+        return None
+
+
 def full_sync_direction(required, hint):
     """True = upload, False = download, None = no full sync needed.
 
@@ -107,6 +115,7 @@ def sync_collection(col, cfg, hint, before_full=None, after_full=None):
         auth = SyncAuth(
             hkey=cfg["hkey"], endpoint=cfg["endpoint"], io_timeout_secs=IO_TIMEOUT_SECS
         )
+        last_sync = _last_sync(col)
         out = col.sync_collection(auth, False)
         if out.new_endpoint:
             auth.endpoint = out.new_endpoint
@@ -114,7 +123,11 @@ def sync_collection(col, cfg, hint, before_full=None, after_full=None):
             print("[seat-sync] server says: %s" % out.server_message[:200], file=sys.stderr)
         required = int(out.required)
         upload = full_sync_direction(required, hint)
-        action = "normal" if required == NORMAL_SYNC else "none"
+        # A completed normal sync comes back as NO_CHANGES, so `required`
+        # alone cannot tell "exchanged changes" from "nothing to do": the
+        # collection's last-sync stamp (`col.ls`) moves only when a sync ran.
+        moved = last_sync is not None and _last_sync(col) not in (None, last_sync)
+        action = "normal" if required == NORMAL_SYNC or moved else "none"
         if upload is not None:
             (before_full or (lambda: None))()
             col.close_for_full_sync()
