@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import html
 import re
 import sys
 from pathlib import Path
@@ -55,6 +56,10 @@ OUT_RATE = 22050                   # spec: 22 kHz mono mp3
 #              («term» in he bagrut fronts, "term" in ela fronts)
 #   type_in -> None (no audio; see module docstring)
 _BARE_TERM_RE = re.compile(r"^[A-Za-z][A-Za-z'’ -]*$")
+# 2026-12-22 (neuroanatomy-terms owner deck): the card's illustration rides
+# the front as an <img> tag — strip tags before term extraction so the spoken
+# term is the text around it.
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
 _QUOTED_RE = re.compile(r'[«"]([^»"]+)[»"]')
 _CLOZE_RE = re.compile(r"\{\{c1::(.*?)\}\}")
 # POS annotations ride inside the extracted term («fly (v)», "kind (n)") —
@@ -80,6 +85,15 @@ def term_for_audio(row: dict) -> str | None:
         return _speakable(m.group(1))
     if nt == "basic":
         front = row["front"].strip()
+        # HTML-augmented front (illustration tag): the term is the text around
+        # the tag. Entities are decoded and a bare & is spoken as "and" so TTS
+        # never says "amp".
+        if _HTML_TAG_RE.search(front):
+            text = re.sub(r"\s+", " ", _HTML_TAG_RE.sub(" ", front)).strip()
+            if not text:
+                raise ValueError(f"{row['concept_id']}: HTML-only basic front {front!r}")
+            spoken = re.sub(r"\s+", " ", html.unescape(text).replace("&", " and "))
+            return _speakable(spoken)
         if _BARE_TERM_RE.match(front):
             return _speakable(front)
         m = _QUOTED_RE.search(front)

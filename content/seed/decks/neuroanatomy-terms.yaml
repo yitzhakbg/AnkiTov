@@ -1,0 +1,21 @@
+slug: neuroanatomy-terms
+subject_tag: subject::neuroanatomy
+title:
+  he: 'AnkiTov — מושגים בנוירואנטומיה'
+  en: 'AnkiTov — Neuroanatomy Concepts'
+deck_id:
+  he: 1699412247037
+description:
+  he: 'מונחי ליבה באנטומיה של העצב המרכזי — מכשיר קשיח לתלמידי ביולוגיה/רפואה ולמתעניינים. כל כרטיס: המונח באנגלית (עם הגיית מקור), ההגדרה בעברית, ההגדרה באנגלית, איור ושמע. SRS works.'
+  en: 'Core terminology of the human nervous system — a hard reference for biology/medical students and enthusiasts. Every card: the English term (with source audio), the Hebrew definition, the English definition, an illustration, and audio. SRS works.'
+expected_census:
+  basic: 151
+  cloze: 0
+  type_in: 0
+
+# T-236: English pronunciation TTS — term audio bundled into the package
+audio: english-pronunciation
+
+# Owner-uploaded source deck (2026-12-22): "מושגים בנוירואנטומיה" — 151 concepts,
+# EN term + EN/HE definitions + illustration + EN term audio per card. Images ride
+# in the front field; the compiler collects <img src> refs into the package media.

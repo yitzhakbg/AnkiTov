@@ -729,6 +729,12 @@ def build_deck(csv_path: Path, slug: str, locale: str, cfg: dict) -> tuple:
             # type_in Back is the typed answer ({{type:Back}}): it must stay plain text.
             fields = [ltr_lines(f) if not (nt == "type_in" and i == 1) else f
                       for i, f in enumerate(fields)]
+        # 2026-12-22 (neuroanatomy-terms): illustrations ride the fields as
+        # <img src="...">; the referenced files must ship inside the package
+        # media map, so collect them next to the audio cache names.
+        for f in fields:
+            for src in re.findall(r'<img[^>]+src="([^"]+)"', f, re.I):
+                media.add(src)
         note = genanki.Note(
             model=models[nt],
             fields=fields,
@@ -752,14 +758,15 @@ def build_deck(csv_path: Path, slug: str, locale: str, cfg: dict) -> tuple:
     out = PACKAGES_DIR / f"{slug}-{locale}.apkg"
     out.parent.mkdir(parents=True, exist_ok=True)
     pkg = genanki.Package(deck)
-    if audio:
+    if media:
         paths = []
         for name in sorted(media):
             p = MEDIA_DIR / name
             if not p.is_file() or p.stat().st_size == 0:
                 raise SourceError(
-                    f"{slug}/{locale}: audio cache missing {name} — run "
-                    "content/seed/tools/tts_english.py first")
+                    f"{slug}/{locale}: media cache missing {name} — audio: run "
+                    "content/seed/tools/tts_english.py; images: place the file "
+                    "under content/seed/media/")
             paths.append(str(p))
         pkg.media_files = paths
     pkg.write_to_file(str(out))

@@ -405,6 +405,22 @@
     },
     {
       "locale": "he",
+      "slug": "neuroanatomy-terms",
+      "file": "packages/neuroanatomy-terms-he.apkg",
+      "title": "AnkiTov — מושגים בנוירואנטומיה",
+      "card_count": 151,
+      "note_type_census": {
+        "basic": 151,
+        "cloze": 0,
+        "type_in": 0
+      },
+      "sha256": "55a3ed2532e03d9f74047e6397d9b25c47bb0de78c1106e05a6139fdff9ebf1b",
+      "rtl": true,
+      "rules_version": 1,
+      "audio": "english-pronunciation"
+    },
+    {
+      "locale": "he",
       "slug": "psychometric-prep",
       "file": "packages/psychometric-prep-he.apkg",
       "title": "AnkiTov — הכנה לפסיכומטרי: מבנה, מילולי וכמותי",
@@ -539,5 +555,5 @@
       "rules_version": 1
     }
   ],
-  "generated_at": "2026-12-11T05:31:55Z"
+  "generated_at": "2026-12-22T20:44:48Z"
 }
