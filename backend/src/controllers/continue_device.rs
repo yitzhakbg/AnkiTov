@@ -8,13 +8,21 @@
 //!   all copy and behavior live in `/continue/continue.js` (CSP: no inline
 //!   script, no `on*` handlers). `lang`/`dir` come from `app_settings.locale`.
 //! - `GET /api/v1/me/sync` — the signed-in student's server URL + sync
-//!   username (never a password). Creates the account lazily, so students
+//!   username and whether a password has been made (`password_set`). Never
+//!   includes the password itself. Creates the account lazily, so students
 //!   enrolled before T-327 get one on first visit. `enabled: false` until the
 //!   school sets `app_settings.sync_url` — the formerly dead store made real.
 //! - `POST /api/v1/me/sync/password` — issue a new password and return it
-//!   exactly once (`Cache-Control: no-store`). Only its PBKDF2 hash is kept.
+//!   (`Cache-Control: no-store`). The password is stored AES-256-GCM
+//!   encrypted (`sync_accounts.password_enc`, key in a 0600 file outside the
+//!   DB) so the student can see or copy it again; the sync server only ever
+//!   gets its PBKDF2 hash.
+//! - `GET /api/v1/me/sync/password` — show the current password again to the
+//!   signed-in student (`Cache-Control: no-store`), so a lost password is
+//!   not a lockout and a 16-symbol password never has to be memorised or
+//!   typed twice. `409 {"status":"no_password"}` when none was made yet.
 //!
-//! Both API routes need a session (Bearer or the HttpOnly cookie, with the
+//! All API routes need a session (Bearer or the HttpOnly cookie, with the
 //! cookie's CSRF origin check) — see `middleware::auth::is_self_service_path`
 //! — and are for `student` accounts only.
 //!
@@ -37,7 +45,10 @@ const ROTATE_WINDOW: std::time::Duration = std::time::Duration::from_secs(3600);
 pub fn routes() -> Routes {
     Routes::new()
         .add("/me/sync", get(me_sync))
-        .add("/me/sync/password", post(rotate_password))
+        .add(
+            "/me/sync/password",
+            get(reveal_password).post(rotate_password),
+        )
 }
 
 async fn sync_url(db: &DatabaseConnection) -> Result<Option<String>> {
@@ -85,14 +96,14 @@ pub async fn me_sync(
             "enabled": true,
             "sync_url": url,
             "username": account.username,
-            "password_set": account.revealed_at.is_some(),
+            "password_set": account.password_enc.is_some(),
             "last_sync": sync_status::last_sync_for(&account.username),
         }),
     ))
 }
 
-/// `POST /api/v1/me/sync/password` — the only place a plaintext password
-/// ever leaves the server, once.
+/// `POST /api/v1/me/sync/password` — issue a new password (the old one and
+/// its hkey stop working once the sync server reloads the users file).
 pub async fn rotate_password(
     Extension(user): Extension<AuthUser>,
     State(ctx): State<AppContext>,
@@ -122,6 +133,40 @@ pub async fn rotate_password(
         .await
         .map_err(sync_error)?;
     tracing::info!("me/sync: user {} generated a new sync password", user.id);
+    Ok(json_no_store(
+        StatusCode::OK,
+        serde_json::json!({
+            "sync_url": url,
+            "username": account.username,
+            "password": password,
+        }),
+    ))
+}
+
+/// `GET /api/v1/me/sync/password` — show the current password again to the
+/// signed-in student (`Cache-Control: no-store`). Read-only on the sync
+/// server: no rotation, no users-file rewrite, no server restart.
+pub async fn reveal_password(
+    Extension(user): Extension<AuthUser>,
+    State(ctx): State<AppContext>,
+) -> Result<Response> {
+    ensure_role(&user, &["student"])?;
+    let Some(url) = sync_url(&ctx.db).await? else {
+        return Ok(json_no_store(
+            StatusCode::CONFLICT,
+            serde_json::json!({ "status": "sync_not_configured" }),
+        ));
+    };
+    let Some((account, password)) = sync_user::reveal_password(&ctx.db, user.id)
+        .await
+        .map_err(sync_error)?
+    else {
+        return Ok(json_no_store(
+            StatusCode::CONFLICT,
+            serde_json::json!({ "status": "no_password" }),
+        ));
+    };
+    tracing::info!("me/sync: user {} viewed their sync password", user.id);
     Ok(json_no_store(
         StatusCode::OK,
         serde_json::json!({
@@ -228,6 +273,7 @@ const PAGE_TEMPLATE: &str = r#"<!DOCTYPE html>
   }
   button.wide { width: 100%; }
   button.ghost { background: #eef4f0; color: #1d2b24; }
+  .stack { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.6rem; }
   button:disabled { opacity: 0.6; cursor: default; }
   .row { display: flex; gap: 0.5rem; align-items: stretch; margin-bottom: 0.6rem; }
   .mono {
@@ -278,8 +324,13 @@ const PAGE_TEMPLATE: &str = r#"<!DOCTYPE html>
     <span class="label" data-k="password"></span>
     <p class="muted" id="pw-state"></p>
     <div class="row" id="pw-row" hidden><div class="mono" id="v-pw"></div><button type="button" class="ghost" data-copy="v-pw" data-k="copy"></button></div>
-    <p class="hint" id="pw-once" data-k="pwOnce" hidden></p>
-    <button type="button" class="wide" id="pw-btn"></button>
+    <p class="hint" id="pw-hint" data-k="pwHint" hidden></p>
+    <div class="stack">
+      <button type="button" class="wide ghost" id="pw-show" data-k="pwShow" hidden></button>
+      <button type="button" class="wide ghost" id="copy-all" data-k="copyAll" hidden></button>
+      <button type="button" class="wide" id="pw-btn"></button>
+    </div>
+    <p class="muted" id="copy-note" hidden></p>
     <p class="error" id="pw-err" hidden></p>
 
     <h2 data-k="setup"></h2>

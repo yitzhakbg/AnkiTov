@@ -18,7 +18,7 @@
 //! | Rule | Enforcement |
 //! |------|-------------|
 //! | Username is stable | `s<user_id>`, written once in [`ensure_account`], never re-derived (the server's data folder is keyed by it) |
-//! | No plaintext at rest | only the PHC hash is stored; the password is returned once by [`rotate_password`] |
+//! | Re-viewable, never plaintext at rest | the PHC hash feeds the sync server; the password itself is stored AES-256-GCM encrypted (`password_enc`, key in a 0600 file outside the DB) so `/continue` can show/copy it again ([`reveal_password`]) |
 //! | Seats never need the password | `hkey` = `hex(sha1("{username}:{password_phc}"))`, exactly what upstream derives (`rslib/src/sync/http_server/mod.rs::derive_hkey`) |
 //! | File is 0600 and written atomically | temp file + rename; unchanged content is not rewritten (no spurious server restart) |
 //! | Never a write to an Anki collection | this module touches the DB row and the credential file only |
@@ -52,17 +52,28 @@ pub const DEFAULT_SYNC_USER_FILE: &str = "/var/lib/ankitov/sync/sync-users.env";
 
 /// Password alphabet: lowercase + digits without the look-alikes 0 o 1 i l.
 const PASSWORD_ALPHABET: &[u8] = b"23456789abcdefghjkmnpqrstuvwxyz";
-/// One group of six → 6 symbols ≈ 30 bits of entropy (owner ruling 2026-12-22:
-/// 16 chars was too long to type; 6 is sufficient for low-sensitivity student
-/// decks — see the S4 security summary for the accepted brute-force posture).
-const PASSWORD_GROUPS: usize = 1;
-const PASSWORD_GROUP_LEN: usize = 6;
+/// Four groups of four → 16 symbols ≈ 79 bits of entropy, shown as
+/// `xxxx-xxxx-xxxx-xxxx` (owner ruling 2026-12-22: 16 chars for brute-force
+/// posture against the public sync endpoint — the copy-first UX and the
+/// re-viewable password remove the typing/memory burden that a short
+/// password was meant to solve).
+const PASSWORD_GROUPS: usize = 4;
+const PASSWORD_GROUP_LEN: usize = 4;
 
-/// PBKDF2 rounds. The password is only 6 random symbols (~30 bits), so the
-/// work factor is the main online-guessing cost: each `hostKey` login attempt
-/// runs one verification, so this count slows brute force at the public
-/// endpoint while staying cheap enough to serve.
+/// PBKDF2 rounds. Each `hostKey` login attempt runs one verification; the
+/// upstream server has no rate limit, so this count is the online-guessing
+/// cost on top of the 79-bit password.
 const PBKDF2_ROUNDS: u32 = 50_000;
+
+/// Default path of the at-rest password encryption key: 32 random bytes as
+/// hex, mode 0600, beside the users file and outside the database, so a copy
+/// of the DB alone does not reveal passwords. Overridable with
+/// `ANKITOV_SYNC_ENC_KEY_FILE`; `ANKITOV_SYNC_ENC_KEY` (64 hex chars) takes
+/// precedence when set.
+pub const DEFAULT_SYNC_ENC_KEY_FILE: &str = "/var/lib/ankitov/sync/password-enc.key";
+
+/// Prefix of an encrypted `password_enc` value.
+const ENC_PREFIX: &str = "v1:";
 
 /// Resolve the file path from env (or default).
 pub fn sync_user_file() -> std::path::PathBuf {
@@ -76,7 +87,8 @@ pub fn username_for(user_id: i64) -> String {
     format!("s{user_id}")
 }
 
-/// A fresh random password, shown as `xxxxxx` (6 symbols, no dashes).
+/// A fresh random password, shown as `xxxx-xxxx-xxxx-xxxx` (16 symbols in
+/// four groups of four).
 pub fn generate_password() -> String {
     let mut rng = rand::thread_rng();
     let groups: Vec<String> = (0..PASSWORD_GROUPS)
@@ -111,6 +123,138 @@ pub fn derive_hkey(username: &str, password_phc: &str) -> String {
     hex::encode(h.finalize())
 }
 
+fn enc_key_file() -> std::path::PathBuf {
+    std::env::var("ANKITOV_SYNC_ENC_KEY_FILE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from(DEFAULT_SYNC_ENC_KEY_FILE))
+}
+
+fn parse_key_hex(s: &str) -> Result<[u8; 32], SyncUserError> {
+    let bytes = hex::decode(s.trim())
+        .map_err(|e| SyncUserError::Other(format!("sync encryption key is not hex: {e}")))?;
+    let len = bytes.len();
+    bytes
+        .try_into()
+        .map_err(|_| SyncUserError::Other(format!("sync encryption key must be 32 bytes, got {len}")))
+}
+
+/// The at-rest encryption key: `ANKITOV_SYNC_ENC_KEY` (64 hex chars) when
+/// set, else the key file. The file is created with 32 fresh random bytes
+/// (mode 0600, exclusive create so a racing process reads the same key) on
+/// first use.
+pub fn encryption_key() -> Result<[u8; 32], SyncUserError> {
+    if let Ok(v) = std::env::var("ANKITOV_SYNC_ENC_KEY") {
+        if !v.trim().is_empty() {
+            return parse_key_hex(&v);
+        }
+    }
+    let path = enc_key_file();
+    if let Ok(existing) = std::fs::read_to_string(&path) {
+        return parse_key_hex(&existing);
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(SyncUserError::Io)?;
+    }
+    let mut key = [0u8; 32];
+    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut key);
+    let content = format!("{}\n", hex::encode(key));
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    match opts.open(&path) {
+        Ok(mut f) => {
+            use std::io::Write;
+            f.write_all(content.as_bytes()).map_err(SyncUserError::Io)?;
+            f.sync_all().map_err(SyncUserError::Io)?;
+            Ok(key)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let existing = std::fs::read_to_string(&path).map_err(SyncUserError::Io)?;
+            parse_key_hex(&existing)
+        }
+        Err(e) => Err(SyncUserError::Io(e)),
+    }
+}
+
+fn enc_aad(user_id: i64) -> String {
+    format!("ankitov-sync-password:v1:{user_id}")
+}
+
+fn aead_key(key: &[u8; 32]) -> Result<ring::aead::LessSafeKey, SyncUserError> {
+    let unbound = ring::aead::UnboundKey::new(&ring::aead::AES_256_GCM, key)
+        .map_err(|_| SyncUserError::Other("invalid sync encryption key".into()))?;
+    Ok(ring::aead::LessSafeKey::new(unbound))
+}
+
+/// Encrypt `password` for `user_id` with AES-256-GCM under `key`, bound to
+/// the student (AAD) so a ciphertext cannot be moved to another row.
+/// Output: `v1:<hex(nonce || ciphertext+tag)>`.
+pub fn encrypt_password_with_key(
+    key: &[u8; 32],
+    user_id: i64,
+    password: &str,
+) -> Result<String, SyncUserError> {
+    use ring::aead::{Aad, Nonce, NONCE_LEN};
+    let mut nonce_bytes = [0u8; NONCE_LEN];
+    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut nonce_bytes);
+    let nonce = Nonce::assume_unique_for_key(nonce_bytes);
+    let aad = enc_aad(user_id);
+    let mut in_out = password.as_bytes().to_vec();
+    aead_key(key)?
+        .seal_in_place_append_tag(nonce, Aad::from(aad.as_bytes()), &mut in_out)
+        .map_err(|_| SyncUserError::Other("sync password encryption failed".into()))?;
+    let mut out = Vec::with_capacity(NONCE_LEN + in_out.len());
+    out.extend_from_slice(&nonce_bytes);
+    out.extend_from_slice(&in_out);
+    Ok(format!("{ENC_PREFIX}{}", hex::encode(out)))
+}
+
+/// Inverse of [`encrypt_password_with_key`]; fails on a wrong key, another
+/// student's id, or a tampered value.
+pub fn decrypt_password_with_key(
+    key: &[u8; 32],
+    user_id: i64,
+    enc: &str,
+) -> Result<String, SyncUserError> {
+    use ring::aead::{Aad, Nonce, NONCE_LEN};
+    let body = enc
+        .strip_prefix(ENC_PREFIX)
+        .ok_or_else(|| SyncUserError::Other("unknown sync password encoding".into()))?;
+    let raw = hex::decode(body)
+        .map_err(|e| SyncUserError::Other(format!("sync password encoding is not hex: {e}")))?;
+    if raw.len() < NONCE_LEN + 16 {
+        return Err(SyncUserError::Other("sync password ciphertext too short".into()));
+    }
+    let (nonce_bytes, ct) = raw.split_at(NONCE_LEN);
+    let nonce_arr: [u8; NONCE_LEN] = nonce_bytes
+        .try_into()
+        .map_err(|_| SyncUserError::Other("bad nonce".into()))?;
+    let nonce = Nonce::assume_unique_for_key(nonce_arr);
+    let aad = enc_aad(user_id);
+    let mut in_out = ct.to_vec();
+    let plain = aead_key(key)?
+        .open_in_place(nonce, Aad::from(aad.as_bytes()), &mut in_out)
+        .map_err(|_| {
+            SyncUserError::Other("sync password decryption failed (wrong key or tampered data)".into())
+        })?;
+    String::from_utf8(plain.to_vec())
+        .map_err(|_| SyncUserError::Other("sync password is not valid UTF-8".into()))
+}
+
+/// Encrypt under the deployment key (env or key file).
+pub fn encrypt_password(user_id: i64, password: &str) -> Result<String, SyncUserError> {
+    encrypt_password_with_key(&encryption_key()?, user_id, password)
+}
+
+/// Decrypt under the deployment key (env or key file).
+pub fn decrypt_password(user_id: i64, enc: &str) -> Result<String, SyncUserError> {
+    decrypt_password_with_key(&encryption_key()?, user_id, enc)
+}
+
 async fn hash_blocking(password: String) -> Result<String, SyncUserError> {
     tokio::task::spawn_blocking(move || hash_password(&password))
         .await
@@ -137,6 +281,7 @@ pub async fn ensure_account(
         username: Set(username.clone()),
         hkey: Set(derive_hkey(&username, &phc)),
         password_phc: Set(phc),
+        password_enc: Set(None),
         created_at: Set(now),
         rotated_at: Set(now),
         revealed_at: Set(None),
@@ -155,8 +300,9 @@ pub async fn ensure_account(
 }
 
 /// Issue a new password for `user_id` (creating the account if needed) and
-/// return it in plaintext exactly once. The old password and hkey stop
-/// working when the server reloads the users file.
+/// return it in plaintext. The old password and hkey stop working when the
+/// server reloads the users file. The new password is kept encrypted
+/// (`password_enc`) so [`reveal_password`] can show it again later.
 pub async fn rotate_password(
     db: &DatabaseConnection,
     user_id: i64,
@@ -164,15 +310,38 @@ pub async fn rotate_password(
     let account = ensure_account(db, user_id).await?;
     let password = generate_password();
     let phc = hash_blocking(password.clone()).await?;
+    let password_enc = encrypt_password(user_id, &password)?;
     let now = chrono::Utc::now().timestamp();
     let mut active: sync_account::ActiveModel = account.clone().into();
     active.hkey = Set(derive_hkey(&account.username, &phc));
     active.password_phc = Set(phc);
+    active.password_enc = Set(Some(password_enc));
     active.rotated_at = Set(now);
     active.revealed_at = Set(Some(now));
     let model = active.update(db).await?;
     regenerate_users_file(db).await?;
     Ok((model, password))
+}
+
+/// Show the current password again to the signed-in student: decrypts
+/// `password_enc` (that is why it is stored at all) and bumps `revealed_at`.
+/// `Ok(None)` when there is no stored password yet (never generated, or an
+/// account from before `password_enc` existed — the student makes a new one).
+pub async fn reveal_password(
+    db: &DatabaseConnection,
+    user_id: i64,
+) -> Result<Option<(sync_account::Model, String)>, SyncUserError> {
+    let Some(account) = sync_account::Entity::find_by_id(user_id).one(db).await? else {
+        return Ok(None);
+    };
+    let Some(enc) = account.password_enc.clone() else {
+        return Ok(None);
+    };
+    let password = decrypt_password(user_id, &enc)?;
+    let mut active: sync_account::ActiveModel = account.into();
+    active.revealed_at = Set(Some(chrono::Utc::now().timestamp()));
+    let model = active.update(db).await?;
+    Ok(Some((model, password)))
 }
 
 /// Rewrite the users file from every `sync_accounts` row (sorted by
@@ -270,9 +439,58 @@ mod tests {
     fn password_shape() {
         for _ in 0..50 {
             let pw = generate_password();
-            assert_eq!(pw.len(), 6, "{pw}");
-            assert!(!pw.contains('-'), "{pw}");
-            assert!(pw.bytes().all(|b| PASSWORD_ALPHABET.contains(&b)), "{pw}");
+            assert_eq!(pw.len(), 19, "{pw}");
+            let groups: Vec<&str> = pw.split('-').collect();
+            assert_eq!(groups.len(), 4, "{pw}");
+            assert!(groups.iter().all(|g| g.len() == 4), "{pw}");
+            assert!(
+                pw.bytes().all(|b| b == b'-' || PASSWORD_ALPHABET.contains(&b)),
+                "{pw}"
+            );
+        }
+    }
+
+    #[test]
+    fn password_encryption_roundtrip_and_tamper() {
+        let key = [7u8; 32];
+        let pw = "abcd-efgh-jkmn-pqrs";
+        let enc = encrypt_password_with_key(&key, 7, pw).unwrap();
+        assert!(enc.starts_with("v1:"), "{enc}");
+        assert!(!enc.contains("abcd"), "ciphertext must not leak the password");
+        assert_eq!(decrypt_password_with_key(&key, 7, &enc).unwrap(), pw);
+        assert_ne!(
+            enc,
+            encrypt_password_with_key(&key, 7, pw).unwrap(),
+            "fresh nonce every time"
+        );
+        assert!(
+            decrypt_password_with_key(&key, 8, &enc).is_err(),
+            "bound to the student id (AAD)"
+        );
+        assert!(decrypt_password_with_key(&[8u8; 32], 7, &enc).is_err());
+        let mut bad = enc.clone();
+        let last = bad.pop().unwrap();
+        bad.push(if last == '0' { '1' } else { '0' });
+        assert!(decrypt_password_with_key(&key, 7, &bad).is_err());
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn enc_key_file_is_created_once_and_0600() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sync").join("password-enc.key");
+        std::env::remove_var("ANKITOV_SYNC_ENC_KEY");
+        std::env::set_var("ANKITOV_SYNC_ENC_KEY_FILE", &path);
+        let k1 = encryption_key().unwrap();
+        let k2 = encryption_key().unwrap();
+        std::env::remove_var("ANKITOV_SYNC_ENC_KEY_FILE");
+        assert_eq!(k1, k2, "same key on second read");
+        assert_ne!(k1, [0u8; 32]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
         }
     }
 
@@ -283,14 +501,14 @@ mod tests {
 
     #[test]
     fn phc_verifies_with_pbkdf2() {
-        let phc = hash_password("abc234").unwrap();
+        let phc = hash_password("abcd-efgh-jkmn-pqrs").unwrap();
         assert!(phc.starts_with("$pbkdf2-sha256$"), "{phc}");
         let parsed = PasswordHash::new(&phc).unwrap();
         assert!(Pbkdf2
-            .verify_password(b"abc234", &parsed)
+            .verify_password(b"abcd-efgh-jkmn-pqrs", &parsed)
             .is_ok());
         assert!(Pbkdf2
-            .verify_password(b"abc235", &parsed)
+            .verify_password(b"abcd-efgh-jkmn-pqrt", &parsed)
             .is_err());
     }
 

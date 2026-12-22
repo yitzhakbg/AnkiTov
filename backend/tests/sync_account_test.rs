@@ -42,6 +42,11 @@ fn users_file() -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sync").join("sync-users.env");
     std::env::set_var("ANKITOV_SYNC_USER_FILE", &path);
+    std::env::remove_var("ANKITOV_SYNC_ENC_KEY");
+    std::env::set_var(
+        "ANKITOV_SYNC_ENC_KEY_FILE",
+        dir.path().join("sync").join("password-enc.key"),
+    );
     (dir, path)
 }
 
@@ -58,6 +63,10 @@ async fn ensure_is_idempotent() {
         assert_eq!(a, b, "second ensure must not rotate");
         assert_eq!(a.username, "s7");
         assert_eq!(a.revealed_at, None, "an ensured password was never shown");
+        assert!(
+            a.password_enc.is_none(),
+            "an ensured password was never shown, so nothing is stored for reveal"
+        );
         assert_eq!(bytes1, bytes2);
         assert_eq!(
             String::from_utf8(bytes1).unwrap(),
@@ -101,6 +110,13 @@ async fn rotate_returns_working_password_and_changes_hkey() {
         assert_ne!(after.hkey, before.hkey);
         assert_ne!(after.password_phc, before.password_phc);
         assert!(after.revealed_at.is_some());
+        let enc = after.password_enc.as_deref().expect("encrypted at rest");
+        assert!(enc.starts_with("v1:") && !enc.contains(&password));
+        assert_eq!(
+            sync_user::reveal_password(&ctx.db, 7).await.unwrap().unwrap().1,
+            password,
+            "the stored ciphertext decrypts to the issued password"
+        );
         let phc = PasswordHash::new(&after.password_phc).unwrap();
         assert!(Pbkdf2.verify_password(password.as_bytes(), &phc).is_ok());
 

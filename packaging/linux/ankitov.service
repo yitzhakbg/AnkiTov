@@ -20,6 +20,7 @@ Environment=ANKITOV_SEED_DIR=/opt/ankitov/content/seed
 # the user list the backend writes, the collections it stats for status, and
 # the loopback URL seats and the health probe use.
 Environment=ANKITOV_SYNC_USER_FILE=/var/lib/ankitov/sync/sync-users.env
+Environment=ANKITOV_SYNC_ENC_KEY_FILE=/var/lib/ankitov/sync/password-enc.key
 Environment=ANKITOV_SYNC_BASE=/var/lib/ankitov-sync
 Environment=ANKITOV_SYNC_INTERNAL_URL=http://127.0.0.1:27701/
 EnvironmentFile=-/etc/ankitov/ankitov.env

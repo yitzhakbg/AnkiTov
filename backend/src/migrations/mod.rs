@@ -53,6 +53,7 @@ mod m20261209_add_deck_imported_package;
 mod m20261221_add_class_join_settings;
 mod m20261221_create_class_join_requests;
 mod m20261221_create_sync_accounts;
+mod m20261222_add_sync_password_enc;
 pub use m20261015_create_app_settings::Migration as CreateAppSettings;
 pub use m20261115_create_schedule_overrides::Migration as CreateScheduleOverrides;
 pub use m20261124_create_drill_links::Migration as CreateDrillLinks;
@@ -87,6 +88,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261221_add_class_join_settings::Migration),
             Box::new(m20261221_create_class_join_requests::Migration),
             Box::new(m20261221_create_sync_accounts::Migration),
+            Box::new(m20261222_add_sync_password_enc::Migration),
         ]
     }
 }

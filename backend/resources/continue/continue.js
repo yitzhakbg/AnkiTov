@@ -1,7 +1,9 @@
 // "Continue on your own device" (T-327). Served as /continue/continue.js —
 // the page has no inline script (CSP). Every string comes from COPY and is
 // written with textContent only. The password is held in this page's memory
-// just long enough to show it; nothing is written to web storage.
+// only; nothing is written to web storage. It is shown again on request
+// (GET /api/v1/me/sync/password) and copied to the clipboard automatically
+// when revealed, so a long password never has to be typed or memorised.
 (function () {
   "use strict";
 
@@ -23,10 +25,15 @@
       username: "Sync username",
       password: "Sync password",
       pwNone: "You don't have a sync password yet.",
-      pwSet: "You already made a sync password. If you lost it, make a new one.",
+      pwSet: "You already made a sync password. You can show it again here, or make a new one.",
       pwMake: "Create my sync password",
       pwNew: "Make a new password",
-      pwOnce: "Copy it or write it down now — it is shown only once. A new password signs your other devices out until you type it there.",
+      pwHint: "Your password is saved for you — you can show it again on this page whenever you're signed in. A new password signs your other devices out until you type it there.",
+      pwShow: "Show my password",
+      copyAll: "Copy sign-in details",
+      copiedAll: "Sign-in details copied",
+      pwCopied: "Password copied to the clipboard.",
+      pwCopyManually: "Tap Copy to copy the password.",
       confirmNew: "Make a new password? Your other devices will need the new one.",
       copy: "Copy",
       copied: "Copied",
@@ -76,10 +83,15 @@
       username: "שם משתמש לסנכרון",
       password: "סיסמת סנכרון",
       pwNone: "עדיין אין לך סיסמת סנכרון.",
-      pwSet: "כבר יצרת סיסמת סנכרון. אם היא אבדה, אפשר ליצור חדשה.",
+      pwSet: "כבר יצרת סיסמת סנכרון. אפשר להציג אותה כאן שוב, או ליצור חדשה.",
       pwMake: "יצירת סיסמת סנכרון",
       pwNew: "יצירת סיסמה חדשה",
-      pwOnce: "העתיקו או רשמו אותה עכשיו — היא מוצגת פעם אחת בלבד. סיסמה חדשה מנתקת את המכשירים האחרים עד שתקלידו אותה בהם.",
+      pwHint: "הסיסמה נשמרת בשבילך — אפשר להציג אותה שוב בדף הזה בכל פעם שאתם מחוברים. סיסמה חדשה מנתקת את המכשירים האחרים עד שתקלידו אותה בהם.",
+      pwShow: "הצגת הסיסמה שלי",
+      copyAll: "העתקת פרטי ההתחברות",
+      copiedAll: "פרטי ההתחברות הועתקו",
+      pwCopied: "הסיסמה הועתקה ללוח.",
+      pwCopyManually: "הקישו על העתקה כדי להעתיק את הסיסמה.",
       confirmNew: "ליצור סיסמה חדשה? המכשירים האחרים יצטרכו את הסיסמה החדשה.",
       copy: "העתקה",
       copied: "הועתק",
@@ -129,10 +141,15 @@
       username: "اسم مستخدم المزامنة",
       password: "كلمة مرور المزامنة",
       pwNone: "ليست لديك كلمة مرور للمزامنة بعد.",
-      pwSet: "أنشأت كلمة مرور للمزامنة من قبل. إذا فقدتها، أنشئ كلمة جديدة.",
+      pwSet: "أنشأت كلمة مرور للمزامنة من قبل. يمكنك عرضها هنا مجددًا، أو إنشاء كلمة جديدة.",
       pwMake: "إنشاء كلمة مرور المزامنة",
       pwNew: "إنشاء كلمة مرور جديدة",
-      pwOnce: "انسخها أو اكتبها الآن — تظهر مرة واحدة فقط. كلمة المرور الجديدة تُخرج أجهزتك الأخرى حتى تكتبها فيها.",
+      pwHint: "كلمة المرور محفوظة لك — يمكنك عرضها مجددًا في هذه الصفحة متى سجّلت الدخول. كلمة المرور الجديدة تُخرج أجهزتك الأخرى حتى تكتبها فيها.",
+      pwShow: "عرض كلمة المرور",
+      copyAll: "نسخ تفاصيل تسجيل الدخول",
+      copiedAll: "تم نسخ تفاصيل تسجيل الدخول",
+      pwCopied: "تم نسخ كلمة المرور إلى الحافظة.",
+      pwCopyManually: "اضغط نسخ لنسخ كلمة المرور.",
       confirmNew: "إنشاء كلمة مرور جديدة؟ ستحتاج أجهزتك الأخرى إلى الكلمة الجديدة.",
       copy: "نسخ",
       copied: "تم النسخ",
@@ -177,6 +194,7 @@
   var T = COPY[lang];
   var token = null; // session token from the sign-in form (memory only)
   var state = null; // last GET /api/v1/me/sync body
+  var revealed = null; // plaintext password currently on screen (memory only)
 
   function $(id) { return document.getElementById(id); }
   function show(id, on) { $(id).hidden = !on; }
@@ -229,6 +247,45 @@
   function renderPasswordState() {
     $("pw-state").textContent = state.password_set ? T.pwSet : T.pwNone;
     $("pw-btn").textContent = state.password_set ? T.pwNew : T.pwMake;
+    show("pw-show", !!state.password_set && revealed === null);
+  }
+
+  function copyText(text, done, failed) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { if (failed) failed(); });
+        return;
+      }
+    } catch (e) { /* fall through to the manual Copy button */ }
+    if (failed) failed();
+  }
+
+  // Put the password on screen and try to copy it right away. The clipboard
+  // may refuse (permissions, or the gesture has expired after a fetch) —
+  // then the note under the buttons points at the Copy button.
+  function setRevealed(pw) {
+    revealed = pw;
+    $("v-pw").textContent = pw;
+    show("pw-row", true);
+    show("pw-hint", true);
+    show("pw-show", false);
+    show("copy-all", true);
+    show("pw-state", false);
+    show("copy-note", false);
+    copyText(pw, function () {
+      $("copy-note").textContent = T.pwCopied;
+      show("copy-note", true);
+    }, function () {
+      $("copy-note").textContent = T.pwCopyManually;
+      show("copy-note", true);
+    });
+  }
+
+  function signInDetails() {
+    return T.yourAccount + "\n" +
+      T.serverUrl + ": " + state.sync_url + "\n" +
+      T.username + ": " + state.username + "\n" +
+      T.password + ": " + revealed;
   }
 
   function render(body) {
@@ -281,16 +338,46 @@
       if (r.status === 429) { fail("pw-err", T.tooMany); return; }
       if (!r.ok) throw new Error("rotate " + r.status);
       return r.json().then(function (b) {
-        $("v-pw").textContent = b.password;
-        show("pw-row", true);
-        show("pw-once", true);
         state.password_set = true;
+        setRevealed(b.password);
         renderPasswordState();
-        // The fresh password is on screen: the "you already made one" line
-        // would only confuse here.
-        show("pw-state", false);
       });
     }).catch(function () { fail("pw-err", T.tryAgain); }).then(function () { btn.disabled = false; });
+  });
+
+  $("pw-show").addEventListener("click", function () {
+    var btn = $("pw-show");
+    btn.disabled = true;
+    show("pw-err", false);
+    api("GET", "/api/v1/me/sync/password").then(function (r) {
+      if (r.status === 409) {
+        // No saved password (an account from before passwords were kept):
+        // the student makes a new one.
+        state.password_set = false;
+        revealed = null;
+        renderPasswordState();
+        return;
+      }
+      if (!r.ok) throw new Error("reveal " + r.status);
+      return r.json().then(function (b) {
+        state.password_set = true;
+        setRevealed(b.password);
+        renderPasswordState();
+      });
+    }).catch(function () { fail("pw-err", T.tryAgain); }).then(function () { btn.disabled = false; });
+  });
+
+  $("copy-all").addEventListener("click", function () {
+    if (!state || revealed === null) return;
+    var btn = $("copy-all");
+    copyText(signInDetails(), function () {
+      show("copy-note", false);
+      btn.textContent = T.copiedAll;
+      setTimeout(function () { btn.textContent = T.copyAll; }, 1500);
+    }, function () {
+      $("copy-note").textContent = T.pwCopyManually;
+      show("copy-note", true);
+    });
   });
 
   document.addEventListener("click", function (ev) {

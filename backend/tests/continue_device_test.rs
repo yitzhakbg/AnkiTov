@@ -1,8 +1,8 @@
 //! T-327 Task 3 — "Continue on your device": `/continue` + `/api/v1/me/sync*`.
 //!
 //! Plan: `specs/plans/2026-12-21-classic-deck-sync.md` (Task 3).
-//! nextest runs each test in its own process, so `ANKITOV_SYNC_USER_FILE`
-//! cannot leak between tests.
+//! nextest runs each test in its own process, so `ANKITOV_SYNC_USER_FILE` /
+//! `ANKITOV_SYNC_ENC_KEY_FILE` cannot leak between tests.
 
 use backend::models::entities::{sync_account, user};
 use backend::services::settings;
@@ -50,6 +50,11 @@ fn users_file() -> (tempfile::TempDir, std::path::PathBuf) {
     let path = dir.path().join("sync-users.env");
     std::env::set_var("ANKITOV_SYNC_USER_FILE", &path);
     std::env::set_var("ANKITOV_SYNC_BASE", dir.path().join("base"));
+    std::env::remove_var("ANKITOV_SYNC_ENC_KEY");
+    std::env::set_var(
+        "ANKITOV_SYNC_ENC_KEY_FILE",
+        dir.path().join("password-enc.key"),
+    );
     (dir, path)
 }
 
@@ -79,6 +84,14 @@ async fn me_sync_requires_session() {
                 .as_u16(),
             401
         );
+        assert_eq!(
+            server
+                .get("/api/v1/me/sync/password")
+                .await
+                .status_code()
+                .as_u16(),
+            401
+        );
     })
     .await;
 }
@@ -96,6 +109,11 @@ async fn me_sync_is_for_students_only() {
         assert_eq!(r.status_code().as_u16(), 403);
         let r = server
             .post("/api/v1/me/sync/password")
+            .add_header("Authorization", bearer(TEACHER, "teacher"))
+            .await;
+        assert_eq!(r.status_code().as_u16(), 403);
+        let r = server
+            .get("/api/v1/me/sync/password")
             .add_header("Authorization", bearer(TEACHER, "teacher"))
             .await;
         assert_eq!(r.status_code().as_u16(), 403);
@@ -117,9 +135,15 @@ async fn me_sync_disabled_without_sync_url() {
         assert_eq!(body, serde_json::json!({ "enabled": false }));
         let r = server
             .post("/api/v1/me/sync/password")
+            .add_header("Authorization", auth.clone())
+            .await;
+        assert_eq!(r.status_code().as_u16(), 409);
+        let r = server
+            .get("/api/v1/me/sync/password")
             .add_header("Authorization", auth)
             .await;
         assert_eq!(r.status_code().as_u16(), 409);
+        assert_eq!(r.json::<Value>()["status"], "sync_not_configured");
         assert!(
             sync_account::Entity::find_by_id(STUDENT)
                 .one(&ctx.db)
@@ -169,7 +193,7 @@ async fn me_sync_returns_url_and_username_not_password() {
 }
 
 #[tokio::test]
-async fn rotate_returns_password_once_and_no_store() {
+async fn rotate_returns_password_and_reveal_returns_the_same_one() {
     let (_d, path) = users_file();
     testing::request::request::<backend::App, _, _>(|server, ctx| async move {
         seed(&ctx).await;
@@ -195,7 +219,7 @@ async fn rotate_returns_password_once_and_no_store() {
         assert_eq!(r.header("cache-control"), "no-store");
         let body = r.json::<Value>();
         let password = body["password"].as_str().unwrap().to_string();
-        assert_eq!(password.len(), 6);
+        assert_eq!(password.len(), 19, "xxxx-xxxx-xxxx-xxxx");
         assert_eq!(body["username"], format!("s{STUDENT}"));
 
         let row = sync_account::Entity::find_by_id(STUDENT)
@@ -212,14 +236,95 @@ async fn rotate_returns_password_once_and_no_store() {
             "users file carries the new hash"
         );
         assert!(!file.contains(&password));
+        // Re-viewable: encrypted at rest, bound to the student, never plaintext.
+        let enc = row
+            .password_enc
+            .as_deref()
+            .expect("rotation stores the encrypted password");
+        assert!(enc.starts_with("v1:"));
+        assert!(!enc.contains(&password));
+        assert_eq!(
+            backend::services::sync_user::decrypt_password(STUDENT, enc).unwrap(),
+            password
+        );
 
         let after = server
             .get("/api/v1/me/sync")
-            .add_header("Authorization", auth)
+            .add_header("Authorization", auth.clone())
             .await
             .json::<Value>();
         assert_eq!(after["password_set"], true);
-        assert!(!after.to_string().contains(&password), "never shown again");
+        assert!(
+            !after.to_string().contains(&password),
+            "the status endpoint never carries the password"
+        );
+
+        // GET /me/sync/password shows the same password again, twice, no-store.
+        for i in 0..2 {
+            let r = server
+                .get("/api/v1/me/sync/password")
+                .add_header("Authorization", auth.clone())
+                .await;
+            assert_eq!(r.status_code().as_u16(), 200, "reveal {i}");
+            assert_eq!(r.header("cache-control"), "no-store");
+            let b = r.json::<Value>();
+            assert_eq!(b["password"], password.as_str());
+            assert_eq!(b["username"], format!("s{STUDENT}"));
+            assert_eq!(b["sync_url"], "https://sync.example.test/");
+        }
+        // Revealing does not rotate: hkey and users file are untouched.
+        let row_after = sync_account::Entity::find_by_id(STUDENT)
+            .one(&ctx.db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row_after.hkey, row.hkey);
+        assert_eq!(row_after.password_phc, row.password_phc);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), file);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn reveal_before_any_password_is_conflict() {
+    let _f = users_file();
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        seed(&ctx).await;
+        enable_sync(&ctx).await;
+        let auth = bearer(STUDENT, "student");
+        // First visit lazily creates the account; its initial hash is for a
+        // password nobody has seen, so nothing is revealable yet.
+        let r = server
+            .get("/api/v1/me/sync")
+            .add_header("Authorization", auth.clone())
+            .await;
+        assert_eq!(r.json::<Value>()["password_set"], false);
+        let r = server
+            .get("/api/v1/me/sync/password")
+            .add_header("Authorization", auth.clone())
+            .await;
+        assert_eq!(r.status_code().as_u16(), 409);
+        assert_eq!(r.header("cache-control"), "no-store");
+        let body = r.json::<Value>();
+        assert_eq!(body["status"], "no_password");
+        assert!(body.get("password").is_none());
+        let row = sync_account::Entity::find_by_id(STUDENT)
+            .one(&ctx.db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(row.password_enc.is_none());
+        // Making a password on /continue makes it revealable.
+        let r = server
+            .post("/api/v1/me/sync/password")
+            .add_header("Authorization", auth.clone())
+            .await;
+        assert_eq!(r.status_code().as_u16(), 200);
+        let r = server
+            .get("/api/v1/me/sync/password")
+            .add_header("Authorization", auth)
+            .await;
+        assert_eq!(r.status_code().as_u16(), 200);
     })
     .await;
 }

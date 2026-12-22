@@ -13,8 +13,15 @@ pub struct Model {
     /// the server keys the student's data folder by this name.
     #[sea_orm(unique)]
     pub username: String,
-    /// PBKDF2-SHA256 PHC string of the generated password (never plaintext).
+    /// PBKDF2-SHA256 PHC string of the generated password (what the upstream
+    /// server verifies with `PASSWORDS_HASHED=1`).
     pub password_phc: String,
+    /// AES-256-GCM ciphertext (`v1:<hex(nonce||ct+tag)>`, AAD bound to
+    /// `user_id`) of the current password, so the signed-in student can show
+    /// or copy it again on `/continue`. Key lives in a 0600 file outside the
+    /// DB. NULL until a password is generated on `/continue` (an ensured
+    /// account's first password is never shown and never stored here).
+    pub password_enc: Option<String>,
     /// `hex(sha1("{username}:{password_phc}"))` — the session key the
     /// upstream server issues; seats use it instead of the password.
     pub hkey: String,
