@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 4ef2cd4f656985c968c6053a2381ec1f3ed308e2
-- exported at: 2026-12-22T12:19:02Z
+- monorepo ref: d25e2e092c01f4e0f6c3fe2435482e995b4199aa
+- exported at: 2026-12-22T12:37:59Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -917,7 +917,7 @@ e9f2f4eda0554035fab496b176564c0656c003f8e9d10bdbf629938123337470  session-driver
 b18b9879ce0df2b88da9c78823013b90c4c47e60a971b7d2f9960c37382543c2  session-driver/tests/test_activity.py
 18a6c9882f3b22a6c866b82bad87bea04253dd930c69ebc3f0de068fc1591593  session-driver/tests/test_cleanup.py
 1d0493f9793b9848938553418b0bc0b606ac458dbd251427c77c76527b2abb23  session-driver/tests/test_session.py
-debf360db0a7b95b18733e0a6ef360f57195842e8256f0a0f2a2ee24fd95e588  session-driver/tests/test_sync.py
+cb44650845443d0cc3bdb208ae4c3aefe7c882233db2bccaa4fa0221d65044f6  session-driver/tests/test_sync.py
 8eac6ad624b721d60dee21ec937c3634b0696a04279a1b5aa4d3c31c2b44cb04  specs/audits/audit-trail-invariants.txt
 77b94702020f074f8d4d780e038d588b480034446fad2ee26af11f051554f3de  specs/audits/capsule-slicing-invariants.txt
 2b95f55903425b24f57944ac7c1d56dec423c9354b9a89779a5d5dc54259bd51  specs/audits/fsrs-sort-invariants.txt
@@ -933,7 +933,7 @@ a69b3e31aa439dc490940778179d912fd5d585e1f46821d1ca9b74c3af91bcf5  stream/selkies
 1c7f4a590ff24454f01a7d26ed54ee43c4fc774b50022fbedaf5f86fdd4ec947  stream/selkies-anki/launch_anki.sh
 e9c14592171f52492a1fd40d7354294116eecc7a3503c4cf2d86829b134a4ef4  stream/selkies-anki/patch_prefs.py
 dea137d23245ed9df1f8d50128157cfa73d669726fa78ce45f5e999ea74761ae  stream/selkies-anki/sitecustomize.py
-5228eb73590178027f40dbf315f210ba366cb55462285aa5783058718f88b93b  stream/selkies-anki/svc/anki/run
+c7465482f3be64d0ca286832b01060794a981bafb329825b8327dfe16fc9ded3  stream/selkies-anki/svc/anki/run
 f9d6279a9013675d6ebcff7ee441e7ea4e32e80c2b6a40d78a9eadf365d7dd8b  stream/selkies-anki/svc/labwc/rc.xml
 305699865a7c597aea8938f2bd5c101c1bc4e1812cf1024ce0b13c5cdc8e31f6  tools/propagate_locale_keys.py
 a494d65b7393c8f501fec5c8e37969369dec77efc1ec8a29e8bc2441d98a7d12  tools/validate_i18n.py

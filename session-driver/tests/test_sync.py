@@ -80,6 +80,37 @@ def test_cli_without_account_is_a_noop(tmp_path):
     assert not col.exists(), "no account → the collection is not even opened"
 
 
+def test_run_script_open_sync_keeps_pythonpath(tmp_path):
+    """The seat python finds `anki` only via PYTHONPATH (/opt/anki/app_packages).
+    `-I`/`-E` drop it: every live open-sync died with ModuleNotFoundError
+    (hetzner 2026-12-22). Pin the flags the run script uses and prove they keep
+    PYTHONPATH while not putting the add-on dir first on sys.path."""
+    import re
+    import shlex
+
+    run = (HERE.parent.parent / "stream/selkies-anki/svc/anki/run").read_text()
+    assert re.search(r"^export PYTHONPATH=.*/opt/anki/app_packages", run, re.M)
+    line = next(l for l in run.splitlines() if "seat_sync.py" in l and "python3" in l)
+    argv = shlex.split(line.replace("\\", ""))
+    flags = argv[1 : argv.index(next(a for a in argv if a.endswith("seat_sync.py")))]
+    for bad in ("-I", "-E"):
+        assert bad not in flags, f"{bad} drops PYTHONPATH: {line.strip()}"
+
+    pp = tmp_path / "pp"
+    pp.mkdir()
+    (pp / "t327_pp_probe.py").write_text("OK = 1\n")
+    script_dir = tmp_path / "addon"
+    script_dir.mkdir()
+    (script_dir / "t327_pp_probe.py").write_text("raise SystemExit('add-on dir shadowed PYTHONPATH')\n")
+    probe = script_dir / "probe.py"
+    probe.write_text("import t327_pp_probe, sys; assert t327_pp_probe.OK == 1; print('ok')\n")
+    r = subprocess.run(
+        [sys.executable, *flags, str(probe)],
+        env={**os.environ, "PYTHONPATH": str(pp)}, capture_output=True, text=True, timeout=60,
+    )
+    assert r.returncode == 0 and r.stdout.strip() == "ok", r.stderr
+
+
 # ── integration: real server + real client ──────────────────────────────────
 
 SERVER = os.environ.get("ANKI_SYNC_SERVER_BIN", "")

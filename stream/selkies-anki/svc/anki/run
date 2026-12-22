@@ -145,10 +145,13 @@ mkdir -p "$PROFDIR"
 # account (ANKITOV_SYNC_ENDPOINT/USERNAME/HKEY; never a drill seat). Pull what
 # the student did on their own device first; on a full-sync conflict the
 # SERVER wins here (the session-end sync, POST /sync on the session driver,
-# lets the SEAT win). Pure `anki`, no GUI; -I so the add-on dir cannot shadow
-# modules. Never fatal: a seat starts even when sync cannot.
+# lets the SEAT win). Pure `anki`, no GUI. -P (not -I): the add-on dir is not
+# prepended to sys.path, so it cannot shadow modules, but PYTHONPATH (line 11)
+# is kept. That is the only way this python finds `anki` (/opt/anki/app_packages);
+# -I dropped it and every open-sync died with ModuleNotFoundError (hetzner
+# 2026-12-22). -s skips user site. Never fatal: a seat starts even when sync cannot.
 if [ -n "${ANKITOV_SYNC_HKEY:-}" ]; then
-  /opt/anki/python/bin/python3 -I -u /stream/addons21/ankitov_session_driver/seat_sync.py \
+  /opt/anki/python/bin/python3 -P -s -u /stream/addons21/ankitov_session_driver/seat_sync.py \
     open "$PROFDIR/collection.anki2" >&2 || echo "[anki] open-sync failed (non-fatal)" >&2
 fi
 
