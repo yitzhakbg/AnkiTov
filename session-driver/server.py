@@ -153,6 +153,9 @@ class WebServer:
                 result = self.session_manager.cancel_session()
             elif method == "POST" and path == "/session/complete":
                 result = self.session_manager.mark_complete(payload)
+            elif method == "POST" and path == "/sync":
+                # T-327: session-end / on-demand sync (seat wins a conflict).
+                result = _sync_open_collection()
             else:
                 result = {"status": "error", "error": f"not found: {method} {path}"}
 
@@ -179,6 +182,36 @@ class WebServer:
 # ---------------------------------------------------------------------------
 # Module helpers
 # ---------------------------------------------------------------------------
+
+def _sync_open_collection() -> dict:
+    """Sync the seat's open collection with the student's sync account.
+
+    Runs on Qt's main thread (this server is QTimer-driven), so the
+    collection is safe to use; it blocks the seat UI for the sync's
+    duration, which is fine at session end. A full upload/download follows
+    aqt's own sequence: collection_will_temporarily_close → close →
+    transfer → mw.reopen(after_full_sync=True) → mw.reset()."""
+    from . import seat_sync
+
+    cfg = seat_sync.config_from_env()
+    if cfg is None:
+        return {"ok": False, "action": "none", "error": "no sync account"}
+    from aqt import gui_hooks, mw
+
+    if mw is None or mw.col is None:
+        return {"ok": False, "action": "none", "error": "no collection open"}
+
+    def before_full():
+        gui_hooks.collection_will_temporarily_close(mw.col)
+
+    def after_full():
+        mw.reopen(after_full_sync=True)
+        mw.reset()
+
+    return seat_sync.sync_collection(
+        mw.col, cfg, "close", before_full=before_full, after_full=after_full
+    )
+
 
 def _http_response(status: int, body: dict) -> bytes:
     """Encode a JSON dict as an HTTP response."""

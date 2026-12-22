@@ -220,6 +220,45 @@ fn write_atomic(path: &std::path::Path, content: &str) -> Result<(), SyncUserErr
 
 // -- tests ------------------------------------------------------------------
 
+/// The sync credential a FULL-tier seat for `student` should carry (T-327),
+/// or `None` when the school has not turned sync on (`app_settings.sync_url`
+/// unset), the id is not a numeric student, or provisioning fails (logged —
+/// a seat must start even when sync cannot). The endpoint is the loopback
+/// server URL: seats share the host network namespace.
+pub async fn seat_sync_for(
+    db: &DatabaseConnection,
+    student: &str,
+) -> Option<crate::services::seat_manager::SeatSync> {
+    let configured = crate::services::settings::get(db, crate::services::settings::KEY_SYNC_URL)
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|u| !u.trim().is_empty());
+    if !configured {
+        return None;
+    }
+    let id: i64 = student.trim().parse().ok()?;
+    let user = crate::models::entities::user::Entity::find_by_id(id)
+        .one(db)
+        .await
+        .ok()
+        .flatten()?;
+    if !user.role.eq_ignore_ascii_case("student") {
+        return None;
+    }
+    match ensure_account(db, id).await {
+        Ok(account) => Some(crate::services::seat_manager::SeatSync {
+            endpoint: crate::services::sync_status::internal_url(),
+            username: account.username,
+            hkey: account.hkey,
+        }),
+        Err(e) => {
+            tracing::warn!("seat sync: no account for student {id}: {e}");
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

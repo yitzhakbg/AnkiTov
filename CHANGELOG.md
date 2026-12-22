@@ -7,7 +7,9 @@ drifts from it. Tooling crates (private tooling + `toolchains/*`) keep
 their own lifecycle by allowlist.
 
 Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
-`MAJOR.MINOR.PATCH` — pre-1.1 the MINOR bump marks milestone completions.
+`MAJOR.MINOR.PATCH` — pre-1.0 the MINOR bump is reserved for milestones the
+owner explicitly declares; incremental work ships as PATCH
+(`specs/plans/semver-policy.md` §1).
 
 ## [Unreleased]
 

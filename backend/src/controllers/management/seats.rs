@@ -56,6 +56,8 @@ pub async fn start(
         kiosk_level: profile.kiosk_level,
         student_email: profile.email,
         idle_secs: profile.idle_secs,
+        // T-327: the student's sync account when the school turned sync on.
+        sync: crate::services::sync_user::seat_sync_for(&ctx.db, &student).await,
         // deck/packs unset → inherit the backend env (pre-T-215 behavior).
         ..SeatLaunch::default()
     };
@@ -82,7 +84,9 @@ pub async fn stop(
     axum::extract::Path(student): axum::extract::Path<String>,
 ) -> Result<Response> {
     ensure_role(&user, &["teacher", "admin"])?;
-    match SeatManager::global().stop_seat(&student) {
+    // T-327: a seat with a sync account pushes the session to the sync
+    // server before it dies, so the student's progress survives the seat.
+    match SeatManager::global().sync_then_stop(&student).await {
         Ok(stopped) => format::json(serde_json::json!({ "status": "stopped", "stopped": stopped })),
         Err(e) => Err(loco_rs::Error::BadRequest(e.to_string())),
     }

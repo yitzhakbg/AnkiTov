@@ -118,6 +118,9 @@ pub async fn drill(
         // Preview tier reaps at its own 120 s budget — a drill click has no
         // per-class policy (E3 override applies to full-tier seats only).
         idle_secs: None,
+        // T-327: an anonymous drill seat never syncs (and the manager drops
+        // any sync account for preview tier anyway).
+        sync: None,
     };
     match SeatManager::global().start_seat(&seat_id, &launch).await {
         Ok(info) => {

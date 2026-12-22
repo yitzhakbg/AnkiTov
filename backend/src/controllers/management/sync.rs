@@ -6,9 +6,9 @@
 //! ([`services::scope::student_scope`]) — a teacher never sees another
 //! school's (or another teacher's) students, and a foreign id is a 404.
 //!
-//! `trigger` / `full` sync a student's live seat. Until seat-side sync lands
-//! (plan Task 5) they answer `409 no_live_seat` when there is nothing to sync
-//! and `501 seat_sync_not_available` when there is.
+//! `trigger` syncs one student's live seat through its session driver
+//! (`409 no_live_seat` when there is none); `full` (admin) syncs every live
+//! seat that carries a sync account (plan Task 5).
 //!
 //! Plan: `specs/plans/2026-12-21-classic-deck-sync.md`.
 
@@ -19,6 +19,7 @@ use crate::middleware::auth::AuthUser;
 use crate::models::entities::{sync_account, user};
 use crate::models::management::{SyncStatusQuery, SyncStatusResponse, UserSyncStatus};
 use crate::services::scope::{self, StudentScope};
+use crate::services::seat_manager::{SeatError, SeatManager};
 use crate::services::{settings, sync_status};
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
@@ -97,16 +98,6 @@ fn row_for(s: user::Model, username: Option<String>, now: i64) -> UserSyncStatus
 /// found" (same answer as a foreign student — no oracle).
 fn parse_student_id(raw: &str) -> Result<i64> {
     raw.trim().parse::<i64>().map_err(|_| Error::NotFound)
-}
-
-/// Live full-tier seat for this student, if any (drill/preview seats never
-/// sync).
-fn has_live_seat(student_id: i64) -> bool {
-    let id = student_id.to_string();
-    crate::services::seat_manager::SeatManager::global()
-        .list()
-        .iter()
-        .any(|s| s.student_id == id && !s.preview)
 }
 
 /// Overall sync server status.
@@ -219,8 +210,9 @@ pub async fn user_status(
     ),
     responses(
         (status = 404, description = "Not found or not visible"),
-        (status = 409, description = "The student has no live seat to sync"),
-        (status = 501, description = "Seat-side sync not available yet")
+        (status = 200, description = "Seat synced"),
+        (status = 409, description = "No live seat, or the seat has no sync account"),
+        (status = 502, description = "The seat could not sync")
     ),
     tag = TAG
 )]
@@ -232,16 +224,24 @@ pub async fn trigger_sync(
     ensure_role(&caller, &["teacher", "admin"])?;
     let id = parse_student_id(&user_id)?;
     scope::require_student_visible(&ctx.db, &caller, id).await?;
-    if !has_live_seat(id) {
-        return json_status(
+    match SeatManager::global().sync_seat(&id.to_string()).await {
+        Ok(outcome) if outcome.ok => json_status(
+            StatusCode::OK,
+            serde_json::json!({ "status": "synced", "result": outcome }),
+        ),
+        Ok(outcome) => json_status(
+            StatusCode::BAD_GATEWAY,
+            serde_json::json!({ "status": "sync_failed", "result": outcome }),
+        ),
+        Err(SeatError::NotSyncable) => json_status(
+            StatusCode::CONFLICT,
+            serde_json::json!({ "status": "seat_has_no_sync_account" }),
+        ),
+        Err(_) => json_status(
             StatusCode::CONFLICT,
             serde_json::json!({ "status": "no_live_seat" }),
-        );
+        ),
     }
-    json_status(
-        StatusCode::NOT_IMPLEMENTED,
-        serde_json::json!({ "status": "seat_sync_not_available" }),
-    )
 }
 
 /// Sync every live seat (admin only).
@@ -250,8 +250,8 @@ pub async fn trigger_sync(
     path = "/management/sync/full",
     responses(
         (status = 403, description = "Admin only"),
-        (status = 409, description = "No live seats to sync"),
-        (status = 501, description = "Seat-side sync not available yet")
+        (status = 200, description = "Counts of synced / failed seats"),
+        (status = 409, description = "No live seats to sync")
     ),
     tag = TAG
 )]
@@ -260,19 +260,28 @@ pub async fn full_sync(
     State(_ctx): State<AppContext>,
 ) -> Result<Response> {
     ensure_role(&caller, &["admin"])?;
-    let live = crate::services::seat_manager::SeatManager::global()
+    let manager = SeatManager::global();
+    let live: Vec<String> = manager
         .list()
-        .iter()
-        .filter(|s| !s.preview)
-        .count();
-    if live == 0 {
+        .into_iter()
+        .filter(|s| s.sync && !s.preview)
+        .map(|s| s.student_id)
+        .collect();
+    if live.is_empty() {
         return json_status(
             StatusCode::CONFLICT,
             serde_json::json!({ "status": "no_live_seat", "live_seats": 0 }),
         );
     }
+    let (mut synced, mut failed) = (0u64, 0u64);
+    for id in &live {
+        match manager.sync_seat(id).await {
+            Ok(o) if o.ok => synced += 1,
+            _ => failed += 1,
+        }
+    }
     json_status(
-        StatusCode::NOT_IMPLEMENTED,
-        serde_json::json!({ "status": "seat_sync_not_available", "live_seats": live }),
+        StatusCode::OK,
+        serde_json::json!({ "status": "done", "live_seats": live.len(), "synced": synced, "failed": failed }),
     )
 }

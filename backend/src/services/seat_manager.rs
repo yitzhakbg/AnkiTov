@@ -135,6 +135,8 @@ pub struct SeatInfo {
     /// True for preview-tier seats (drill links, T-215): scratch collection
     /// under the preview root, wiped when the seat stops/reaps.
     pub preview: bool,
+    /// T-327: the seat carries a sync account (full tier + school sync on).
+    pub sync: bool,
 }
 impl SeatInfo {
     /// The URL the student's browser opens (Selkies WebRTC/WebSocket page).
@@ -163,6 +165,45 @@ pub enum SeatTier {
     Preview,
 }
 
+/// The student's sync-server credential for a full-tier seat (T-327).
+///
+/// The seat gets the session key (`hkey`), never the password. `endpoint` is
+/// the LOOPBACK server URL — seats share the host network namespace.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct SeatSync {
+    pub endpoint: String,
+    pub username: String,
+    pub hkey: String,
+}
+
+impl std::fmt::Debug for SeatSync {
+    // The hkey is a credential: never in logs or panic messages.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SeatSync")
+            .field("endpoint", &self.endpoint)
+            .field("username", &self.username)
+            .field("hkey", &"<redacted>")
+            .finish()
+    }
+}
+
+/// Session-end / on-demand sync result reported by the seat's session driver.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct SeatSyncOutcome {
+    pub ok: bool,
+    /// What the seat did: `none` | `normal` | `upload` | `download`.
+    pub action: String,
+    pub error: Option<String>,
+}
+
+/// How long a full seat may be idle before the reaper syncs it (once per idle
+/// period), well before any idle reap: progress reaches the sync server soon
+/// after the student stops, even while the seat stays up.
+pub const SEAT_SYNC_IDLE: Duration = Duration::from_secs(120);
+/// Upper bound for one seat sync over the session-driver port.
+// Must exceed the add-on's worst case (30 s collection I/O + 30 s media wait).
+const SEAT_SYNC_TIMEOUT: Duration = Duration::from_secs(90);
+
 /// Per-launch seat configuration, resolved by the CALLER — SeatManager
 /// itself stays DB-free (same principle as the kiosk-level handoff).
 #[derive(Debug, Clone, Default)]
@@ -186,11 +227,17 @@ pub struct SeatLaunch {
     /// the manager default. Ignored for preview tier, which always reaps
     /// at [`PREVIEW_IDLE`].
     pub idle_secs: Option<u64>,
+    /// T-327: the student's sync account. Honoured for FULL tier only — a
+    /// preview (drill) seat never syncs and never sees student credentials,
+    /// whatever the caller passes.
+    pub sync: Option<SeatSync>,
 }
 
 #[derive(Debug)]
 pub enum SeatError {
     NotConfigured(String),
+    /// T-327: the seat has no sync account (preview tier or sync off).
+    NotSyncable,
     CapReached,
     /// A start for this student is already in flight in another request
     /// (double-click / retry while the first spawn is still staging).
@@ -209,6 +256,7 @@ impl std::fmt::Display for SeatError {
             Self::CapReached => write!(f, "seat cap reached — no free slot"),
             Self::Starting => write!(f, "seat is already starting for this student"),
             Self::NotFound => write!(f, "no running seat for this student"),
+            Self::NotSyncable => write!(f, "this seat has no sync account"),
             Self::Spawn(e) => write!(f, "failed to spawn seat: {e}"),
             Self::Stop(e) => write!(f, "failed to stop seat: {e}"),
         }
@@ -221,6 +269,13 @@ struct SeatRecord {
     /// Per-seat idle budget (preview seats reap at 120 s, full seats at
     /// the manager default).
     idle_timeout: Duration,
+    /// T-327: when the seat last synced (idle pre-sync / trigger); `None` =
+    /// never. Skips re-syncing a seat that has been idle since.
+    synced_at: Option<Instant>,
+    /// T-327: when the reaper last ASKED this seat to sync (success or not).
+    /// One attempt per idle period: a hung driver cannot stall every later
+    /// `start_seat` (which runs the reaper) for the full sync timeout.
+    sync_attempted_at: Option<Instant>,
 }
 
 pub struct SeatManager {
@@ -434,6 +489,9 @@ impl SeatManager {
         // T-234: staged uploaded packs land under runtime/<id>/packs and
         // are ro-bound at /packs; seed names pass through unchanged.
         let (packs, packs_dir) = self.stage_packs(&safe, launch.packs.as_deref())?;
+        // T-327: full tier only. A preview (drill) seat never syncs and
+        // never receives student credentials, whatever the caller passed.
+        let seat_sync = effective_sync(preview, launch);
         let mut cmd = self.build_bwrap_command(
             &safe,
             &collection_dir,
@@ -447,6 +505,7 @@ impl SeatManager {
             launch.deck.as_deref(),
             packs.as_deref(),
             packs_dir.as_deref(),
+            seat_sync,
         );
         let mut child = cmd
             .spawn()
@@ -487,6 +546,7 @@ impl SeatManager {
             token,
             kiosk_level: kiosk_level.clamp(0, 2),
             preview,
+            sync: seat_sync.is_some(),
         };
 
         tracing::info!(
@@ -499,6 +559,8 @@ impl SeatManager {
                 info: info.clone(),
                 last_activity: Instant::now(),
                 idle_timeout: effective_idle(preview, launch.idle_secs, self.idle_timeout),
+                synced_at: None,
+                sync_attempted_at: None,
             },
         );
         Ok(info)
@@ -536,6 +598,95 @@ impl SeatManager {
         }
     }
 
+    /// Ask a live seat's session driver to sync its collection now
+    /// (`POST http://127.0.0.1:<port+500>/sync`, T-327). The seat keeps
+    /// running. `Err(NotFound)` = no live seat, `Err(NotSyncable)` = a seat
+    /// without a sync account (preview tier, or school sync off).
+    pub async fn sync_seat(&self, student_id: &str) -> Result<SeatSyncOutcome, SeatError> {
+        let safe = sanitize_student_id(student_id).ok_or(SeatError::NotFound)?;
+        let port = {
+            let seats = self.lock();
+            let rec = seats.get(&safe).ok_or(SeatError::NotFound)?;
+            if !rec.info.sync {
+                return Err(SeatError::NotSyncable);
+            }
+            rec.info.port
+        };
+        let outcome = post_seat_sync(port).await;
+        if outcome.ok {
+            if let Some(rec) = self.lock().get_mut(&safe) {
+                rec.synced_at = Some(Instant::now());
+            }
+        }
+        tracing::info!(
+            "seat sync: student={safe} ok={} action={} error={:?}",
+            outcome.ok,
+            outcome.action,
+            outcome.error
+        );
+        Ok(outcome)
+    }
+
+    /// Stop a seat, syncing it first when it carries a sync account (T-327:
+    /// "progress survives the seat"). A failed sync is logged and the seat
+    /// still stops — the student's next open-sync resolves from the server.
+    pub async fn sync_then_stop(&self, student_id: &str) -> Result<bool, SeatError> {
+        match self.sync_seat(student_id).await {
+            Ok(o) if !o.ok => tracing::warn!(
+                "seat sync before stop failed: student={student_id} error={:?}",
+                o.error
+            ),
+            _ => {}
+        }
+        self.stop_seat(student_id)
+    }
+
+    /// Sync every live sync-enabled full seat that has been idle past
+    /// [`SEAT_SYNC_IDLE`] (or its own shorter idle budget, so a short
+    /// per-class budget still syncs before the reap) and has not been asked
+    /// since its last activity. The seats are asked CONCURRENTLY, outside
+    /// the seat-table lock, so a `start_seat` waits for the slowest single
+    /// sync, not their sum. Returns how many seats were asked.
+    pub async fn sync_idle_seats(&self) -> usize {
+        let due: Vec<(String, u16)> = {
+            let mut seats = self.lock();
+            let now = Instant::now();
+            seats
+                .iter_mut()
+                .filter(|(_, r)| {
+                    r.info.sync
+                        && !r.info.preview
+                        && r.last_activity.elapsed() >= SEAT_SYNC_IDLE.min(r.idle_timeout)
+                        && r.synced_at.is_none_or(|t| t < r.last_activity)
+                        && r.sync_attempted_at.is_none_or(|t| t < r.last_activity)
+                })
+                .map(|(k, r)| {
+                    r.sync_attempted_at = Some(now);
+                    (k.clone(), r.info.port)
+                })
+                .collect()
+        };
+        let mut tasks = tokio::task::JoinSet::new();
+        for (id, port) in due.iter().cloned() {
+            tasks.spawn(async move { (id, post_seat_sync(port).await) });
+        }
+        while let Some(joined) = tasks.join_next().await {
+            let Ok((id, outcome)) = joined else { continue };
+            tracing::info!(
+                "seat idle sync: student={id} ok={} action={} error={:?}",
+                outcome.ok,
+                outcome.action,
+                outcome.error
+            );
+            if outcome.ok {
+                if let Some(rec) = self.lock().get_mut(&id) {
+                    rec.synced_at = Some(Instant::now());
+                }
+            }
+        }
+        due.len()
+    }
+
     /// All live seats (reaps stale ones first).
     pub fn list(&self) -> Vec<SeatInfo> {
         let mut seats = self.lock();
@@ -557,6 +708,9 @@ impl SeatManager {
     /// also reap, oldest `last_activity` first, until the reserve is
     /// restored. Returns how many seats were reaped.
     pub async fn reap_idle(&self) -> usize {
+        // T-327: idle full seats sync BEFORE anything below can reap them
+        // (the HTTP calls happen outside the lock).
+        self.sync_idle_seats().await;
         let mut seats = self.lock();
         let stale: Vec<String> = seats
             .iter()
@@ -793,6 +947,9 @@ impl SeatManager {
         deck: Option<&str>,
         packs: Option<&str>,
         packs_dir: Option<&std::path::Path>,
+        // T-327: the student's sync account (full tier only; the caller
+        // already dropped it for preview seats).
+        sync: Option<&SeatSync>,
     ) -> Command {
         let mut cmd = Command::new(&self.bwrap);
         // SECURITY (2026-12-20 audit): NEVER inherit the backend's
@@ -968,6 +1125,15 @@ impl SeatManager {
             .or_else(|| nonempty_env("ANKITOV_SEAT_PACKS"));
         if let Some(packs) = effective_packs {
             cmd.env("ANKITOV_SEAT_PACKS", packs);
+        }
+        // T-327: the seat syncs its collection with the student's sync
+        // account — the run script before the pack import (server wins on a
+        // full-sync conflict), the session driver's POST /sync at session end
+        // (seat wins). Explicit per launch, never inherited from the parent.
+        if let Some(sync) = sync {
+            cmd.env("ANKITOV_SYNC_ENDPOINT", &sync.endpoint)
+                .env("ANKITOV_SYNC_USERNAME", &sync.username)
+                .env("ANKITOV_SYNC_HKEY", &sync.hkey);
         }
         cmd
     }
@@ -1251,6 +1417,7 @@ fn reconcile_orphans(runtime_root: &std::path::Path, expected_comm: &str) -> usi
                 token: String::new(),
                 kiosk_level: 0,
                 preview: true,
+                sync: false,
             };
             wipe_preview_scratch(&info, runtime_root);
         }
@@ -1305,6 +1472,52 @@ fn sanitize_student_id(student_id: &str) -> Option<String> {
     Some(student_id.to_string())
 }
 
+/// T-327: the sync account a launch actually gets — none for a preview
+/// (drill) seat, whatever the caller passed.
+fn effective_sync(preview: bool, launch: &SeatLaunch) -> Option<&SeatSync> {
+    if preview {
+        None
+    } else {
+        launch.sync.as_ref()
+    }
+}
+
+/// `POST /sync` on the seat's session-driver port (stream port + 500). Any
+/// transport error or non-JSON answer is a failed outcome, never a panic.
+async fn post_seat_sync(port: u16) -> SeatSyncOutcome {
+    let fail = |e: String| SeatSyncOutcome {
+        ok: false,
+        action: "none".into(),
+        error: Some(e),
+    };
+    let url = format!("http://127.0.0.1:{}/sync", u32::from(port) + 500);
+    let client = match reqwest::Client::builder()
+        .timeout(SEAT_SYNC_TIMEOUT)
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => return fail(format!("client: {e}")),
+    };
+    let body: serde_json::Value = match client.post(&url).body("{}").send().await {
+        Ok(r) => match r.json().await {
+            Ok(v) => v,
+            Err(e) => return fail(format!("bad answer: {e}")),
+        },
+        Err(e) => return fail(format!("unreachable: {e}")),
+    };
+    SeatSyncOutcome {
+        ok: body.get("ok").and_then(|v| v.as_bool()).unwrap_or(false),
+        action: body
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or("none")
+            .to_string(),
+        error: body
+            .get("error")
+            .and_then(|v| v.as_str())
+            .map(str::to_string),
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1356,9 +1569,12 @@ mod tests {
                 token: format!("tok-{id}"),
                 kiosk_level: 1,
                 preview: false,
+                sync: false,
             },
             last_activity: Instant::now() - Duration::from_secs(idle_ago),
             idle_timeout: Duration::from_secs(budget_secs),
+            synced_at: None,
+            sync_attempted_at: None,
         }
     }
 
@@ -1378,9 +1594,12 @@ mod tests {
                 token: "test-token".into(),
                 kiosk_level: 0,
                 preview: false,
+                sync: false,
             },
             last_activity: Instant::now(),
             idle_timeout: Duration::from_secs(300),
+            synced_at: None,
+            sync_attempted_at: None,
         };
         seats.insert("a".into(), mk(8100));
         seats.insert("b".into(), mk(8101));
@@ -1419,6 +1638,7 @@ mod tests {
             token: "t".into(),
             kiosk_level: 0,
             preview: true,
+            sync: false,
         };
         wipe_preview_scratch(&preview, &tmp.join("runtime"));
         assert!(!tmp.join("preview/drill-abc12345-x1").exists());
@@ -1428,6 +1648,7 @@ mod tests {
 
         let full = SeatInfo {
             preview: false,
+            sync: false,
             ..preview
         };
         wipe_preview_scratch(&full, &tmp.join("runtime"));
@@ -1466,9 +1687,12 @@ mod tests {
                     token: "t".into(),
                     kiosk_level: 0,
                     preview: true,
+                    sync: false,
                 },
                 last_activity: ago(200),
                 idle_timeout: PREVIEW_IDLE,
+                synced_at: None,
+                sync_attempted_at: None,
             },
         );
         seats.insert(
@@ -1484,9 +1708,12 @@ mod tests {
                     token: "t".into(),
                     kiosk_level: 1,
                     preview: false,
+                    sync: false,
                 },
                 last_activity: ago(200),
                 idle_timeout: Duration::from_secs(300),
+                synced_at: None,
+                sync_attempted_at: None,
             },
         );
 
@@ -1521,6 +1748,7 @@ mod tests {
             deck: Some("D".into()),
             packs: Some("p.apkg".into()),
             idle_secs: None,
+            sync: None,
         };
         match mgr.start_seat("drill-captest-aa01", &preview).await {
             Err(SeatError::CapReached) => {}
@@ -1878,7 +2106,151 @@ mod tests {
             deck,
             packs,
             None,
+            None,
         )
+    }
+
+    fn sample_sync() -> SeatSync {
+        SeatSync {
+            endpoint: "http://127.0.0.1:27701/".into(),
+            username: "s42".into(),
+            hkey: "test-hkey-not-a-secret".into(),
+        }
+    }
+
+    /// T-327: a drill (preview) launch never carries sync credentials, even
+    /// when a caller wrongly passes one; a full launch keeps its own.
+    #[test]
+    fn preview_seat_gets_no_sync_env() {
+        let launch = SeatLaunch {
+            tier: SeatTier::Preview,
+            sync: Some(sample_sync()),
+            ..SeatLaunch::default()
+        };
+        assert_eq!(effective_sync(true, &launch), None);
+        assert_eq!(effective_sync(false, &launch), Some(&sample_sync()));
+    }
+
+    #[test]
+    #[serial]
+    fn full_seat_gets_sync_env_when_configured() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-sync-env-test");
+        let mgr = test_manager(64, 2, 900, &tmp);
+        let sync = sample_sync();
+        let cmd = mgr.build_bwrap_command(
+            "talmid-1",
+            std::path::Path::new("/tmp/col"),
+            std::path::Path::new("/tmp/svc"),
+            8100,
+            false,
+            "seat-pass",
+            "seat-token",
+            1,
+            None,
+            None,
+            None,
+            None,
+            Some(&sync),
+        );
+        let env = cmd_env_map(&cmd);
+        assert_eq!(
+            env.get("ANKITOV_SYNC_ENDPOINT").map(String::as_str),
+            Some("http://127.0.0.1:27701/")
+        );
+        assert_eq!(
+            env.get("ANKITOV_SYNC_USERNAME").map(String::as_str),
+            Some("s42")
+        );
+        assert_eq!(
+            env.get("ANKITOV_SYNC_HKEY").map(String::as_str),
+            Some(sync.hkey.as_str())
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    #[serial]
+    fn full_seat_no_sync_env_when_unconfigured() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-nosync-env-test");
+        let mgr = test_manager(64, 2, 900, &tmp);
+        // A parent value must never leak in: the vars are per launch only.
+        std::env::set_var("ANKITOV_SYNC_HKEY", "parent-hkey-sentinel");
+        let env = cmd_env_map(&built_bwrap(&mgr, None, None));
+        std::env::remove_var("ANKITOV_SYNC_HKEY");
+        for k in [
+            "ANKITOV_SYNC_ENDPOINT",
+            "ANKITOV_SYNC_USERNAME",
+            "ANKITOV_SYNC_HKEY",
+        ] {
+            assert!(
+                !env.contains_key(k),
+                "{k} must be absent without a sync account"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn seat_sync_debug_redacts_hkey() {
+        let shown = format!("{:?}", sample_sync());
+        assert!(shown.contains("s42"));
+        assert!(!shown.contains("test-hkey-not-a-secret"), "{shown}");
+    }
+
+    #[tokio::test]
+    async fn sync_seat_without_live_seat_is_not_found() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-sync-nf-test");
+        let mgr = test_manager(64, 2, 900, &tmp);
+        assert!(matches!(
+            mgr.sync_seat("nobody").await,
+            Err(SeatError::NotFound)
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// Only idle, sync-enabled, not-yet-synced full seats are due; the call
+    /// to an unreachable driver fails cleanly (no panic, no lock held).
+    #[tokio::test]
+    async fn sync_idle_seats_selects_only_due_full_seats() {
+        let tmp = std::env::temp_dir().join("ankitov-seat-sync-idle-test");
+        let mgr = test_manager(64, 2, 900, &tmp);
+        {
+            let mut seats = mgr.lock();
+            let mut due = seat_record("due", 9001, 300, 900);
+            due.info.sync = true;
+            seats.insert("due".into(), due);
+            let mut fresh = seat_record("fresh", 9002, 10, 900);
+            fresh.info.sync = true;
+            seats.insert("fresh".into(), fresh);
+            seats.insert("nosync".into(), seat_record("nosync", 9003, 300, 900));
+            let mut done = seat_record("done", 9004, 300, 900);
+            done.info.sync = true;
+            done.synced_at = Some(Instant::now());
+            seats.insert("done".into(), done);
+            // A per-class budget shorter than SEAT_SYNC_IDLE still syncs
+            // before its own reap.
+            let mut short = seat_record("short", 9005, 70, 60);
+            short.info.sync = true;
+            seats.insert("short".into(), short);
+        }
+        assert_eq!(
+            mgr.sync_idle_seats().await,
+            2,
+            "only `due` and `short` are asked"
+        );
+        {
+            let seats = mgr.lock();
+            assert!(
+                seats["due"].synced_at.is_none(),
+                "a failed sync is not recorded as synced"
+            );
+        }
+        assert_eq!(
+            mgr.sync_idle_seats().await,
+            0,
+            "one attempt per idle period: a failing seat is not retried every tick"
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     fn cmd_env_map(cmd: &std::process::Command) -> HashMap<String, String> {

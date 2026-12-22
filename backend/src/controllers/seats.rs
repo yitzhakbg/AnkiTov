@@ -70,6 +70,9 @@ pub async fn start(
         // email so a seat is never attributed to "unknown".
         student_email: Some(profile.email.unwrap_or_else(|| user.email.clone())),
         idle_secs: profile.idle_secs,
+        // T-327: the student's sync account when the school turned sync on
+        // (the seat syncs at open and at session end).
+        sync: crate::services::sync_user::seat_sync_for(&ctx.db, &student).await,
         // deck/packs unset → inherit the backend env, exactly like a
         // management-started seat. Per-student deck binding is the separate
         // profile_assignments workstream.

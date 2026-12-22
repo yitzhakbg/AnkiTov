@@ -139,6 +139,19 @@ printf '{\n    "shortcut": "Ctrl+Alt+T",\n    "was_hidden": true\n}\n' \
 # library. Stamps make each package import exactly once per collection.
 PROFDIR="$ANKI_DATA/User 1"
 mkdir -p "$PROFDIR"
+
+# ── T-327 open-sync: BEFORE the pack import and before Anki starts ──────────
+# A full-tier seat whose school turned sync on carries the student's sync
+# account (ANKITOV_SYNC_ENDPOINT/USERNAME/HKEY; never a drill seat). Pull what
+# the student did on their own device first; on a full-sync conflict the
+# SERVER wins here (the session-end sync, POST /sync on the session driver,
+# lets the SEAT win). Pure `anki`, no GUI; -I so the add-on dir cannot shadow
+# modules. Never fatal: a seat starts even when sync cannot.
+if [ -n "${ANKITOV_SYNC_HKEY:-}" ]; then
+  /opt/anki/python/bin/python3 -I -u /stream/addons21/ankitov_session_driver/seat_sync.py \
+    open "$PROFDIR/collection.anki2" >&2 || echo "[anki] open-sync failed (non-fatal)" >&2
+fi
+
 PACK_LIST="${ANKITOV_SEAT_PACKS:-}"
 PACK_LIST="${PACK_LIST//,/ }"
 for pkg in $PACK_LIST; do
