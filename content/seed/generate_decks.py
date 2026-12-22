@@ -431,7 +431,9 @@ def build_models(locale: str) -> dict:
 CONCEPT_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 # Phase A grade band (spec 2026-11-08 §9 Q3, owner correction 2026-11-11): 7-12 default.
 # K-2 kept as the recorded exception for public-domain sight-word lists (Dolch/Fry).
-ALLOWED_GRADES = {str(g) for g in range(7, 13)} | {"K", "1", "2"}
+# HE = higher-learning band (owner ruling 2026-12-22, T-332): post-secondary content
+# (e.g. the neuroanatomy concepts deck) is not K-12 and must not carry a 7-12 tag.
+ALLOWED_GRADES = {str(g) for g in range(7, 13)} | {"K", "1", "2", "HE"}
 CLOZE_TAG_RE = re.compile(r"\{\{c(\d+)::")
 
 # T-291: a word whose letters come from two scripts is generation corruption (`סкала`,
@@ -489,7 +491,8 @@ def validate_row(row: dict, seen: set, locale: str, directions: bool = False) ->
         raise SourceError(f"{concept}: unit must be two digits, got {unit!r}")
     # Grade band per spec 2026-11-08 §9 Q3 (owner correction 2026-11-11): the default is
     # the junior-high/high-school / bagrut-matriculation band, grades 7-12. K-2 is allowed
-    # only as the recorded exception for public-domain sight-word lists (Dolch/Fry).
+    # as the recorded exception for public-domain sight-word lists (Dolch/Fry); HE for
+    # higher-learning content (owner ruling 2026-12-22, T-332).
     if not grades or any(g not in ALLOWED_GRADES for g in grades):
         raise SourceError(f"{concept}: grades must be in {sorted(ALLOWED_GRADES)}, got {grades!r}")
 

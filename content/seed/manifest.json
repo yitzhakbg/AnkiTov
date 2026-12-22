@@ -414,7 +414,7 @@
         "cloze": 0,
         "type_in": 0
       },
-      "sha256": "55a3ed2532e03d9f74047e6397d9b25c47bb0de78c1106e05a6139fdff9ebf1b",
+      "sha256": "6aa117b3071255d1ff9a13b4c486f30bfaa6cf71f0d30b3a276dd39cb5227476",
       "rtl": true,
       "rules_version": 1,
       "audio": "english-pronunciation"
@@ -555,5 +555,5 @@
       "rules_version": 1
     }
   ],
-  "generated_at": "2026-12-22T20:44:48Z"
+  "generated_at": "2026-12-22T21:15:54Z"
 }
