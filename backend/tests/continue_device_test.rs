@@ -361,10 +361,25 @@ async fn continue_page_is_csp_clean_and_ankiweb_free() {
             !js.contains("innerHTML"),
             "copy is written with textContent only"
         );
-        for text in [&lower, &js.to_ascii_lowercase()] {
+        // T-327 rule: never send a student to AnkiWeb (no URL, no add-on
+        // code, no "AnkiWeb account"). The ONE exception (owner trial
+        // 2026-12-22) is quoting AnkiDroid's own mislabelled UI: its custom-
+        // server login says "Log in to AnkiWeb" and its first-sync prompt calls
+        // the school server "AnkiWeb". Only those exact quoted labels may appear.
+        let js_lower = js.to_ascii_lowercase();
+        assert!(!js_lower.contains("ankiweb.net"), "no AnkiWeb URL");
+        assert!(
+            js.contains("“Log in to AnkiWeb”") && js.contains("“AnkiWeb”"),
+            "AnkiDroid steps warn about its AnkiWeb labels"
+        );
+        let stripped = js
+            .replace("“Log in to AnkiWeb”", "")
+            .replace("“AnkiWeb”", "")
+            .to_ascii_lowercase();
+        for text in [&lower, &stripped] {
             assert!(
                 !text.contains("ankiweb"),
-                "no AnkiWeb anywhere (T-327 rule)"
+                "AnkiWeb only as a quoted AnkiDroid label (T-327 rule)"
             );
         }
     })

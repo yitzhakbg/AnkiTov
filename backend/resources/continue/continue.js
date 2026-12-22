@@ -54,8 +54,8 @@
           "Install AnkiDroid from Google Play (it is free).",
           "Open AnkiDroid and go to Settings → Sync → Custom sync server.",
           "Paste the sync server address from above into “Sync url” and turn it on.",
-          "Go back, tap the sync button, and sign in with your sync username and password.",
-          "If AnkiDroid asks which copy to keep, choose “Download”.",
+          "Go back and tap the sync button. AnkiDroid shows a “Log in to AnkiWeb” box even though it will use your school's server. That is normal. Put your sync username in “Email address” and your sync password in “Password”.",
+          "On the first sync AnkiDroid asks which collection to keep and calls your school's server “AnkiWeb”. Choose “AnkiWeb”: those are your class cards. Do not choose the option for this phone: on a new phone it would replace your class cards on the school's server with the phone's empty collection.",
         ],
         ios: [
           "Install AnkiMobile from the App Store.",
@@ -112,8 +112,8 @@
           "התקינו את AnkiDroid מ-Google Play (חינם).",
           "פתחו את AnkiDroid ועברו אל Settings ← Sync ← Custom sync server.",
           "הדביקו את כתובת שרת הסנכרון שלמעלה בשדה “Sync url” והפעילו.",
-          "חזרו, הקישו על כפתור הסנכרון והתחברו עם שם המשתמש והסיסמה לסנכרון.",
-          "אם AnkiDroid שואל איזה עותק לשמור, בחרו “Download”.",
+          "חזרו והקישו על כפתור הסנכרון. AnkiDroid מציג חלון “Log in to AnkiWeb” למרות שהוא ישתמש בשרת של בית הספר. זה תקין. הקלידו את שם המשתמש לסנכרון בשדה “Email address” ואת סיסמת הסנכרון בשדה “Password”.",
+          "בסנכרון הראשון AnkiDroid שואל איזה אוסף לשמור, וקורא לשרת של בית הספר “AnkiWeb”. בחרו “AnkiWeb”: אלה כרטיסי הכיתה שלכם. אל תבחרו באפשרות של הטלפון: בטלפון חדש היא תחליף את כרטיסי הכיתה בשרת של בית הספר באוסף הריק של הטלפון.",
         ],
         ios: [
           "התקינו את AnkiMobile מה-App Store.",
@@ -170,8 +170,8 @@
           "ثبّت AnkiDroid من Google Play (مجاني).",
           "افتح AnkiDroid وانتقل إلى Settings ← Sync ← Custom sync server.",
           "الصق عنوان خادم المزامنة من الأعلى في خانة “Sync url” وفعّلها.",
-          "ارجع، واضغط زر المزامنة، وسجّل الدخول باسم مستخدم المزامنة وكلمة مرورها.",
-          "إذا سألك AnkiDroid أي نسخة تحتفظ بها، اختر “Download”.",
+          "ارجع واضغط زر المزامنة. يعرض AnkiDroid نافذة “Log in to AnkiWeb” مع أنه سيستخدم خادم مدرستك. هذا طبيعي. اكتب اسم مستخدم المزامنة في خانة “Email address” وكلمة مرور المزامنة في خانة “Password”.",
+          "في أول مزامنة يسألك AnkiDroid أي مجموعة تحتفظ بها، ويسمّي خادم مدرستك “AnkiWeb”. اختر “AnkiWeb”: فهذه بطاقات صفّك. لا تختر خيار الهاتف: على هاتف جديد سيستبدل بطاقات صفّك على خادم المدرسة بمجموعة الهاتف الفارغة.",
         ],
         ios: [
           "ثبّت AnkiMobile من App Store.",
