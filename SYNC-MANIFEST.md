@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 95219629457f1bffaaa433ad5d164d42c1edb006
-- exported at: 2026-12-22T21:18:38Z
+- monorepo ref: c41d8840aab1ab07fda56ea1069722900ec4102a
+- exported at: 2026-12-23T05:01:42Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -1148,21 +1148,22 @@ f4b9af7969adc13d10aa1bf78fe7b1c2a4158eb55f21b001fe3bab6b52b01dee  content/seed/t
 a1ac645d09990659ed699eae4d3ea5d414491d67b20615a24cecc717aea316e2  content/seed/tools/tts_route.py
 e845d4e50a1c968bfc701462b8cc6f3c2100cc0700f67dbad21110828d9fac3a  docker-compose.yml
 fc3295667b37e4afb164d73d56baf14750dba7b39646e7c6f18ae9c147254caa  docs/book.toml
-cd857a4b274fa106dc0503a9863ba65d2af634dbc227fca764c66529daa36468  docs/src/SUMMARY.md
+7dc6772c9373701401b6f41d41a60e051819a983c97c5eeea8f02eb47e716766  docs/src/SUMMARY.md
 3ddc31b995e25a484c9bad5394c5cf0a96581ef15fdb0138bdbea8bcea97351e  docs/src/architecture.md
-deedab35f668541ccb0a6bb7b48a3d96bc95f4c8d2444df9c921f8a0870bf978  docs/src/contributing.md
+d67834398834e1fa3252a33eac11b4ac96223c402dd28f916f928d2772611229  docs/src/contributing.md
 e9c065cc0d1408c4aa1c0fb358df562e926788a7f26a7b0962f83e77d7ba7d00  docs/src/custom.css
 777961fc8ee2e11a27b1ca4290bcf070406013d4f4dde20f545067a92079cecc  docs/src/development/getting-started.md
 3426c61f633e851316e71ff2395ce7d891a52ac175fc2f6968b60efd01935e18  docs/src/development/goose.md
 7ebe465ad8fa7f55195a875c671f3e2b76f167cb3952e9a6676fc249027291e0  docs/src/development/hitl-gate.md
+44fded2f479f5453a65adc07be440d60fbebd2864a189dc7a61d7a476e240a8d  docs/src/development/hive.md
 093a73a51cde44a27466badb8108765ef98171368c40508f4eb1991f9a483312  docs/src/development/standards.md
-c8549bf76e5f87228e6287072be83d2c014c7620e89700cb484f1d2082f8e8d1  docs/src/development/tooling.md
+05e88b148692f3707f62a43cbaebcf17ed117a5260b218c04dfb5a457e2f73bd  docs/src/development/tooling.md
 3c1c7cbfa2c2814c92c5a6977a56530414a908212ecd13c2ba9634b960a3ae5e  docs/src/imp/capsule-generation.md
 01d467b39d1ab058ddd40a9b02aff36e80a2d01d4e083e2d079eed510b292e67  docs/src/imp/compliance.md
 f2ac9b05a55b595ac795300a823c5d03310184daa0b3fc64140ee95cb5286731  docs/src/imp/overview.md
 e18029a6148a5b5a0ec31d709a3e77547f7b4d2667c6364d721b90c4e16f70d1  docs/src/imp/runbook.md
 614252cf2e364ea036eb21e3f22e98d85c24dcbe4a2f96f30a6f869f67d9f023  docs/src/imp/tracks.md
-62ca54e477ea55cc212722e762665f9b69b1bdbf82645dcf50bac861b2904bef  docs/src/overview.md
+33fa6ffc3de1877034ca22c4707abf62d920a70b86268036dc145918a8ffedec  docs/src/overview.md
 b943b28d784bcb974a8cdced5e4973f89fef0b3d6d6c79938c1506251a83f9fc  docs/src/reference/anki-operations.md
 3dab60299cbfe7ad8403147041cfca1325e9774bbd798828279d2a3b088baf74  docs/src/reference/model-appraisal.md
 1942fb490dccc7d2f5c3ba60192c27c5b2115d138c621ef7841e5dd580d11d34  docs/src/reference/openapi.md

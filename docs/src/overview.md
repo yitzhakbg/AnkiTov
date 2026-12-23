@@ -18,8 +18,10 @@ Anki integration assets.
 ## Development boundary
 
 Goose is the separate development operator, not an AnkiTov runtime component.
-Terax, Jujutsu, Goose recipes/extensions, TaskLite, codebase-memory-mcp,
-and LanceDB/Librarian are Goose-side development tools.
+Jujutsu, Goose recipes/extensions, the Buzz Hive agent lanes, and code
+search/indexing tools are development-side tools; they are not shipped with
+the product. See [`development/hive.md`](development/hive.md) for the
+development workflow.
 
 Rig belongs to AnkiTov, not Goose:
 

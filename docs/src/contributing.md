@@ -87,7 +87,7 @@ Goose development tools are separate from AnkiTov product components.
 
 | Tool | Role | Side |
 |------|------|------|
-| Goose, Terax, Jujutsu, TaskLite, codebase-memory-mcp, LanceDB | Dev environment | Goose-side |
+| Goose, Jujutsu, Buzz Hive lanes, code search/indexing | Dev environment | Development-side |
 | Backend, addons | Product | AnkiTov-side |
 
 Goose operates on the repository; it does not define the product's runtime
@@ -105,7 +105,7 @@ Documentation is **part of done** — a change that lands without its docs is in
 
 Where things live:
 
-- **mdBook** at `docs/` — architecture, development guide, IMP reference; built + audited by CI and published to https://yitzhakbg.github.io/ankitov-docs/ from the public `ankitov-docs` repo
+- **mdBook** at `docs/` — architecture, development guide, IMP reference; built + audited by CI and published to https://docs.ankitov.org/ from the public `ankitov-docs` repo
 - **rustdoc** — `cd backend && cargo doc --no-deps --open`; compiled by CI as part of the docs build
 - **OpenAPI/Scalar** — served live: `http://localhost:5150/scalar` and `/api/v1/openapi.json`
 

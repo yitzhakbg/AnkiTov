@@ -12,8 +12,8 @@ runtime architecture.
 | **Goose extensions/recipes** | Search, analysis, subagents, and workflows | No |
 | **Jujutsu (`jj`)** | Version control | No |
 | **`scripts/jj-rollback-by-log.sh`** | Plain-language rollback via commit message search | No |
-| **Terax** | Optional terminal/editor workspace | No |
-| **TaskLite, codebase-memory-mcp, LanceDB/Librarian** | Optional planning/context aids | No |
+| **Buzz Hive** | Agent lanes, task board, ledger, lander (see [`hive.md`](hive.md)) | No |
+| **Code search/indexing (local)** | Repo search and indexing aids | No |
 
 ## AnkiTov components
 
