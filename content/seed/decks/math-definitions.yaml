@@ -1,5 +1,6 @@
 slug: math-definitions
 subject_tag: subject::math
+category: math  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: AnkiTov Pilot — Math Definitions
   he: AnkiTov Pilot — הגדרות מתמטיקה

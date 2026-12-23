@@ -1,5 +1,6 @@
 slug: english-bagrut-band1
 subject_tag: subject::english
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   he: 'AnkiTov — אוצר מילים לבגרות אנגלית: Band I'
   en: 'AnkiTov — English Bagrut: Band I (for Hebrew speakers)'

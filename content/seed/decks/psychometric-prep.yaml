@@ -1,5 +1,6 @@
 slug: psychometric-prep
 subject_tag: subject::psychometric
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   he: 'AnkiTov — הכנה לפסיכומטרי: מבנה, מילולי וכמותי'
   en: 'AnkiTov — Psychometric Prep: Structure, Verbal & Quantitative (Hebrew)'

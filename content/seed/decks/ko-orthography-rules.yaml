@@ -1,5 +1,6 @@
 slug: ko-orthography-rules
 subject_tag: subject::korean
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: AnkiTov — Korean Orthography Rules
   ko: AnkiTov — 한국어 맞춤법 규칙

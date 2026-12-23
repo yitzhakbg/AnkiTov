@@ -1,5 +1,6 @@
 slug: ru-core-vocabulary
 subject_tag: subject::russian
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: AnkiTov — Russian Core Vocabulary
   ru: AnkiTov — Русский базовый словарь

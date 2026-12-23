@@ -1,5 +1,6 @@
 slug: ko-core-vocabulary
 subject_tag: subject::korean
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: AnkiTov — Korean Core Vocabulary
   ko: AnkiTov — 한국어 기초 어휘

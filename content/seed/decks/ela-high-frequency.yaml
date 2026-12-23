@@ -1,5 +1,6 @@
 slug: ela-high-frequency
 subject_tag: subject::english
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: AnkiTov — High-Frequency Words (Grades 7-12 Intervention)
 deck_id:

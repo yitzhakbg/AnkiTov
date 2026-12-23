@@ -1,5 +1,6 @@
 slug: pt-core-vocabulary
 subject_tag: subject::portuguese
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: AnkiTov — Portuguese Core Vocabulary
   pt: AnkiTov — Vocabulário fundamental de português

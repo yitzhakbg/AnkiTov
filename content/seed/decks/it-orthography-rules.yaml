@@ -1,5 +1,6 @@
 slug: it-orthography-rules
 subject_tag: subject::italian
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: AnkiTov — Italian Orthography Rules
   it: AnkiTov — Ortografia italiana

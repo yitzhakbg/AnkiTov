@@ -1,5 +1,6 @@
 slug: de-core-vocabulary
 subject_tag: subject::german
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: AnkiTov — German Core Vocabulary
   de: AnkiTov — Grundwortschatz Deutsch

@@ -1,5 +1,6 @@
 slug: ela-content-words
 subject_tag: subject::english
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: AnkiTov — Content Words (Grades 7-12)
 deck_id:

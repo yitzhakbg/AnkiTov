@@ -1,5 +1,6 @@
 slug: gat-prep
 subject_tag: subject::gat
+category: languages  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   ar: 'AnkiTov — التدريب على اختبار القدرات العامة: اللفظي والكمي'
   en: 'AnkiTov — GAT (Qiyas) Prep: Verbal & Quantitative (Arabic)'

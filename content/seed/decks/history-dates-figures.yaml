@@ -1,5 +1,6 @@
 slug: history-dates-figures
 subject_tag: subject::history
+category: history  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   en: 'AnkiTov Pilot — History: Dates & Figures'
   he: 'AnkiTov Pilot — היסטוריה: תאריכים ואישים'

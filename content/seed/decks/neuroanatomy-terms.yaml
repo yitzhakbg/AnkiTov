@@ -1,5 +1,6 @@
 slug: neuroanatomy-terms
 subject_tag: subject::neuroanatomy
+category: science  # storefront category (T-334; was gen_deckpacks SLUG_TO_CAT)
 title:
   he: 'AnkiTov — מושגים בנוירואנטומיה'
   en: 'AnkiTov — Neuroanatomy Concepts'
