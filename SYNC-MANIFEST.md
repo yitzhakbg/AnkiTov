@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: b4ddc512d409572888c381db738485866a2ee829
-- exported at: 2026-12-23T05:16:24Z
+- monorepo ref: c4d76c20e0cc28550741eee05f13754d09d568eb
+- exported at: 2026-12-23T05:42:57Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -243,6 +243,7 @@ edb711f454234da5cf3274fde4c764872603096a34360e6ad2fc90033f8083db  backend/tests/
 88eee953e9e47927f78a7bc680b1a4ae7663c0376c4b04a59ae5c103fd7d120f  backend/tests/telemetry_test.rs
 8d196448581bef0c7932d23d4cfa57244cf1dca811de47b74728c9418db9a1cd  backend/tests/tenant_scoping_test.rs
 822faa61c9f449b45b3347fa27853ae639703f4fbdf45b4df9ae8cf2d72b4fee  content/seed/LICENSE
+1522ed868fb7deec631ca1f2b4bc893a30a34ab71ac7cd40a3a6fd3b3d470f34  content/seed/README.md
 51be6b8e09c384a72fcce04ebd5b3cf4efe190b4ec2af4b1c234d73f8885b7d3  content/seed/briefs/t3-native-seed-de.md
 e7f1f98b44d968631a328f19a722b21423cda7fbcafa9e737ce181613adae4af  content/seed/briefs/t3-native-seed-es.md
 ab791ff8a7fdf2c6607fdb71d8b602d172108e69d066695231408da0508f220e  content/seed/briefs/t3-native-seed-fr.md
