@@ -2,7 +2,7 @@
 
 > **Official site:** [ankitov.com](https://ankitov.com) · **Community:** [ankitov.org](https://ankitov.org)
 
-AnkiTov™ Core is an open-source spaced repetition engine, retention management system, and Anki addon bridge designed for schools, educators, and independent learners.
+AnkiTov™ Core is an open-source classroom layer for Anki, designed for schools, educators, and independent learners: teacher rosters, deck assignment, kiosk deployment, sync, and live retention analytics. The spaced-repetition engine is Anki's — AnkiTov brings Anki to the whole classroom.
 
 > **Disclaimer:** AnkiTov is an independent project and is **not affiliated with, endorsed by, or connected to Anki, AnkiMobile, AnkiDesktop, or AnkiWeb**. Anki and designs are trademarks of Anki Software, LLC. AnkiTov is built to interoperate with the open Anki ecosystem.
 
@@ -12,7 +12,7 @@ AnkiTov™ Core is an open-source spaced repetition engine, retention management
 
 ## Features
 
-- **Loco.rs Backend:** High-performance Rust backend providing student retention tracking, FSRS-based scheduling sort, and session telemetry.
+- **Loco.rs Backend:** High-performance Rust backend providing student practice tracking, FSRS-based due-card ranking, and session telemetry.
 - **Session Driver Addon:** Open Anki Desktop addon for seamless review synchronization and session lifecycle management.
 - **Seed Content:** High-quality, CC0-licensed starter decks and generation scripts across foundational subjects (Math, Science, History, Vocabulary).
 - **Self-Hosting Ready:** Simple deployment via Docker Compose and Caddy with automatic TLS.
