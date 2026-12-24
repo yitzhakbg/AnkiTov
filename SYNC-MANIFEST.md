@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 68be54b214cfc1aaf51abb253d0ba8c3029d0b40
-- exported at: 2026-12-24T07:46:03Z
+- monorepo ref: 78cb4095c7bfed478be136ac6c691c2e62497236
+- exported at: 2026-12-24T12:12:14Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -261,14 +261,14 @@ c683fa931645c11664eb779b04d5d89762f2bc28c64bf418d48dfabc5432f182  content/seed/d
 8eca15f458d7b9220d69bda3274d523e1d5da85bed4de3662f335596840e513d  content/seed/decks/ko-core-vocabulary.yaml
 ffc364ddf9609630de649d50ac7718cda2b0a460de4205a3b5a0386c7d274ec5  content/seed/decks/ko-orthography-rules.yaml
 b6856a18791f6f85c828130c5bedaa0adb4b5acc24b46c76affffc4deaee2cf8  content/seed/decks/math-definitions.yaml
-d4d6276be35754ad1dbb65626fee6cbbfd8416e0cfd6dd10189e4fe15ddc4080  content/seed/decks/neuroanatomy-terms.yaml
+719a6f713163eff51e4176da32841f68bf6b83175d4b034c1f010d93717d4f51  content/seed/decks/neuroanatomy-terms.yaml
 bb86642e37537ed93621c3da68f49095a4a68f5056b84ada61dcaba28a187420  content/seed/decks/psychometric-prep.yaml
 cdd29aaba0cf3f1be27a0cf5be7a0a0768900b410279dd84e896aeb433b2b7be  content/seed/decks/pt-core-vocabulary.yaml
 4adcba834b6a4ac4f419a19daece40223d2c19d471ae126cd49710212ae4db01  content/seed/decks/pt-orthography-rules.yaml
 5a0bcaeb1c05f0a4ad358f6e732117a0a33d142a289329ce252c9143c5d2df38  content/seed/decks/ru-core-vocabulary.yaml
 7ff75c4e415b30d535a149d9ce1148d6a0d1ea4331a3e58226492b99f2628294  content/seed/decks/science-terms.yaml
 ed4325ebfc4bbe595d45115dd7d5af29671e4c50036e1c969b8a51117627c949  content/seed/generate_decks.py
-4e7d5e8d4d160d145463bdaada5b79c551bb3fd28b0b29db6abd2442d6e35383  content/seed/manifest.json
+ccc2f431ca4aee563443eea1719819755e08686fe4766ab99c01447b870be38b  content/seed/manifest.json
 cdd776a308294e8abebefa1d74275d1ddc3c9635f07997c73d91e5817194be46  content/seed/media/img-1797371519620-a7ccb3043317f3f5192593b434e81fd35aeb4494.jpg
 37a3d0fe99f9d9ffa86068e6d44736fac76c78170a204bf1c94d44aabfbd37ad  content/seed/media/img-1797371519621-1659b69805a52c429e1daab860b0bfc0bdc3db0d.jpg
 1216a9e9026411918c9272e4d9f8f57bde1f0b20b4982800c40863ed40eb1e0c  content/seed/media/img-1797371519622-65b5a06b1fbdc46b3a981ffd654bfbffc9ee01fa.jpg
@@ -1096,7 +1096,7 @@ b23e111db08cc29b9ca9f6f31f7c139ea5cc469ff46b623ae968b43c4e971c59  content/seed/p
 2c8162ac5d1912d19515b91c128e3b99ce5c788b7e66f203c7a197b62572be24  content/seed/packages/math-definitions-es.apkg
 ed0b27479f72d27ef6b472eda0d004ca69084fa3659c8ad194c80501e4fea739  content/seed/packages/math-definitions-fr.apkg
 e79bbd33480ad43d88c911f8114cd14c00a2e6ede1e514fe6287b99c33ed8739  content/seed/packages/math-definitions-he.apkg
-6aa117b3071255d1ff9a13b4c486f30bfaa6cf71f0d30b3a276dd39cb5227476  content/seed/packages/neuroanatomy-terms-he.apkg
+ba28906579754e86ec87a7bbcde75009a3a441928e0a9315cd0e76fd5286454c  content/seed/packages/neuroanatomy-terms-he.apkg
 a7fcb0e124a1ba62abe79301cf35e4539ad423be82f55c121df9c01ce5e35881  content/seed/packages/psychometric-prep-he.apkg
 07d7fb00b63b64a81733d3a0419fe354d9ad859f776ca29bbb4a65b10aa84820  content/seed/packages/pt-core-vocabulary-pt.apkg
 2c9b3b0308d87c8ccf7da78fdc95ce5af111e93360629e8afdfe22da1ab40da2  content/seed/packages/pt-orthography-rules-pt.apkg
@@ -1132,7 +1132,7 @@ f99485723bac0e7d32a1b7269d11e22503087d400a6da29c918760e1941c5295  content/seed/s
 f7872632f391af2a7fe5cc3c35abeb8e6e28b316980333c7be85abc8d985b5f5  content/seed/sources/math-definitions-es.csv
 c2f06ada0b6a17e0231948184b559f0897738d578268319b1fc4d7697b2fd89f  content/seed/sources/math-definitions-fr.csv
 8c30119857a236304f395659b96b88303fb704bff509e1620b05c3bc686ff3ee  content/seed/sources/math-definitions-he.csv
-965dd6d164041aa9c405b5090aca2320f53d15dbc2950d7b9c6b5be98059f900  content/seed/sources/neuroanatomy-terms-he.csv
+be918dd01ecf0e650d965ad86819bdf350038e432d44e0e27c02c7f7746be631  content/seed/sources/neuroanatomy-terms-he.csv
 c8e53af4c193409570bb7ac7c311999b89d6854f60b162cd786cb131e1e38f63  content/seed/sources/psychometric-prep-he.csv
 d14d0b19a42a93ada182ea6bad4e0cb9e2be6ec70c04ff1b591f42ea20c591b1  content/seed/sources/pt-core-vocabulary-pt.csv
 b9aa8048cc989d6a817e2a6d7d1736fd6b8c87d4ec501f643fbd0f767ade615f  content/seed/sources/pt-orthography-rules-pt.csv
@@ -1145,6 +1145,7 @@ f29330bc4a65e3af44ed58f50f3108b90e7cf1be9a9343b25db89220e4ac013e  content/seed/s
 3bbc4eaeb66103f46b19725943ed9efc4fcacf8ec3b9a382040865183b95b752  content/seed/tools/add_sample_sentence_br.py
 42898a575acb5b70ba9376c1adcb749d2734ec3b0d20e9e21e1148e49bcbfc81  content/seed/tools/gen_he_csv.py
 5350cbe2885c31c99c619528eaf61ad2420005bb08b8f39f1f81130ed6db7de6  content/seed/tools/import_check.sh
+c04ec0853ecb6a232260a5324537ec92b92528425623c2f5ab928c82d8b54a50  content/seed/tools/neuro_cloze_variants.py
 f4b9af7969adc13d10aa1bf78fe7b1c2a4158eb55f21b001fe3bab6b52b01dee  content/seed/tools/tts_english.py
 a1ac645d09990659ed699eae4d3ea5d414491d67b20615a24cecc717aea316e2  content/seed/tools/tts_route.py
 e845d4e50a1c968bfc701462b8cc6f3c2100cc0700f67dbad21110828d9fac3a  docker-compose.yml

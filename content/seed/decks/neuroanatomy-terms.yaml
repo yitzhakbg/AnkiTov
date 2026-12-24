@@ -11,7 +11,7 @@ description:
   en: 'Core terminology of the human nervous system — a hard reference for biology/medical students and enthusiasts. Every card: the English term (with source audio), the Hebrew definition, the English definition, an illustration, and audio. SRS works.'
 expected_census:
   basic: 151
-  cloze: 0
+  cloze: 88  # T-333/B-0118: derived by tools/neuro_cloze_variants.py
   type_in: 0
 
 # T-236: English pronunciation TTS — term audio bundled into the package

@@ -408,13 +408,13 @@
       "slug": "neuroanatomy-terms",
       "file": "packages/neuroanatomy-terms-he.apkg",
       "title": "AnkiTov — מושגים בנוירואנטומיה",
-      "card_count": 151,
+      "card_count": 239,
       "note_type_census": {
         "basic": 151,
-        "cloze": 0,
+        "cloze": 88,
         "type_in": 0
       },
-      "sha256": "6aa117b3071255d1ff9a13b4c486f30bfaa6cf71f0d30b3a276dd39cb5227476",
+      "sha256": "ba28906579754e86ec87a7bbcde75009a3a441928e0a9315cd0e76fd5286454c",
       "rtl": true,
       "rules_version": 1,
       "audio": "english-pronunciation"
@@ -555,5 +555,5 @@
       "rules_version": 1
     }
   ],
-  "generated_at": "2026-12-22T21:15:54Z"
+  "generated_at": "2026-12-23T08:05:55Z"
 }
