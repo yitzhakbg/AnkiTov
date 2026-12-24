@@ -2,7 +2,7 @@
 
 > **Official site:** [ankitov.com](https://ankitov.com) · **Community:** [ankitov.org](https://ankitov.org)
 
-AnkiTov™ Core is an open-source management layer for Anki — for classrooms, homeschools, study groups, and independent learners: deck assignment, self-hosted sync, and practice analytics. The spaced-repetition engine is Anki's — AnkiTov brings Anki to everyone who studies together.
+AnkiTov™ Core is an open-source management layer for Anki — for classrooms, homeschools, study groups, and independent learners: deck assignment, self-hosted sync, and practice analytics. The spaced-repetition engine is Anki — AnkiTov brings Anki to everyone who studies together.
 
 > **Disclaimer:** AnkiTov is an independent project and is **not affiliated with, endorsed by, or connected to Anki, AnkiMobile, AnkiDesktop, or AnkiWeb**. Anki, AnkiMobile, AnkiDesktop, and AnkiWeb are trademarks of Ankitects Pty Ltd and Anki Software, LLC. AnkiTov is built to interoperate with the open Anki ecosystem.
 

@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 6cb5cc95a4da079f803dc54779fabfbc964b8e62
-- exported at: 2026-12-24T06:07:23Z
+- monorepo ref: 68be54b214cfc1aaf51abb253d0ba8c3029d0b40
+- exported at: 2026-12-24T07:46:03Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -15,7 +15,7 @@ ada47362899add07df543de3051b80e6d9532fca7131b7fe5701fb754aa65ee2  Caddyfile
 e25616f7fa3335b0e4c56bde57fe6cb52b92907df95746e07622278a34580a47  Cargo.toml
 d82b5029d202b7358385e7268a010b64f5b0d6ac5861bfd091734ff12b13680d  Dockerfile.backend
 b4f907ae793744a68c9c6c43ac066d8aa4d5dcab7b74f88c165260c7d474dcc1  LICENSE
-fa5def939003a5c83f9c2138bf44eb6c8414225a2b80c8bc00849dc9d7744079  README.md
+4d777fea538d79549097bfc59b789add158eb4a43ab7a0635acd4698e8bd3efb  README.md
 4416eab7396273e03fb2f6dc641699e4b3632b7107c11e3ef147541986e1a18c  TRADEMARKS.md
 d0176718bd214ce8474c06ed61c395ca113fdfc2acdd86d9aa9933b40d9b561e  VERSION
 398113b8b2496eca626f87824fb237da24a75c59c5980f771115a29ce7b3aa5d  backend/Cargo.lock
