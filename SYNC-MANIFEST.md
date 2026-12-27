@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 78cb4095c7bfed478be136ac6c691c2e62497236
-- exported at: 2026-12-24T12:12:14Z
+- monorepo ref: b132b74e017598eecaa94dda00ba2c114c88d5d3
+- exported at: 2026-12-27T13:04:02Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -1216,12 +1216,12 @@ a6a82d171db32e018db7025beff1784607fe761e0db8ed68d2e8a874f22c5d52  packaging/linu
 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  session-driver/LICENSE
 28caf0ab3c9c2509757aae1f65602b8b318e202b10f626e84dbc8fe4c9bf9410  session-driver/__init__.py
 c691cad8608d2b105896d177e92bd084746293f9e8b8e08349aa531f492ff4cf  session-driver/activity.py
-dd7c6d23d91e5323599ed4ab32390028eb79c450236a5aa51fea3438d64017fe  session-driver/cleanup.py
+70ae62186de4fc247438e57176360b1322a25fd6d94ca771cbab3daf63f9e6e8  session-driver/cleanup.py
 c63261478d7e36ecfd64b51199be6da855806d60ca0c360113cdb8c7db41383f  session-driver/kiosk.py
 1b3a4286c4c980bc9ab9cac0bff26747e54afcfaa31e275d8bdc1ff4bf6b0d7a  session-driver/manifest.json
 0924c246ebf358b32340eb95de922faf1f8fec9f2ecf6c86e9f27ce5a87fc062  session-driver/seat_sync.py
 121ff692c623a3554766e000652afde613d3703c0a82559f0d39c0940d80caf7  session-driver/server.py
-e9f2f4eda0554035fab496b176564c0656c003f8e9d10bdbf629938123337470  session-driver/session.py
+d836277fbbda429fa8620e66bb6af2078b7ba1e0148ba5f7909c1ffe823d156c  session-driver/session.py
 b18b9879ce0df2b88da9c78823013b90c4c47e60a971b7d2f9960c37382543c2  session-driver/tests/test_activity.py
 18a6c9882f3b22a6c866b82bad87bea04253dd930c69ebc3f0de068fc1591593  session-driver/tests/test_cleanup.py
 1d0493f9793b9848938553418b0bc0b606ac458dbd251427c77c76527b2abb23  session-driver/tests/test_session.py

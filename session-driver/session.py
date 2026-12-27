@@ -306,8 +306,19 @@ class SessionManager:
 
         tag = f"{TAG_PREFIX}{session_uuid}"
 
-        # Step 1: Tag the capsule cards
-        col.tags.bulk_add(self.card_ids, tag)
+        # Step 1: Tag the capsule cards. Anki 26's tags.bulk_add takes NOTE
+        # ids, not card ids (signature: bulk_add(note_ids, tags)) — passing
+        # card ids silently tags nothing and the filtered deck stays empty.
+        note_ids = []
+        seen = set()
+        for cid in self.card_ids:
+            card = col.get_card(cid)
+            if card is not None and card.nid not in seen:
+                seen.add(card.nid)
+                note_ids.append(card.nid)
+        if not note_ids:
+            raise RuntimeError("No valid cards in card_ids — cannot tag")
+        col.tags.bulk_add(note_ids, tag)
 
         # Step 2: Create filtered deck
         did = col.decks.new_filtered(DECK_NAME)
@@ -328,7 +339,10 @@ class SessionManager:
 
         # Step 4: Select deck and open reviewer
         col.decks.select(did)
-        mw.onReview()
+        # Anki 26 has no mw.onReview() (AttributeError → session error);
+        # the kiosk's proven entry into the reviewer is moveToState (kiosk.py
+        # _enter_practice, live-verified on seats since 2026-11-23).
+        mw.moveToState("review")
 
         # ── State → REVIEWING ──
         self.state = "REVIEWING"

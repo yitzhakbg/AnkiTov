@@ -117,7 +117,16 @@ def _remove_session_tag(col: Collection, tag: str) -> None:
 
     if card_ids:
         try:
-            col.tags.bulk_remove(card_ids, tag)
+            # Anki 26's tags.bulk_remove takes NOTE ids, not card ids.
+            note_ids = []
+            seen = set()
+            for cid in card_ids:
+                card = col.get_card(cid)
+                if card is not None and card.nid not in seen:
+                    seen.add(card.nid)
+                    note_ids.append(card.nid)
+            if note_ids:
+                col.tags.bulk_remove(note_ids, tag)
         except Exception as e:
             print(
                 f"[ankitov-session-driver] Warning: tag removal failed for "
