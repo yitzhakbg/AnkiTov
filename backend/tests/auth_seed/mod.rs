@@ -66,6 +66,7 @@ pub async fn seed(ctx: &AppContext, id: i64, email: &str, role: &str) {
         kiosk_level: ActiveValue::Set(0),
         token_version: ActiveValue::Set(0),
         is_active: ActiveValue::Set(true),
+        google_sub: ActiveValue::Set(None),
         created_at: ActiveValue::Set(now),
         updated_at: ActiveValue::Set(now),
     };

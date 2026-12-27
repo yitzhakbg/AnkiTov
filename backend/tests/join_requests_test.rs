@@ -47,6 +47,7 @@ async fn seed_user(ctx: &loco_rs::app::AppContext, id: i64, username: &str, role
         kiosk_level: Set(0),
         token_version: Set(0),
         is_active: Set(true),
+        google_sub: Set(None),
         subsection_id: Set(None),
         password_hash: Set(None),
         created_at: Set(now),

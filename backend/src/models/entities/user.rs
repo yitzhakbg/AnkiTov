@@ -26,6 +26,10 @@ pub struct Model {
     /// deactivation sets this to false; the middleware then rejects any
     /// token presented for the account, regardless of `token_version`.
     pub is_active: bool,
+    /// Verified Google account id (`sub` claim), T-345. `None` for
+    /// password-only accounts. Unique per row; set on first Google sign-in
+    /// (creating the row, or linking an existing row by verified email).
+    pub google_sub: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }

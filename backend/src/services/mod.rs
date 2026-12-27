@@ -72,6 +72,7 @@ pub mod deck_verification;
 
 // Authentication
 pub mod auth;
+pub mod oauth_google;
 
 // In-process rate limiting (T-251) — login / change-password / setup / drill
 pub mod rate_limit;

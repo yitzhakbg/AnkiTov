@@ -546,7 +546,7 @@ fn rate_key_account(prefix: &str, identifier: &str) -> String {
 }
 
 /// Rate-limit key for a client IP.
-fn rate_key_ip(prefix: &str, ip: &str) -> String {
+pub(crate) fn rate_key_ip(prefix: &str, ip: &str) -> String {
     format!("{prefix}:ip:{ip}")
 }
 

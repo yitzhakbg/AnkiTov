@@ -26,6 +26,10 @@ use crate::controllers;
 #[openapi(
     paths(
         controllers::auth::logout,
+        // T-345 Google OAuth2 sign-in (dark until GOOGLE_CLIENT_ID/SECRET set).
+        controllers::google_auth::config,
+        controllers::google_auth::start,
+        controllers::google_auth::callback,
         controllers::drill::drill,
         controllers::locale::get_locale,
         controllers::locale::get_locale_info,

@@ -42,6 +42,7 @@ async fn seed_visible_student(ctx: &loco_rs::app::AppContext, id: i64, username:
         kiosk_level: ActiveValue::Set(0),
         token_version: ActiveValue::Set(0),
         is_active: ActiveValue::Set(true),
+        google_sub: ActiveValue::Set(None),
         subsection_id: ActiveValue::Set(None),
         password_hash: ActiveValue::Set(None),
         created_at: ActiveValue::Set(now),

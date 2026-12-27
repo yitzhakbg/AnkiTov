@@ -124,6 +124,9 @@ impl Hooks for App {
             .prefix("/api/v1")
             .add_route(controllers::health::routes())
             .add_route(controllers::auth::routes())
+            // Google OAuth2 sign-in (T-345): dark until GOOGLE_CLIENT_ID +
+            // GOOGLE_CLIENT_SECRET are set (endpoints 404 otherwise).
+            .add_route(controllers::google_auth::routes())
             // First-run setup wizard (public by design — see setup.rs; the
             // management auth layer is path-scoped to /api/v1/management/*).
             .add_route(controllers::setup::routes())
@@ -583,6 +586,7 @@ impl Hooks for App {
                 kiosk_level: Set(0),
                 token_version: Set(0),
                 is_active: Set(true),
+                google_sub: Set(None),
                 created_at: Set(now),
                 updated_at: Set(now),
             };

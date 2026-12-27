@@ -80,6 +80,7 @@ async fn seed_user(ctx: &loco_rs::app::AppContext, id: i64, username: &str, role
         kiosk_level: sea_orm::ActiveValue::Set(0),
         token_version: sea_orm::ActiveValue::Set(0),
         is_active: sea_orm::ActiveValue::Set(true),
+        google_sub: sea_orm::ActiveValue::Set(None),
         subsection_id: sea_orm::ActiveValue::Set(None),
         password_hash: sea_orm::ActiveValue::Set(None),
         created_at: sea_orm::ActiveValue::Set(now),

@@ -86,6 +86,8 @@ bcrypt = "0.16"
 jsonwebtoken = "9"
 rand = "0.8"
 hex = "0.4"
+# T-345 Google OAuth: base64url PKCE verifier/challenge + state cookie payload.
+base64 = "0.22"
 # T-327 sync accounts: PHC pbkdf2-sha256 hashes the upstream Anki sync server
 # verifies with PASSWORDS_HASHED=1, and its sha1-based hkey derivation.
 pbkdf2 = { version = "0.12", features = ["simple"] }

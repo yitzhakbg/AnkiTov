@@ -54,6 +54,7 @@ mod m20261221_add_class_join_settings;
 mod m20261221_create_class_join_requests;
 mod m20261221_create_sync_accounts;
 mod m20261222_add_sync_password_enc;
+mod m20261227_add_google_sub;
 pub use m20261015_create_app_settings::Migration as CreateAppSettings;
 pub use m20261115_create_schedule_overrides::Migration as CreateScheduleOverrides;
 pub use m20261124_create_drill_links::Migration as CreateDrillLinks;
@@ -89,6 +90,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261221_create_class_join_requests::Migration),
             Box::new(m20261221_create_sync_accounts::Migration),
             Box::new(m20261222_add_sync_password_enc::Migration),
+            Box::new(m20261227_add_google_sub::Migration),
         ]
     }
 }
