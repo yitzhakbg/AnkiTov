@@ -27,6 +27,13 @@
 #                   + docker.io/<DOCKERHUB_USERNAME>/ankitov-server (tag + latest)
 #                   when the public repo carries DOCKERHUB_USERNAME + DOCKERHUB_TOKEN
 #                   (Docker Hub account/org + Read & Write PAT). Unset = GHCR only.
+#   Snap          → snapcraft.io/ankitov, fresh `edge` revision on every tag
+#                   [ubuntu-24.04 + ubuntu-24.04-arm, core24, strict;
+#                   packaging/snap/snapcraft.yaml + scripts/release/build-snap.sh
+#                   (T-349)]. Upload needs SNAPCRAFT_STORE_CREDENTIALS on this
+#                   repo — unset = job passes with a warning (store is never
+#                   release-blocking). Edge is deliberate: not stable yet;
+#                   promote only on owner declaration or school-pilot adoption.
 #
 #   DROPPED (owner decision 2026-11-21, "Selkies + bwrap + FSL-1.1-ALv2" go;
 #   flatpak cut CONFIRMED 23:29 — overrides the 23:22 keep-direct-download note):
@@ -357,6 +364,138 @@ jobs:
             [ -n "$ref" ] || continue
             cosign sign --yes "$ref"
           done <<< "${{ steps.tags.outputs.tags }}"
+
+  # ---------------------------------------------------------------------------
+  # Snap (T-349): every v* tag packs the SERVER snap from the same staged
+  # Linux root that produced the .deb/.rpm/.tar.gz and pushes a fresh revision
+  # to the store's `edge` channel (snapcraft.io/ankitov — the site's
+  # "dl.snap … --edge" install line ships from here). workflow_dispatch is a
+  # rehearsal: pack only, NO store upload. Upload requires the repo secret
+  # SNAPCRAFT_STORE_CREDENTIALS (exported via `snapcraft export-login
+  # --snaps=ankitov --channels=edge,stable -`); unset = the job still passes
+  # with a warning — the store is never release-blocking. Edge is deliberate:
+  # AnkiTov is not stable yet; promote to stable only on owner declaration or
+  # school-pilot adoption.
+  # ---------------------------------------------------------------------------
+  build-snap-amd64:
+    if: github.repository == 'yitzhakbg/AnkiTov'
+    needs: [build-linux-x86_64]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    env:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch the built Linux stage
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-x86_64
+          path: artifact
+
+      - name: Install snapcraft + LXD
+        run: |
+          sudo snap install snapcraft --classic
+          sudo lxd init --auto
+          # Runner session started before the group add; `sg lxd -c` acquires
+          # the group for the pack command without a re-login.
+          sudo usermod -aG lxd "$USER"
+
+      - name: Pack + upload to edge (tag push) / pack only (rehearsal)
+        run: |
+          upload_args=""
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            if [ -z "${SNAPCRAFT_STORE_CREDENTIALS}" ]; then
+              echo "::warning::SNAPCRAFT_STORE_CREDENTIALS secret not set — packing the snap but SKIPPING the store upload (add the secret on yitzhakbg/AnkiTov to ship edge revisions automatically)"
+            else
+              upload_args="--upload --release=edge"
+            fi
+          fi
+          # `sg lxd -c` runs the build with the lxd group (snapcraft's build
+          # provider); build-snap.sh stages the payload, packs, and uploads.
+          sg lxd -c "bash scripts/release/build-snap.sh \
+            --arch amd64 \
+            --version '${{ steps.ver.outputs.version }}' \
+            --payload artifact/ankitov-*-linux-x86_64.tar.gz \
+            --out dist ${upload_args}"
+
+      - name: Keep the packed .snap as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: snap-amd64
+          path: dist/ankitov_*.snap
+          retention-days: 7
+          if-no-files-found: error
+
+  build-snap-arm64:
+    if: github.repository == 'yitzhakbg/AnkiTov'
+    needs: [build-linux-aarch64]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    env:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch the built Linux stage
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-aarch64
+          path: artifact
+
+      - name: Install snapcraft + LXD
+        run: |
+          sudo snap install snapcraft --classic
+          sudo lxd init --auto
+          # Runner session started before the group add; `sg lxd -c` acquires
+          # the group for the pack command without a re-login.
+          sudo usermod -aG lxd "$USER"
+
+      - name: Pack + upload to edge (tag push) / pack only (rehearsal)
+        run: |
+          upload_args=""
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            if [ -z "${SNAPCRAFT_STORE_CREDENTIALS}" ]; then
+              echo "::warning::SNAPCRAFT_STORE_CREDENTIALS secret not set — packing the snap but SKIPPING the store upload (add the secret on yitzhakbg/AnkiTov to ship edge revisions automatically)"
+            else
+              upload_args="--upload --release=edge"
+            fi
+          fi
+          # `sg lxd -c` runs the build with the lxd group (snapcraft's build
+          # provider); build-snap.sh stages the payload, packs, and uploads.
+          sg lxd -c "bash scripts/release/build-snap.sh \
+            --arch arm64 \
+            --version '${{ steps.ver.outputs.version }}' \
+            --payload artifact/ankitov-*-linux-aarch64.tar.gz \
+            --out dist ${upload_args}"
+
+      - name: Keep the packed .snap as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: snap-arm64
+          path: dist/ankitov_*.snap
+          retention-days: 7
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
   # Publish: checksums over the built artifacts (never hand-written) + Release.

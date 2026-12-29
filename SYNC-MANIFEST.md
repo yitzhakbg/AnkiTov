@@ -1,13 +1,13 @@
 # SYNC-MANIFEST
 
-- monorepo ref: f48bc399185d246c1a2635829829f19f486c883d
-- exported at: 2026-12-29T16:38:24Z
+- monorepo ref: 2665855209102e7d48d08fed477940df2ae6c7e4
+- exported at: 2026-12-29T17:36:26Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
 ## sha256 checksums
 ```
-b7e7457a843cfda5423f1bd1f108b52385f43094b34e70fa1c5cd17338014b85  .github/workflows/release.yml
+8375b6757b98f392b67717bfc0e99a3b88d734c80323370d0ce9a47a69c5fc1f  .github/workflows/release.yml
 3255a61586bf5af874b423fb9ddf62d3da06bbbeb11365a5e1b4e0ce47c52406  .gitignore
 709041df0f9417b744e2a912dfcdbbd1f8afbb2e418bd7158cdcebe37628e652  CHANGELOG.md
 ada47362899add07df543de3051b80e6d9532fca7131b7fe5701fb754aa65ee2  Caddyfile
@@ -1223,7 +1223,7 @@ a6a82d171db32e018db7025beff1784607fe761e0db8ed68d2e8a874f22c5d52  packaging/linu
 812dd8059756fbc301e337bb6d86669715c2d24075db44112f0ffa95e3b79fe8  packaging/smoke.ps1
 14ed5b59b57fa2cdccdf77fb98a4a90434659ed6f8ca473835008e1b935eb1f4  packaging/smoke.sh
 6711292bfa15b46846b86c018d27483c60acd72a5999f96aee00a11400df4b7d  packaging/snap/ankitov-server-run
-c89dbc11ce7d6c12b64c3f731ed2e35afad1b7063190e17706be4e2badb9b81a  packaging/snap/meta/gui/icon.png
+a6f139c83b22b6e6eed8e213529cd286eed52a6e1163684c72a648605bd349be  packaging/snap/meta/gui/icon.png
 7d334fdaa95d0defcee47a3ff6d2cc8694d4bc8629d3849e8112419637cea1b6  packaging/snap/snapcraft.yaml
 47336e6e193ef27fba1bfc3d7df9853c8b961155625e58dec72946dc66afe335  packaging/sync-login-probe.py
 96a870f6b0c92226a8772ebab9b05f42520136be90312b97455878e6d6eddee9  packaging/verify-artifact.sh
