@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: ca55b6170ec56585a346f0e8862d96a98c4aa53c
-- exported at: 2026-12-29T21:23:10Z
+- monorepo ref: 82f8e7ecab55bbe716c90f4e8f37e0c543f5a3ec
+- exported at: 2026-12-29T21:59:00Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -1219,7 +1219,7 @@ a6a82d171db32e018db7025beff1784607fe761e0db8ed68d2e8a874f22c5d52  packaging/linu
 0ffe21a17d283fc53fea02172749a34eba20ac06550598a9c7c7ff43297d189e  packaging/linux/prerm
 43709e5600c0ff33ebe827263e10ba2a1b8ddc8a685d4dc2e77dc134880ffba8  packaging/linux/seat-host.conf
 8bbb687d6e1c8ab55366324ac2ebc1bf10883241cd5bb8f05f1d5bdfabc62794  packaging/macos/Info.plist
-85e6cb95cea84f90655cbacb83735793146b70ece13507bd7a8fb88fcce5443e  packaging/smoke-deb.sh
+9bfeef2511c81d1efcbf490d31230ec11100f3193bb9f725465fafa3869dd35e  packaging/smoke-deb.sh
 812dd8059756fbc301e337bb6d86669715c2d24075db44112f0ffa95e3b79fe8  packaging/smoke.ps1
 14ed5b59b57fa2cdccdf77fb98a4a90434659ed6f8ca473835008e1b935eb1f4  packaging/smoke.sh
 6711292bfa15b46846b86c018d27483c60acd72a5999f96aee00a11400df4b7d  packaging/snap/ankitov-server-run

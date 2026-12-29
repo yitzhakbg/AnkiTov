@@ -40,16 +40,29 @@ fi
 
 step "launch pristine debian:12 with systemd as PID 1"
 docker run -d --name "$NAME" --privileged --platform "$PLAT" "$IMAGE" /lib/systemd/systemd >/dev/null
-for _ in $(seq 1 60); do
+# Wait for boot to COMPLETE, not merely for is-system-running to print anything:
+# "initializing"/"starting" mean units are still starting, and a file dropped in
+# /tmp before boot finished lost the race with early boot (run #54, 2026-12-29:
+# the copied .deb vanished before apt read it → "E: Unsupported file").
+# "degraded" is fine — boot finished, some optional unit failed.
+for _ in $(seq 1 90); do
     state="$(docker exec "$NAME" systemctl is-system-running 2>/dev/null || true)"
-    [ -n "$state" ] && break
+    case "$state" in
+        running|degraded) break ;;
+    esac
     sleep 1
 done
-[ -n "$state" ] || fail "systemd never became ready"
-echo "systemd state: $state"
+case "$state" in
+    running|degraded) ;;
+    *) fail "systemd never reached boot-complete (last state: '${state:-none}')" ;;
+esac
+echo "systemd state: $state (boot complete)"
 
 step "install the deb (apt resolves Depends: ca-certificates, openssl)"
 docker cp "$DEB" "$NAME:/tmp/ankitov.deb"
+# Belt-and-braces: prove the copy actually landed before apt looks at it
+# (a silent docker cp truncation would resurface as "Unsupported file").
+docker exec "$NAME" test -s /tmp/ankitov.deb || fail "deb copy did not land in the container"
 docker exec "$NAME" bash -c 'apt-get update -qq >/dev/null && apt-get install -y -qq curl /tmp/ankitov.deb >/dev/null' \
     || fail "apt install"
 
