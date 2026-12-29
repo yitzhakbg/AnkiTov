@@ -36,10 +36,19 @@ license note: snapd's license validator rejects both `FSL-1.1-ALv2` and
 # Multi-arch: snapcraft 9 + core24 REJECTS the `architectures` key (validator
 #   suggests `platforms`); the draft omits it (host-arch default). CI must
 #   confirm the right key before building amd64+arm64 in one yaml.
+# 2026-12-29: `platforms` confirmed valid for core24 (amd64+arm64); icon added.
+#   icon: meta/gui/icon.png (site web-manifest 512x512) pushed to the listing
+#   via `snapcraft upload-metadata` from the packed snap.
 grade: devel
 confinement: strict
 base: core24
 version: "0.7.3"
+icon: meta/gui/icon.png
+
+# core24 multi-arch declaration (replaces the rejected `architectures` key).
+platforms:
+  amd64:
+  arm64:
 
 apps:
   ankitov:
