@@ -11,7 +11,42 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
 owner explicitly declares; incremental work ships as PATCH
 (`specs/plans/semver-policy.md` §1).
 
-## [Unreleased]
+## [0.7.3] — 2026-12-29
+
+First-run experience, Google OAuth groundwork, seat-sync fixes, and site
+polish since v0.7.2.
+
+### Added
+- **Google OAuth2 sign-in (T-345, slices 1–2)**: auth service, endpoints and
+  migration for Google sign-in (server side; frontend wiring lands in a
+  follow-up release).
+- **deckctl CLI (T-334)**: `compile`→QA→storefront subcommand chains, `remove`
+  subcommand, and storefront category in the deck yaml.
+- **Textbook factory scaffold (T-169)**: notebook v1 validator, fleet registry,
+  Cardwright harness, factory CLI.
+- **Console first-run UX**: the sign-in card explains that AnkiTov has no
+  default password, that the setup wizard creates the admin account, and the
+  `ANKITOV_ADMIN_EMAILS` recovery path; when setup is still required the card
+  swaps to a first-run call-to-action; the student-console notice is
+  localized (13 locales).
+
+### Fixed
+- **Launcher**: re-running `ankitov run`/`classroom` while an instance holds
+  the port now prints a friendly "already running" message (dual bind probe +
+  HTTP check) instead of the raw `AddrInUse` error.
+- **Seat sync (T-327 follow-ups)**: background seat ticker syncs (and reaps)
+  idle seats without a successor `start_seat`; `/continue` Anki/AnkiDroid
+  steps warn about AnkiWeb-styled labels; seat open-sync runs with `-P -s` so
+  PYTHONPATH reaches the seat rootfs.
+- **Anki-26 session driver (T-328)**: `moveToState` reviewer entry + note-id
+  tag API.
+- **Site**: downloads-footer line breaks in 13 locales; install-card commands
+  fixed to the real CLI (`start`/`run`/`classroom`); i18n loader binds
+  hyphens inside URLs; Windows-user Docker/WSL2 documentation; download links
+  point at shipped release assets.
+- **Trademark attribution**: Ankitects Pty Ltd + Anki Software, LLC corrected
+  in the root README, oss templates, and 446 site footer pages.
+
 
 ## [0.7.2] — 2026-12-21
 

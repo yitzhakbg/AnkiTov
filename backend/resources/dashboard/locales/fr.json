@@ -629,5 +629,7 @@
   "setup.done.exploreDesc": "Rapports, santé de la planification et paramètres : tout se trouve dans la barre latérale.",
   "setup.done.go": "Aller au tableau de bord",
   "auth.first_run_hint": "AnkiTov n'a pas de mot de passe par défaut. Au premier lancement, un assistant de configuration crée votre compte administrateur.\nIdentifiants oubliés ? Relancez AnkiTov avec ANKITOV_ADMIN_EMAILS=votre-email@exemple.com pour récupérer l'accès administrateur.",
-  "auth.setup_link": "Configurer le compte administrateur"
+  "auth.setup_link": "Configurer le compte administrateur",
+  "auth.first_run_title": "Premier lancement — créez votre compte administrateur",
+  "auth.student_notice": "Les élèves s'entraînent via le lien de place partagé par votre enseignant — cette console est réservée au personnel."
 }

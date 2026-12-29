@@ -638,5 +638,7 @@
   "sync.statusNever": "never synced",
   "sync.noLiveSeats": "No student seats are open right now, so there is nothing to sync.",
   "auth.first_run_hint": "AnkiTov has no default password. On first launch, a setup wizard creates your admin account.\nForgot your admin credentials? Restart AnkiTov with ANKITOV_ADMIN_EMAILS=your-email@example.com to recover admin access.",
-  "auth.setup_link": "Set up your admin account"
+  "auth.setup_link": "Set up your admin account",
+  "auth.first_run_title": "First run — create your admin account",
+  "auth.student_notice": "Students practice through the seat link your teacher shared — this console is for staff."
 }

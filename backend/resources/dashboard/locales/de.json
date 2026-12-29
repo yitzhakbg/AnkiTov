@@ -629,5 +629,7 @@
   "setup.done.exploreDesc": "Berichte, Planungsgesundheit und Einstellungen finden Sie in der Seitenleiste.",
   "setup.done.go": "Zum Dashboard",
   "auth.first_run_hint": "AnkiTov hat kein Standard-Passwort. Beim ersten Start legt ein Setup-Assistent Ihr Admin-Konto an.\nAdmin-Zugangsdaten vergessen? Starten Sie AnkiTov mit ANKITOV_ADMIN_EMAILS=ihre-email@beispiel.de neu, um den Admin-Zugang wiederherzustellen.",
-  "auth.setup_link": "Admin-Konto einrichten"
+  "auth.setup_link": "Admin-Konto einrichten",
+  "auth.first_run_title": "Erster Start — Admin-Konto erstellen",
+  "auth.student_notice": "Schüler üben über den Sitz-Link Ihrer Lehrkraft — diese Konsole ist für Personal."
 }

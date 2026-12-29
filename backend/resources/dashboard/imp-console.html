@@ -3481,11 +3481,20 @@ const SessionGate = (() => {
     // surface a direct link to the wizard.
     fetch('/api/v1/setup/status').then(r => r.ok ? r.json() : null).then(st => {
       if (st && st.setup_required) {
+        // First run: no account exists yet — swap the form for a single CTA.
+        title.textContent = t('auth.first_run_title');
+        subtitle.style.display = 'none';
+        email.style.display = 'none';
+        password.style.display = 'none';
+        err.style.display = 'none';
+        submit.style.display = 'none';
         const setup = document.createElement('a');
         setup.href = '/setup';
         setup.textContent = t('auth.setup_link');
-        setup.style.cssText = 'display:inline-block;margin-top:12px;padding:8px 16px;border:1px solid var(--border-medium);border-radius:var(--radius-md,8px);font-size:var(--text-sm);color:var(--color-brand-600);text-decoration:none;';
-        card.append(setup);
+        setup.style.cssText = 'display:block;margin:14px 0 0;padding:12px;border:none;border-radius:var(--radius-md,8px);background:var(--color-brand-600);color:#fff;font-size:var(--text-base);font-weight:var(--font-semibold,600);text-decoration:none;text-align:center;';
+        card.insertBefore(setup, hint);
+      } else {
+        email.focus();
       }
     }).catch(() => {});
 
@@ -3509,7 +3518,7 @@ const SessionGate = (() => {
         // student hitting the server root got the console login). Practice is
         // the streamed seat flow (T-237 Product Law): they open the drill
         // link / seat URL their teacher handed out — no console session.
-        errEl.textContent = 'Students practice through the seat link your teacher shared — this console is for staff.';
+        errEl.textContent = t('auth.student_notice');
         errEl.style.display = 'block';
         submit.disabled = false;
         submit.textContent = t('auth.submit');

@@ -629,5 +629,7 @@
   "setup.done.exploreDesc": "レポート、学習スケジュールの状態、設定はサイドバーにあります。",
   "setup.done.go": "ダッシュボードへ",
   "auth.first_run_hint": "AnkiTov にはデフォルトのパスワードはありません。初回起動時にセットアップウィザードが管理者アカウントを作成します。\n管理者の資格情報を忘れた場合は、ANKITOV_ADMIN_EMAILS=your-email@example.com を付けて AnkiTov を再起動すると管理者アクセスを回復できます。",
-  "auth.setup_link": "管理者アカウントをセットアップ"
+  "auth.setup_link": "管理者アカウントをセットアップ",
+  "auth.first_run_title": "初回起動 — 管理者アカウントを作成",
+  "auth.student_notice": "生徒は教師が共有したシートリンクで練習します — このコンソールはスタッフ向けです。"
 }
