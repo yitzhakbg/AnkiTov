@@ -92,7 +92,7 @@ case "$VERSION" in *[!0-9A-Za-z.]*|'') die "bad version: $VERSION" ;; esac
 # --- payload resolution -------------------------------------------------------
 mkdir -p "$OUT"
 STAGE="$OUT/stage-snap-$ARCH"
-rm -rf "$STAGE"
+rm -rf "$STAGE" 2>/dev/null || sudo -n rm -rf "$STAGE" 2>/dev/null || true
 PAYLOAD_DIR="$STAGE/payload"
 
 if [ -z "$PAYLOAD" ]; then
@@ -160,7 +160,15 @@ pack_docker() {
   mv "$STAGE/$SNAP_FILE" "$OUT/$SNAP_FILE"
 }
 
-cleanup() { [ "$KEEP_STAGE" = 1 ] && return 0; rm -rf "$STAGE"; }
+cleanup() {
+  [ "$KEEP_STAGE" = 1 ] && return 0
+  # snapcraft runs as root inside the container; on a Linux host the bind
+  # mount keeps that root ownership, so a plain rm can be denied. Runners
+  # have passwordless sudo; everywhere else best-effort.
+  rm -rf "$STAGE" 2>/dev/null || sudo -n rm -rf "$STAGE" 2>/dev/null || \
+    warn "could not remove $STAGE (root-owned container leftovers)"
+  return 0
+}
 trap cleanup EXIT
 
 if [ "$USE_DOCKER" = 1 ]; then
