@@ -1,13 +1,13 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 4aafd54835906c4c3a88c342c849eb6b06d6c51b
-- exported at: 2026-12-29T18:23:39Z
+- monorepo ref: 6122b670c8d628479c83a93ebc08271b531b0416
+- exported at: 2026-12-29T18:36:13Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
 ## sha256 checksums
 ```
-8375b6757b98f392b67717bfc0e99a3b88d734c80323370d0ce9a47a69c5fc1f  .github/workflows/release.yml
+ce0f21febdf3d1c65970d40a35612f41e7305fccdc2581dd324f59c1b5699027  .github/workflows/release.yml
 3255a61586bf5af874b423fb9ddf62d3da06bbbeb11365a5e1b4e0ce47c52406  .gitignore
 709041df0f9417b744e2a912dfcdbbd1f8afbb2e418bd7158cdcebe37628e652  CHANGELOG.md
 ada47362899add07df543de3051b80e6d9532fca7131b7fe5701fb754aa65ee2  Caddyfile
