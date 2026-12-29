@@ -1,13 +1,13 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 6122b670c8d628479c83a93ebc08271b531b0416
-- exported at: 2026-12-29T18:36:13Z
+- monorepo ref: 0e32aa1f8eb1f040592c7b4c36cdc4424254b4bf
+- exported at: 2026-12-29T20:57:24Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
 ## sha256 checksums
 ```
-ce0f21febdf3d1c65970d40a35612f41e7305fccdc2581dd324f59c1b5699027  .github/workflows/release.yml
+75ff34edb32d0fdffd9d70bb467b6a3ea158dbf249ee9cd2fd6237937ad31d9f  .github/workflows/release.yml
 3255a61586bf5af874b423fb9ddf62d3da06bbbeb11365a5e1b4e0ce47c52406  .gitignore
 709041df0f9417b744e2a912dfcdbbd1f8afbb2e418bd7158cdcebe37628e652  CHANGELOG.md
 ada47362899add07df543de3051b80e6d9532fca7131b7fe5701fb754aa65ee2  Caddyfile
@@ -1228,7 +1228,7 @@ a6f139c83b22b6e6eed8e213529cd286eed52a6e1163684c72a648605bd349be  packaging/snap
 47336e6e193ef27fba1bfc3d7df9853c8b961155625e58dec72946dc66afe335  packaging/sync-login-probe.py
 96a870f6b0c92226a8772ebab9b05f42520136be90312b97455878e6d6eddee9  packaging/verify-artifact.sh
 728bd68c0c469729a8b3b02ddb415d3c9e608e9f89e1fb96b4aca5b7b03d8c1f  rust-toolchain.toml
-5a29fa481e8b7934aad6de0024bdac5f8c1e07dbc940d71b1d5a665e4c84b8e4  scripts/release/build-snap.sh
+ac0aa0b7886efb5faa6c91d1f4872e014a51be4516748eebed86b9333aca69e5  scripts/release/build-snap.sh
 5e36100da80a023c7cf537d88196e8942a75c583e2993572027fa00accf59653  scripts/release/check-versions.sh
 3d6a9ff3c9aafd1360458e6adaa66d84a116f05adb6deec54817cfaf44409376  scripts/release/check-versions.test.sh
 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  session-driver/LICENSE

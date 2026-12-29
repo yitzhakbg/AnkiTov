@@ -30,6 +30,10 @@
 #   --keep-stage    leave the staging dir on failure (default: kept on failure
 #                   for debugging, removed after a successful pack)
 #
+#   --docker        force pack + upload inside the canonical snapcraft Docker
+#                   image (used by CI: snapcraft's LXD provider is flaky on
+#                   GH runners; Linux hosts normally pack natively)
+#
 # Local cross-arch on macOS: snapcraft runs inside the canonical snapcraft
 # Docker image (SNAPCRAFT_IMAGE overrides, --platform mapped from --arch;
 # amd64-on-Apple-Silicon goes through Rosetta). On Linux it calls snapcraft
@@ -41,6 +45,7 @@ SNAP_DIR="$REPO_ROOT/packaging/snap"
 
 ARCH="" VERSION="" PAYLOAD="" OUT="$REPO_ROOT/dist" UPLOAD=0 CHANNEL=edge
 KEEP_STAGE=0
+USE_DOCKER=0
 
 note() { echo "build-snap: $*"; }
 warn() { echo "build-snap: WARNING: $*" >&2; }
@@ -55,6 +60,7 @@ while [ $# -gt 0 ]; do
     --upload)    UPLOAD=1; shift ;;
     --release)   CHANNEL="${2:?}"; shift 2 ;;
     --keep-stage) KEEP_STAGE=1; shift ;;
+    --docker)     USE_DOCKER=1; shift ;;
     *) die "unknown argument: $1 (see header for usage)" ;;
   esac
 done
@@ -157,11 +163,18 @@ pack_docker() {
 cleanup() { [ "$KEEP_STAGE" = 1 ] && return 0; rm -rf "$STAGE"; }
 trap cleanup EXIT
 
-case "$(uname -s)" in
-  Linux)  command -v snapcraft >/dev/null 2>&1 || die "snapcraft not on PATH (Linux: sudo snap install snapcraft --classic)"; pack_linux ;;
-  Darwin) command -v docker >/dev/null 2>&1 || die "docker not available for local snap packing (or run this script on a Linux host)"; pack_docker ;;
-  *) die "unsupported host: $(uname -s)" ;;
-esac
+if [ "$USE_DOCKER" = 1 ]; then
+  # Forced containerized pack (Linux CI: snapcraft's LXD provider is flaky on
+  # GH runners; the canonical snapcraft Docker image is deterministic).
+  command -v docker >/dev/null 2>&1 || die "--docker: docker not on PATH"
+  pack_docker
+else
+  case "$(uname -s)" in
+    Linux)  command -v snapcraft >/dev/null 2>&1 || die "snapcraft not on PATH (Linux: sudo snap install snapcraft --classic)"; pack_linux ;;
+    Darwin) command -v docker >/dev/null 2>&1 || die "docker not available for local snap packing (or run this script on a Linux host)"; pack_docker ;;
+    *) die "unsupported host: $(uname -s)" ;;
+  esac
+fi
 
 [ -f "$OUT/$SNAP_FILE" ] || die "pack claimed success but $OUT/$SNAP_FILE is missing"
 note "packed $OUT/$SNAP_FILE ($(du -h "$OUT/$SNAP_FILE" | cut -f1))"
@@ -172,13 +185,14 @@ if [ "$UPLOAD" = 1 ]; then
     warn "SNAPCRAFT_STORE_CREDENTIALS is not set — skipping upload (the .snap stays local)"
   else
     note "uploading $SNAP_FILE → channel $CHANNEL"
-    case "$(uname -s)" in
-      Linux)  (cd "$STAGE" && exec snapcraft upload "$OUT/$SNAP_FILE" --release="$CHANNEL") ;;
-      Darwin) (cd "$STAGE" && exec docker run --rm \
-                -e SNAPCRAFT_STORE_CREDENTIALS -v "$OUT:/out" -v "$STAGE:/project" \
-                "${SNAPCRAFT_IMAGE:-ghcr.io/canonical/snapcraft:9_core24}" \
-                upload "/out/$SNAP_FILE" --release="$CHANNEL") ;;
-    esac
+    if [ "$USE_DOCKER" = 1 ] || [ "$(uname -s)" = "Darwin" ]; then
+      (cd "$STAGE" && exec docker run --rm \
+        -e SNAPCRAFT_STORE_CREDENTIALS -v "$OUT:/out" -v "$STAGE:/project" \
+        "${SNAPCRAFT_IMAGE:-ghcr.io/canonical/snapcraft:9_core24}" \
+        upload "/out/$SNAP_FILE" --release="$CHANNEL")
+    else
+      (cd "$STAGE" && exec snapcraft upload "$OUT/$SNAP_FILE" --release="$CHANNEL")
+    fi
     note "released to $CHANNEL — check https://dashboard.snapcraft.io / snapcraft.io/ankitov"
   fi
 fi

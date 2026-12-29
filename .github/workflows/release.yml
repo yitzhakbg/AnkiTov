@@ -403,17 +403,11 @@ jobs:
           name: linux-x86_64
           path: artifact
 
-      - name: Install snapcraft + LXD
-        run: |
-          sudo snap install snapcraft --classic
-          sudo lxd init --auto
-          # GH-runner LXD intermittently fails base-instance creation with
-          # 'A network related operation failed' (IPv6/NSD flake); IPv6 off
-          # on lxdbr0 is the standing mitigation.
-          sudo lxc network set lxdbr0 ipv6.address none
-          # Runner session started before the group add; `sg lxd -c` acquires
-          # the group for the pack command without a re-login.
-          sudo usermod -aG lxd "$USER"
+      - name: Verify docker (LXD provider abandoned — its base-instance
+          creation deterministically fails on GH runners; the canonical
+          snapcraft Docker image is the deterministic path and Docker is
+          preinstalled on runners)
+        run: docker version >/dev/null
 
       - name: Pack + upload to edge (tag push) / pack only (rehearsal)
         run: |
@@ -425,16 +419,16 @@ jobs:
               upload_args="--upload --release=edge"
             fi
           fi
-          # `sg lxd -c` runs the build with the lxd group (snapcraft's build
-          # provider); build-snap.sh stages the payload, packs, and uploads.
-          # One retry: LXD base-instance creation can flake on GH runners
-          # (build-snap.sh wipes + re-stages its stage dir, so a rerun is clean).
+          # build-snap.sh --docker packs inside the canonical snapcraft image
+          # (stages the payload, packs, uploads). One retry on transient
+          # flakes (build-snap.sh wipes + re-stages its stage dir, so a rerun
+          # is clean).
           run_pack() {
-            sg lxd -c "bash scripts/release/build-snap.sh \
+            bash scripts/release/build-snap.sh --docker \
               --arch amd64 \
               --version '${{ steps.ver.outputs.version }}' \
               --payload artifact/ankitov-*-linux-x86_64.tar.gz \
-              --out dist ${upload_args}"
+              --out dist ${upload_args}
           }
           if ! run_pack; then
             echo "::warning::snap pack attempt 1 failed — retrying after a 30s settle"
@@ -476,17 +470,11 @@ jobs:
           name: linux-aarch64
           path: artifact
 
-      - name: Install snapcraft + LXD
-        run: |
-          sudo snap install snapcraft --classic
-          sudo lxd init --auto
-          # GH-runner LXD intermittently fails base-instance creation with
-          # 'A network related operation failed' (IPv6/NSD flake); IPv6 off
-          # on lxdbr0 is the standing mitigation.
-          sudo lxc network set lxdbr0 ipv6.address none
-          # Runner session started before the group add; `sg lxd -c` acquires
-          # the group for the pack command without a re-login.
-          sudo usermod -aG lxd "$USER"
+      - name: Verify docker (LXD provider abandoned — its base-instance
+          creation deterministically fails on GH runners; the canonical
+          snapcraft Docker image is the deterministic path and Docker is
+          preinstalled on runners)
+        run: docker version >/dev/null
 
       - name: Pack + upload to edge (tag push) / pack only (rehearsal)
         run: |
@@ -498,16 +486,16 @@ jobs:
               upload_args="--upload --release=edge"
             fi
           fi
-          # `sg lxd -c` runs the build with the lxd group (snapcraft's build
-          # provider); build-snap.sh stages the payload, packs, and uploads.
-          # One retry: LXD base-instance creation can flake on GH runners
-          # (build-snap.sh wipes + re-stages its stage dir, so a rerun is clean).
+          # build-snap.sh --docker packs inside the canonical snapcraft image
+          # (stages the payload, packs, uploads). One retry on transient
+          # flakes (build-snap.sh wipes + re-stages its stage dir, so a rerun
+          # is clean).
           run_pack() {
-            sg lxd -c "bash scripts/release/build-snap.sh \
+            bash scripts/release/build-snap.sh --docker \
               --arch arm64 \
               --version '${{ steps.ver.outputs.version }}' \
               --payload artifact/ankitov-*-linux-aarch64.tar.gz \
-              --out dist ${upload_args}"
+              --out dist ${upload_args}
           }
           if ! run_pack; then
             echo "::warning::snap pack attempt 1 failed — retrying after a 30s settle"
