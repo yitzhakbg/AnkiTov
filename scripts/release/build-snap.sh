@@ -87,7 +87,10 @@ if [ -z "$VERSION" ]; then
   [ -f "$REPO_ROOT/VERSION" ] || die "--version not given and no VERSION file found"
   VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
 fi
-case "$VERSION" in *[!0-9A-Za-z.]*|'') die "bad version: $VERSION" ;; esac
+# snapd-legal versions: alphanumerics plus . + - ~ (the CI rehearsal default
+# "0.0.0-dispatch" carries a dash — release.yml workflow_dispatch.inputs.version
+# default — so the class must accept it, run 54 lesson).
+case "$VERSION" in *[!0-9A-Za-z.+~-]*|'') die "bad version: $VERSION" ;; esac
 
 # --- payload resolution -------------------------------------------------------
 mkdir -p "$OUT"
