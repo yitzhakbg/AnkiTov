@@ -94,3 +94,6 @@ pub mod scope;
 pub mod seat_manager;
 // DB → SeatLaunch policy bridge (kiosk level, telemetry email, per-class idle)
 pub mod seat_policy;
+
+// Registered-customer AI support chat (T-346)
+pub mod support;

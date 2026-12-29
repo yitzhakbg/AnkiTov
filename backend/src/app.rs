@@ -167,6 +167,9 @@ impl Hooks for App {
             // T-327 "Continue on your device": /api/v1/me/sync* — session-gated
             // by `require_auth_for_seat_actions` (self-service paths).
             .add_route(controllers::continue_device::routes())
+            // T-346 support chat: /api/v1/support* — session-gated (any active
+            // role) by `require_auth_for_seat_actions` (is_support_path).
+            .add_route(controllers::support::routes())
     }
 
     async fn after_routes(router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {

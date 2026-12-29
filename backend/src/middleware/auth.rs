@@ -311,6 +311,17 @@ fn is_self_service_path(path: &str) -> bool {
     matches!(p.trim_end_matches('/'), "/me/sync" | "/me/sync/password")
 }
 
+/// Whether a path belongs to the registered-customer **support chat**
+/// surface (T-346): `/api/v1/support` and everything beneath it
+/// (`session`, `chat`, `escalate`). Session-gated with **no** role gate —
+/// every active account (student, teacher, admin) is a registered customer —
+/// and deliberately outside `/management`, which stays teacher/admin only.
+fn is_support_path(path: &str) -> bool {
+    let p = path.strip_prefix("/api/v1").unwrap_or(path);
+    let p = p.trim_end_matches('/');
+    p == "/support" || p.starts_with("/support/")
+}
+
 /// Axum middleware: require a valid session credential for seat actions that
 /// belong to the caller, and inject [`AuthUser`].
 ///
@@ -326,7 +337,10 @@ pub async fn require_auth_for_seat_actions(
     mut req: Request,
     next: Next,
 ) -> Result<Response, std::convert::Infallible> {
-    if !is_seat_session_path(req.uri().path()) && !is_self_service_path(req.uri().path()) {
+    if !is_seat_session_path(req.uri().path())
+        && !is_self_service_path(req.uri().path())
+        && !is_support_path(req.uri().path())
+    {
         // Public path (seat authz / heartbeat / everything else) — pass
         // through without touching the credential.
         return Ok(next.run(req).await);
@@ -421,6 +435,32 @@ mod tests {
         // the seat entry stays any-role, and neither claims the other's path.
         assert!(is_management_path("/api/v1/management/seats/11/start"));
         assert!(!is_management_path("/api/v1/seats/start"));
+    }
+
+    /// T-346: the support chat surface is a session-gated, any-role path
+    /// tree, and it must never be mistaken for a management path.
+    #[test]
+    fn support_paths_are_session_gated_and_outside_management() {
+        assert!(is_support_path("/api/v1/support"));
+        assert!(is_support_path("/api/v1/support/"));
+        assert!(is_support_path("/api/v1/support/session"));
+        assert!(is_support_path("/api/v1/support/chat"));
+        assert!(is_support_path("/api/v1/support/escalate"));
+        assert!(is_support_path("/api/v1/support/chat/"));
+        assert!(is_support_path("/support/session"));
+        assert!(!is_support_path("/api/v1/supportx"));
+        assert!(!is_support_path("/api/v1/management/support"));
+        assert!(!is_support_path("/api/v1/management/support/chat"));
+        assert!(!is_support_path("/api/v1/health"));
+        assert!(!is_support_path("/api/v1/me/sync"));
+        for p in [
+            "/api/v1/support",
+            "/api/v1/support/session",
+            "/api/v1/support/chat",
+            "/api/v1/support/escalate",
+        ] {
+            assert!(!is_management_path(p), "{p} must not be management");
+        }
     }
 
     #[test]

@@ -27,3 +27,6 @@ pub mod drill;
 // Class join waiting room (T-326): public join page + JSON submit/status
 pub mod continue_device;
 pub mod join;
+
+// Registered-customer AI support chat (T-346): session-gated, any active role
+pub mod support;
