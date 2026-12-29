@@ -1,0 +1,24 @@
+#!/bin/sh
+# AnkiTov server snap entry point (T-349 draft, 2026-12-29).
+#
+# SERVER SURFACE ONLY: backend + console + seed packs. Student practice seats
+# (Selkies + Anki inside bwrap) are spawned by the backend's SeatManager on
+# the HOST — strict confinement blocks the nested user namespaces the seat
+# sandbox needs, so seats are deliberately out of this snap. See
+# specs/plans/2026-12-29-distribution-channels.md §2.
+#
+# The launcher (packaging/launch/ankitov-launch.sh, shipped as
+# opt/ankitov/ankitov-launch) already handles: first-run config copy from
+# opt/ankitov/config/, seed-dir export (opt/ankitov/content/seed), JWT secret
+# generation, and foreground `run` mode. We only pin the snap-specific paths.
+set -e
+
+# $SNAP_COMMON is the snap's persistent, revision-shared writable dir
+# (/var/snap/ankitov/common). The .deb equivalent is /var/lib/ankitov —
+# existing installs migrating to the snap copy their data dir across once.
+export ANKITOV_DATA_DIR="${ANKITOV_DATA_DIR:-$SNAP_COMMON/data}"
+export ANKITOV_PORT="${ANKITOV_PORT:-5150}"
+export ANKITOV_NO_BROWSER=1
+
+mkdir -p "$ANKITOV_DATA_DIR"
+exec "$SNAP/opt/ankitov/ankitov-launch" run

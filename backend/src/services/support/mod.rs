@@ -8,9 +8,10 @@
 //! ub3090 modelgate). Unset or empty → the `/support/session` probe answers
 //! `{"enabled": false}` and the widget never renders.
 //!
-//! Slices 2–4 add `kb.rs` (retriever), `llm.rs` / `prompt.rs` (streaming
-//! model lane) and `ticket.rs` / `escalation.rs` (escalation boundary) under
-//! this module.
+//! Slices 3–4 add `llm.rs` / `prompt.rs` (streaming model lane) and
+//! `ticket.rs` / `escalation.rs` (escalation boundary) under this module.
+
+pub mod kb;
 
 /// The configured support LLM lane, if any (trimmed, non-empty).
 pub fn llm_lane() -> Option<String> {

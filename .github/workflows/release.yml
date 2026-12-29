@@ -3,6 +3,13 @@
 # every artifact is built, smoke-gated (boot cold → GET / 200 → register 200),
 # checksummed, and attached to the Release the download page links to.
 #
+# ── SIGNING (T-347, 2026-12-29) ─────────────────────────────────────────────
+# Cosign KEYLESS (sigstore + GitHub OIDC — no private key stored anywhere):
+#   * every pushed OCI image tag (GHCR + Docker Hub) gets a signature, and
+#   * sha256sums.txt gets a detached blob signature (.sig) on the Release.
+# Verify commands are inline at each signing step. workflow_dispatch rehearsals
+# push nothing, so they skip signing.
+#
 # ── WHERE THIS RUNS ─────────────────────────────────────────────────────────
 # The PUBLIC MIRROR (yitzhakbg/AnkiTov) only. The private repo's Actions quota
 # was exhausted in Oct 2026 (all private workflows were `if: false`-paused;
@@ -249,6 +256,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write   # cosign keyless (OIDC) image signing — T-347
     runs-on: ubuntu-24.04
     env:
       # Docker Hub is OPTIONAL. Leave both repo secrets unset and this job
@@ -332,6 +340,24 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # T-347 — cosign KEYLESS image signing (sigstore + GitHub OIDC, no key
+      # custody). Only real tag pushes push images; dispatch rehearsals skip.
+      # Verify with:
+      #   cosign verify ghcr.io/yitzhakbg/ankitov-server:<ver> \
+      #     --certificate-identity-regexp '^https://github.com/yitzhakbg/AnkiTov/' \
+      #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+      - name: Install cosign
+        if: github.event_name == 'push'
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign pushed images (keyless)
+        if: github.event_name == 'push'
+        run: |
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            cosign sign --yes "$ref"
+          done <<< "${{ steps.tags.outputs.tags }}"
+
   # ---------------------------------------------------------------------------
   # Publish: checksums over the built artifacts (never hand-written) + Release.
   # Only runs for tag pushes; workflow_dispatch is a build+smoke rehearsal.
@@ -341,6 +367,7 @@ jobs:
     needs: [build-linux-x86_64, build-linux-aarch64]
     permissions:
       contents: write
+      id-token: write   # cosign keyless blob signing of sha256sums.txt — T-347
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -377,6 +404,21 @@ jobs:
               echo "$(sha256sum "$f" | cut -d' ' -f1)  $alias" >> sha256sums.txt
             fi
           done
+
+      - name: Install cosign
+        # T-347 — sha256sums.txt proves integrity; this proves it came from THIS
+        # workflow on THIS repo. The .sig ships with the Release (dist/* glob).
+        # Verify with:
+        #   cosign verify-blob sha256sums.txt \
+        #     --signature sha256sums.txt.sig \
+        #     --certificate-identity-regexp '^https://github.com/yitzhakbg/AnkiTov/' \
+        #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign checksums
+        run: |
+          cd dist
+          cosign sign-blob --yes sha256sums.txt --output-signature sha256sums.txt.sig
 
       - name: Publish GitHub Release
         env:

@@ -1,0 +1,551 @@
+{
+ "version": 1,
+ "chunks": [
+  {
+   "id": "faq-install-selfhost",
+   "title": "How do I install AnkiTov on my own server?",
+   "url": "https://ankitov.com/support#install-selfhost",
+   "text": "AnkiTov is self-hosted by design: your school, your data, your rules. You can run the whole engine yourself with no account with us. There are three paths.\n\n• Single machine, one command. ankitov start downloads everything and starts AnkiTov on your own computer — no domain, no cloud, no second port. This is meant for a teacher trying it out or a small class on a lab laptop. When it is up, open http://localhost:5150. - Try the demo first. ankitov run installs a practice deck set — real mixed-language AnkiTov decks plus a labelled sample retention curve. - Register your own school. Self-hosted means you create the first admin account yourself at /register; there is no waiting on us for an invite or an API key. The ankitov classroom command is the classroom-oriented start.\n\nOn macOS the ankitov command comes from Homebrew: brew install yitzhakbg/ankitov/ankitov. On Linux, use the download box at https://ankitov.com (packages for x86_64 and aarch64). Details on first-run account creation, admin promotion and the optional sync add-on are in the Download & Install guide and in the Self-host page."
+  },
+  {
+   "id": "faq-install-download",
+   "title": "How do I download and install the AnkiTov app?",
+   "url": "https://ankitov.com/support#install-download",
+   "text": "Downloads are published on GitHub Releases: https://github.com/yitzhakbg/AnkiTov/releases/latest.\n\n• macOS: brew install yitzhakbg/ankitov/ankitov. - Linux: install the .deb, .rpm or .tar.gz from the download box on https://ankitov.com (x86_64 and aarch64 builds are published). The .deb installs a systemd service and puts the ankitov command on your PATH. - Docker: the server image is published as ghcr.io/yitzhakbg/ankitov-server and docker.io/yitzhakbg/ankitov-server.\n\nAfter installing, run ankitov start and open http://localhost:5150. The first-run screen lets you create your admin account. For a school lab there is also a one-click local install script (./install-locally.sh) in the repository checkout that brings AnkiTov up with Docker."
+  },
+  {
+   "id": "faq-self-register",
+   "title": "How do I register my own school?",
+   "url": "https://ankitov.com/support#self-register",
+   "text": "Open your AnkiTov instance (for example http://localhost:5150), go to /register, and create the first account yourself. /register accepts student and teacher roles. There is no need to email us, and no invite or API key is required. The admin role is never self-assignable — an administrator is provisioned on request for institutions going live.\n\nOnce registered you get a private instance reachable on 127.0.0.1, the full deck catalog (import your existing .apkg files), and the dashboard where you enroll students, assign decks and watch the class retention curve live."
+  },
+  {
+   "id": "faq-class-trial",
+   "title": "What is the free 90-day class trial?",
+   "url": "https://ankitov.com/support#class-trial",
+   "text": "The class trial is a free 90-day term of the managed service: your own hosted workspace on our infrastructure, the full product for a school term. Students join with a QR code and no passwords, and there is nothing to install. After 90 days the workspace goes read-only for 30 more days so you can export everything; after that it is deleted.\n\nOne trial per verified email. Sign-up is a form that takes about 30 seconds and your workspace link follows by email. The trial is for the person who runs an existing unassigned period — a counselor, learning-support or lab staffer, an advisor — not for replacing lesson time."
+  },
+  {
+   "id": "faq-pricing",
+   "title": "What do I get, and what does it cost?",
+   "url": "https://ankitov.com/support#pricing",
+   "text": "The free core is the whole engine, and it is yours to run yourself on your own hardware. The paid service is for people who would rather not run infrastructure: someone else operates the servers, backups, certificates and container pipeline. For current plan and pricing questions, contact us at hello@ankitov.com or support@ankitov.com.\n\nWith the managed class service you get:\n\n• One timetable slot that is already yours — study hall, advisory, flex or library. No lesson time is taken and no new subject is introduced. - A daily study capsule per student: previously taught material, ordered by memory decay, sized to the length of the slot. - Roster in, report out: import your roster from a spreadsheet and get per-student and per-cohort PDF and CSV reports showing practice consistency and thin retention. - Nothing to install on student devices — students open a browser, or practise on their own device against the same collection. - No new hardware or IT ticket: no GPU server, no WebRTC proxy, no certificate or container fleet to maintain.\n\nWhat we do not sell: live supervision or video walls, certificates, badges or proof-of-mastery credentials, a content marketplace or deck resale, anti-piracy or DRM on your own material, pay-per-answer metering, AI-written or AI-rewritten cards, or anything that requires a district procurement cycle."
+  },
+  {
+   "id": "faq-how-a-term-goes",
+   "title": "How does a term actually run?",
+   "url": "https://ankitov.com/support#how-a-term-goes",
+   "text": "Four steps, and the teacher is involved in only the first.\n\n1. Choose the material, once. Point AnkiTov at decks of material already taught this year, or use the bundled subject decks. That is the entire teacher involvement. Most institutions already have their own .apkg decks — that is the intended case. AnkiTov does not author material; it verifies, sequences and delivers what you already teach, and you keep authorship and the licence. 2. Import the roster from a spreadsheet or a sync from your student system. Students are added to a room; they are not individually configured. 3. The slot runs itself. Each student's capsule is generated from their own collection, time-boxed to the slot and ordered by what they are about to forget. Staggered slots mean nobody needs a server per student. Students review on any device at their own pace, when material is due. 4. See what closed and what didn't. Watch practice consistency, thin-retention areas and who has drifted off the regime, and export the reports for the department head, the family or the file."
+  },
+  {
+   "id": "faq-teacher-and-student-effort",
+   "title": "Does a teacher have to do anything? Do students install anything?",
+   "url": "https://ankitov.com/support#teacher-and-student-effort",
+   "text": "The teacher does one thing, once: choose the material to be practised. After that sessions run themselves at the student's own pace; teachers are not asked to run, watch or prepare practice. Students install nothing — the default is a browser. Students who prefer their own device can point the Anki app at the same collection and practise on a phone or laptop on their own schedule, with no re-import and no export."
+  },
+  {
+   "id": "faq-privacy",
+   "title": "What happens to student data?",
+   "url": "https://ankitov.com/support#privacy",
+   "text": "On the ankitov.com website we collect essentially nothing: there are no analytics, no trackers, no advertising, no cookies and no third-party resources. The only personal information we receive from the site is whatever you choose to email us.\n\nOn an AnkiTov server your school operates, the data stored is: account basics (name, username, email), review activity (which cards were reviewed, when, and sync timestamps), and the teacher-assigned structure (which decks belong to which classes). That is the whole list, and it stays on the host your school runs — the self-hosted tier never touches our servers.\n\nFor the managed class trial, student data stays on infrastructure we operate, is isolated per student, and is not sold, profiled or sent to third-party model providers. The school controls its data. Because AnkiTov is built for students from grade 7 onward, it keeps identity minimal, and teachers are responsible for what they enter. On a self-hosted server, how long data is kept and when it is deleted is the school's decision. The AnkiTov assistant never logs the contents of support chat messages beyond what is needed to answer you and, if you ask for a human, to send the transcript."
+  },
+  {
+   "id": "faq-continuity",
+   "title": "How does the continuity check for incoming students work?",
+   "url": "https://ankitov.com/support#continuity",
+   "text": "A student who joins mid-year already has gaps. The continuity diagnostic starts from the student's own review history: upload their prior collection (an .anki2 or .apkg file, with consent) and AnkiTov produces a diagnostic page covering practice consistency, retention curve, lapses, interval degradation and a gap analysis. It then proposes a catch-up capsule built from the gap set, ordered by memory decay and drawn strictly from previously taught material.\n\nIf there is no prior collection, the diagnostic still runs against verified decks. The diagnostic is not a certificate, credential or evidence for examinations. It uses existing authored content — no new content is written, and authorship and licence stay with you. No new timetable slot is needed and teachers are not involved in running it. It launches first in 13 languages, with English, Hebrew and French in the first wave. An uploaded collection is analysed for a defined window held by the institution and then deleted; it is never used to train a model and never sold."
+  },
+  {
+   "id": "faq-scheduling-fsrs",
+   "title": "How does FSRS scheduling work in AnkiTov?",
+   "url": "https://ankitov.com/support#scheduling-fsrs",
+   "text": "FSRS (Free Spaced Repetition Scheduler) is the modern memory model Anki uses to decide when you are about to forget a card. AnkiTov's scheduling engine is reference-grade: it uses the same FSRS mathematics as modern Anki, so intervals adapt to each student's actual recall rather than a fixed calendar. Each student's daily capsule is ordered by memory decay — the material they are closest to forgetting comes first — and sized to the length of the slot.\n\nThe scheduler adapts per student: a card answered confidently moves further out, a lapse pulls it back in, and the daily workload is capped so practice stays inside the available time. Decks a student brings in from outside the class (\"foreign decks\") are scheduled on their own terms and do not distort the class capsule."
+  },
+  {
+   "id": "faq-study-routine",
+   "title": "How should students use AnkiTov in a study routine?",
+   "url": "https://ankitov.com/support#study-routine",
+   "text": "The recommended pattern is mixed decks: the class capsule generated by the teacher's assigned decks plus the student's own decks. Combine the taught material for the class with personal decks for subjects the student owns; keep exam-specific cramming separate.\n\nFor out-of-class self-study: practise daily in short sessions rather than one long block, respect the daily workload cap the scheduler sets, and during exam periods let the ramp-up add cards gradually rather than flooding the queue. In one sentence: do the capsule every day, and let the scheduler decide what you see."
+  },
+  {
+   "id": "faq-languages",
+   "title": "Which languages does AnkiTov and the site support?",
+   "url": "https://ankitov.com/support#languages",
+   "text": "The ankitov.com site and the first wave of classroom content cover 13 languages: English, Hebrew, Arabic, Spanish, French, German, Italian, Portuguese, Russian, Japanese, Korean, Chinese and Hindi. Hebrew and Arabic pages are right-to-left. The continuity diagnostic launches first in 13 languages with English, Hebrew and French in the first wave. The support assistant currently answers in English."
+  },
+  {
+   "id": "faq-troubleshooting",
+   "title": "I can't log in, students aren't showing, or something looks broken",
+   "url": "https://ankitov.com/support#troubleshooting",
+   "text": "• Can't log in: check the email and password on the instance you registered on (self-hosted instances are per-machine, e.g. http://localhost:5150). If the server was reset, the account may need to be recreated. - Students aren't showing: confirm they registered on your instance and were added to the class room. - A deck won't upload: make sure it is a standard .apkg file exported from Anki. - Student data looks stale: trigger a sync from the console. - Something red or broken: check the system health badge in the console; if it persists, open an issue on GitHub or ask a human below."
+  },
+  {
+   "id": "faq-contact",
+   "title": "How do I contact a human or report a bug?",
+   "url": "https://ankitov.com/support#contact",
+   "text": "If the assistant cannot answer, or you simply want a person, use the \"Contact a human\" button in the chat, or email support@ankitov.com or hello@ankitov.com. When you escalate from the chat, the full transcript is emailed to the support team so you do not have to repeat yourself. For bugs you can also open an issue at https://github.com/yitzhakbg/AnkiTov/issues."
+  },
+  {
+   "id": "site-index-students-forget-what-you-taught-nobody-reviews-it-on-a-schedule",
+   "title": "Students forget what you taught. Nobody reviews it on a schedule.",
+   "url": "https://ankitov.com/#students-forget-what-you-taught-nobody-reviews-it-on-a-schedule",
+   "text": "AnkiTov brings proven spaced repetition — the science behind Anki — into the classroom, so what students learn actually sticks. Self-hosted and private by design.\n\nSee how it works Run it on your own machine\n\nStart a free 90-day class trial — your own hosted workspace, no credit card.\n\nAnki Import · History Due today\n\nQuestion\n\nWhy do we forget what we learned last week?\n\nAnswer\n\nMemory fades on a predictable curve. Spaced review interrupts the fade, at exactly the moment recall is weakest.\n\nRate recall:\n\n10mAgain\n\n2dHard\n\n5dGood\n\n12dEasy"
+  },
+  {
+   "id": "site-index-see-it-in-action",
+   "title": "See it in action",
+   "url": "https://ankitov.com/#see-it-in-action",
+   "text": "AnkiTov in actual use — import a deck, assign it to a class, and watch the retention curve build itself.\n\nYour browser does not support the video tag.\n\nMusic: “Ambient Corporate” by WinnieTheMoog — CC BY 3.0"
+  },
+  {
+   "id": "site-index-the-technology-works-the-classroom-is-missing-a-layer",
+   "title": "The technology works. The classroom is missing a layer.",
+   "url": "https://ankitov.com/#the-technology-works-the-classroom-is-missing-a-layer",
+   "text": "Anki proved spaced repetition works — but it was built for one person, on one computer. That's why it never made it into formal education."
+  },
+  {
+   "id": "site-index-the-technology-works-the-classroom-is-missing-a-layer-srs-works",
+   "title": "The technology works. The classroom is missing a layer. — SRS works",
+   "url": "https://ankitov.com/#the-technology-works-the-classroom-is-missing-a-layer-srs-works",
+   "text": "Decades of research show spaced, actively-recalled review outperforms massed study and rereading for long-term retention. This is the single most effective technique known to learning science."
+  },
+  {
+   "id": "site-index-the-technology-works-the-classroom-is-missing-a-layer-anki-is-a-solo-tool",
+   "title": "The technology works. The classroom is missing a layer. — Anki is a solo tool",
+   "url": "https://ankitov.com/#the-technology-works-the-classroom-is-missing-a-layer-anki-is-a-solo-tool",
+   "text": "Anki is a personal flashcard app. One user, one device, one big pile of decks. There's no notion of a class, a teacher, or a student being assigned a set of cards to review."
+  },
+  {
+   "id": "site-index-the-technology-works-the-classroom-is-missing-a-layer-so-it-never-reached-the-classroom",
+   "title": "The technology works. The classroom is missing a layer. — So it never reached the classroom",
+   "url": "https://ankitov.com/#the-technology-works-the-classroom-is-missing-a-layer-so-it-never-reached-the-classroom",
+   "text": "Schools can't run a study of 30 students through one person's personal app. No enrollment, no assignment, no progress view, and a privacy posture that was never built for minors. The best-known technique in learning science stayed on the hobbyist shelf."
+  },
+  {
+   "id": "site-index-ankitov-is-that-missing-layer",
+   "title": "AnkiTov is that missing layer",
+   "url": "https://ankitov.com/#ankitov-is-that-missing-layer",
+   "text": "Everything Anki gets right about memory, plus everything a classroom actually needs to run it on real students."
+  },
+  {
+   "id": "site-index-ankitov-is-that-missing-layer-proven-retention-engine",
+   "title": "AnkiTov is that missing layer — Proven retention engine",
+   "url": "https://ankitov.com/#ankitov-is-that-missing-layer-proven-retention-engine",
+   "text": "Real Anki underneath — the same cards, the same scheduler, the same science. We didn't invent a new algorithm; we wired the best one into a classroom."
+  },
+  {
+   "id": "site-index-ankitov-is-that-missing-layer-built-for-a-class-not-a-person",
+   "title": "AnkiTov is that missing layer — Built for a class, not a person",
+   "url": "https://ankitov.com/#ankitov-is-that-missing-layer-built-for-a-class-not-a-person",
+   "text": "Enroll students, assign decks, and watch a live retention curve for the whole class. This is the part Anki never had."
+  },
+  {
+   "id": "site-index-ankitov-is-that-missing-layer-private-by-default",
+   "title": "AnkiTov is that missing layer — Private by default",
+   "url": "https://ankitov.com/#ankitov-is-that-missing-layer-private-by-default",
+   "text": "Self-hosted on your own machine or server. No trackers, no analytics, no third-party cloud. Student data belongs to you and your school, full stop."
+  },
+  {
+   "id": "site-index-ankitov-is-that-missing-layer-runs-anywhere-you-have-a-computer",
+   "title": "AnkiTov is that missing layer — Runs anywhere you have a computer",
+   "url": "https://ankitov.com/#ankitov-is-that-missing-layer-runs-anywhere-you-have-a-computer",
+   "text": "One script, one Docker container, up in minutes — on a teacher's laptop or a school server. No IT department required."
+  },
+  {
+   "id": "site-index-from-deck-to-retained-in-four-steps-import-your-decks",
+   "title": "From deck to retained, in four steps — Import your decks",
+   "url": "https://ankitov.com/#from-deck-to-retained-in-four-steps-import-your-decks",
+   "text": "Bring any standard Anki .apkg deck — our handpicked starter packs, tens of thousands of publicly shared decks, or custom decks built for your class. No reformatting, no re-keying cards.\n\n2"
+  },
+  {
+   "id": "site-index-from-deck-to-retained-in-four-steps-assign-to-a-class",
+   "title": "From deck to retained, in four steps — Assign to a class",
+   "url": "https://ankitov.com/#from-deck-to-retained-in-four-steps-assign-to-a-class",
+   "text": "Group students into a class and hand them the deck. AnkiTov schedules each student's reviews against the forgetting curve.\n\n3"
+  },
+  {
+   "id": "site-index-from-deck-to-retained-in-four-steps-students-review-on-their-own",
+   "title": "From deck to retained, in four steps — Students review on their own",
+   "url": "https://ankitov.com/#from-deck-to-retained-in-four-steps-students-review-on-their-own",
+   "text": "On any device, at their own pace, when the material is actually due — not a week early, not a week late.\n\n4"
+  },
+  {
+   "id": "site-index-from-deck-to-retained-in-four-steps-you-watch-retention-live",
+   "title": "From deck to retained, in four steps — You watch retention, live",
+   "url": "https://ankitov.com/#from-deck-to-retained-in-four-steps-you-watch-retention-live",
+   "text": "A class-level retention curve shows where the group is slipping, so you reinforce exactly where it counts."
+  },
+  {
+   "id": "site-index-run-it-yourself-no-one-has-to-ask-us-for-anything",
+   "title": "Run it yourself. No one has to ask us for anything.",
+   "url": "https://ankitov.com/#run-it-yourself-no-one-has-to-ask-us-for-anything",
+   "text": "AnkiTov is self-hosted on purpose: your school, your data, your rules. Set it up in minutes — even on a machine you've never run a server on before.\n\nThe ankitov command comes from installing AnkiTov — do that first:on macOS, brew install yitzhakbg/ankitov/ankitov;on Linux, use the download box just below."
+  },
+  {
+   "id": "site-index-run-it-yourself-no-one-has-to-ask-us-for-anything-on-a-single-machine",
+   "title": "Run it yourself. No one has to ask us for anything. — On a single machine",
+   "url": "https://ankitov.com/#run-it-yourself-no-one-has-to-ask-us-for-anything-on-a-single-machine",
+   "text": "One script downloads everything and starts AnkiTov on your own computer — no domain, no cloud, no second port. Perfect for a teacher trying it out first, or a small class on a lab laptop.\n\n$ ankitov start"
+  },
+  {
+   "id": "site-index-run-it-yourself-no-one-has-to-ask-us-for-anything-start-with-a-practice-set",
+   "title": "Run it yourself. No one has to ask us for anything. — Start with a practice set",
+   "url": "https://ankitov.com/#run-it-yourself-no-one-has-to-ask-us-for-anything-start-with-a-practice-set",
+   "text": "Not sure where to begin? Install the demo/practice deck set — real, mixed-language AnkiTov decks plus a labeled sample retention curve — and learn the platform by reviewing it.\n\n$ ankitov run"
+  },
+  {
+   "id": "site-index-run-it-yourself-no-one-has-to-ask-us-for-anything-register-your-own-school",
+   "title": "Run it yourself. No one has to ask us for anything. — Register your own school",
+   "url": "https://ankitov.com/#run-it-yourself-no-one-has-to-ask-us-for-anything-register-your-own-school",
+   "text": "Self-hosted means you create the first admin account yourself — no waiting on us for an invite or an API key. New adopters sign up and go.\n\n$ ankitov classroom How to register your school →\n\nAnkiTov runs in the browser. The downloads below install the server; teachers and students then use AnkiTov from any web browser.Want an app-like window? Open your dashboard in Chrome or Edge, then browser menu → “Install AnkiTov” (Mac: Dock, Windows: Start menu).\n\nAll platforms\n\nLinux x86_64 — .deb\n\nLinux x86_64 — .rpm\n\nLinux x86_64 — .tar.gz\n\nLinux ARM64 — .deb\n\nLinux ARM64 — .rpm\n\nLinux ARM64 — .tar.gz\n\nRunning a server? Pull the Docker image — copy and run:\n\ndocker pull ghcr.io/yitzhakbg/ankitov-server:latest\n\nWindows users: No native Windows build yet. Use Docker Desktop (WSL2 backend) — run: docker run -d -p 5150:5150 -e ANKITOV_BIND=0.0.0.0 -v ankitov-data:/data ghcr.io/yitzhakbg/ankitov-server:latestthen open http://localhost:5150 in your browser or install Ubuntu via WSL2 and use the Linux packages.\n\nVerify checksums (SHA-256) · All releases\n\nPrefer the terminal on macOS? brew install yitzhakbg/ankitov/ankitov — the first install compiles from source (~15–30 min)."
+  },
+  {
+   "id": "site-index-privacy-isn-t-a-slogan-it-s-the-architecture",
+   "title": "Privacy isn't a slogan — it's the architecture",
+   "url": "https://ankitov.com/#privacy-isn-t-a-slogan-it-s-the-architecture",
+   "text": "Because AnkiTov runs on your infrastructure, the answer to \"where do my students' study records live?\" is: with you."
+  },
+  {
+   "id": "site-index-privacy-isn-t-a-slogan-it-s-the-architecture-no-tracking",
+   "title": "Privacy isn't a slogan — it's the architecture — No tracking",
+   "url": "https://ankitov.com/#privacy-isn-t-a-slogan-it-s-the-architecture-no-tracking",
+   "text": "No analytics, no telemetry, no cookies. The page loads zero third-party resources."
+  },
+  {
+   "id": "site-index-privacy-isn-t-a-slogan-it-s-the-architecture-no-third-parties",
+   "title": "Privacy isn't a slogan — it's the architecture — No third parties",
+   "url": "https://ankitov.com/#privacy-isn-t-a-slogan-it-s-the-architecture-no-third-parties",
+   "text": "No external services that could read, sell, or subpoena what your students reviewed."
+  },
+  {
+   "id": "site-index-privacy-isn-t-a-slogan-it-s-the-architecture-you-are-the-operator",
+   "title": "Privacy isn't a slogan — it's the architecture — You are the operator",
+   "url": "https://ankitov.com/#privacy-isn-t-a-slogan-it-s-the-architecture-you-are-the-operator",
+   "text": "Your server, your backups, your controls. When you're done, the data leaves with you."
+  },
+  {
+   "id": "site-index-give-every-student-a-second-chance-at-every-fact",
+   "title": "Give every student a second chance at every fact.",
+   "url": "https://ankitov.com/#give-every-student-a-second-chance-at-every-fact",
+   "text": "Bring the most effective learning technique ever proven into your classroom — private, self-hosted, and up in minutes.\n\nRun it on your own machine Download AnkiTov Contact us"
+  },
+  {
+   "id": "site-services-spaced-repetition-runs-at-its-own-pace-beside-your-teaching-not-inside-it",
+   "title": "Spaced repetition runs at its own pace — beside your teaching, not inside it.",
+   "url": "https://ankitov.com/services.html#spaced-repetition-runs-at-its-own-pace-beside-your-teaching-not-inside-it",
+   "text": "You choose the material that has already been taught. AnkiTov hosts the practice slot, generates each student's own daily study capsule, and shows which gaps are closing. Teachers do not run sessions, monitor students, or prepare anything.\n\nWho this is for. The person who runs an existing unassigned period — a counselor, a learning-support or lab staffer, an advisor. Teachers choose material once and then leave it alone."
+  },
+  {
+   "id": "site-services-try-it-first-a-free-90-day-class-trial",
+   "title": "Try it first — a free 90-day class trial",
+   "url": "https://ankitov.com/services.html#try-it-first-a-free-90-day-class-trial",
+   "text": "Your own hosted workspace on our infrastructure: full product for a school term, students join by QR with no passwords, and nothing to install. After 90 days it goes read-only for 30 more (export everything), then it is deleted. One trial per verified email — sign up and we set it up.\n\nStart a free class trial — the form takes 30 seconds; your workspace link follows by email."
+  },
+  {
+   "id": "site-services-what-you-actually-get",
+   "title": "What you actually get",
+   "url": "https://ankitov.com/services.html#what-you-actually-get",
+   "text": "The free core is the whole engine, and it is yours to run yourself. The paid service is the part that costs you nothing but money: someone else runs the servers, the backups, the certificates, and the container pipeline.\n\nOne slot, already on your timetable\n\nAn unassigned period — study hall, advisory, flex, library. No lesson time is taken. No new subject is introduced.\n\nA study capsule per student, generated daily\n\nPreviously-taught material, ordered by memory decay, sized to the length of the slot. Students practise beside the timetable, at their own pace.\n\nRoster in, report out\n\nImport your roster from a spreadsheet. Get a per-student and per-cohort PDF and CSV showing practice consistency and where retention is thin.\n\nNothing to install on a student device\n\nStudents open a browser. Or they practise on their own phone or laptop against the same collection — their choice, their schedule.\n\nNo new hardware, no IT ticket\n\nNo GPU server, no WebRTC proxy, no certificates, no container fleet to maintain. If it breaks, it is ours."
+  },
+  {
+   "id": "site-services-how-a-term-goes",
+   "title": "How a term goes",
+   "url": "https://ankitov.com/services.html#how-a-term-goes",
+   "text": "You choose the material, once. You point AnkiTov at decks of material already taught this year, or use the bundled subject decks. That is the entire teacher involvement.\n\nYou import the roster. A spreadsheet, or a sync from your student system. Students are added to a room; they are not individually configured.\n\nThe slot runs itself. Each student's capsule is generated from their own collection, time-boxed to the slot, and ordered by what they are about to forget. Staggered slots mean nobody needs a server per student.\n\nYou see what closed and what didn't. Practice consistency, thin-retention areas, and who has drifted off the regime. Export it for the department head, the family, or the file."
+  },
+  {
+   "id": "site-services-what-we-do-not-sell",
+   "title": "What we do not sell",
+   "url": "https://ankitov.com/services.html#what-we-do-not-sell",
+   "text": "Some of these are asked for. None of them are in the price, and none of them will be added to justify a higher one.\n\nLive supervision or video walls of students\n\nCertificates, badges, or proof-of-mastery credentials\n\nA content marketplace or deck resale\n\nAnti-piracy or DRM on your own material\n\nPay-per-answer or usage metering\n\nAI-written or AI-rewritten cards\n\nAnything requiring a district procurement cycle\n\nOne claim only. Spaced repetition works. We do not claim it raises grades, invents a method, or does anything Anki does not already do. What we add is delivery — it runs in a browser, beside the timetable, without anyone having to administer it."
+  },
+  {
+   "id": "site-services-questions-institutions-actually-ask",
+   "title": "Questions institutions actually ask",
+   "url": "https://ankitov.com/services.html#questions-institutions-actually-ask",
+   "text": "Does a teacher have to do anything?\n\nOne thing, once: choose the material to be practised. After that, sessions run themselves at the student's own pace. Teachers are not asked to run, watch, or prepare practice — that is the whole design.\n\nWhat happens to student data?\n\nIt stays on infrastructure we operate, isolated per student, and is not sold, profiled, or sent to third-party model providers. The self-host tier never touches our servers at all. See the privacy page.\n\nDo students have to install anything?\n\nNo. The default is a browser. Students who prefer their own device can point Anki at the same collection and practise on a phone or laptop on their own schedule — no re-import, no export.\n\nWhat if we already have our own decks?\n\nMost institutions do, and that is the intended case. AnkiTov does not author material — it verifies, sequences, and delivers what you already teach. You keep authorship and the licence."
+  },
+  {
+   "id": "site-privacy-privacy-policy",
+   "title": "Privacy policy",
+   "url": "https://ankitov.com/privacy.html#privacy-policy",
+   "text": "Plain language, no legal fog. This policy covers this website and, separately, what a school's own self-hosted AnkiTov server stores."
+  },
+  {
+   "id": "site-privacy-this-site",
+   "title": "This website (ankitov.com)",
+   "url": "https://ankitov.com/privacy.html#this-site",
+   "text": "This site collects essentially nothing. There are no analytics, no trackers, no advertising, no cookies, and no JavaScript that phones home. The site loads no third-party resources of any kind. The only personal information we ever receive is your email address, and only if you choose to write to us."
+  },
+  {
+   "id": "site-privacy-your-server",
+   "title": "A school's self-hosted AnkiTov server",
+   "url": "https://ankitov.com/privacy.html#your-server",
+   "text": "AnkiTov is self-hosted: the school runs its own server and owns its own data. When AnkiTov runs on a school's server, that server stores:\n\nAccount basics — name, username, and email address.\n\nReview activity — which cards were reviewed and when, plus sync timestamps.\n\nTeacher-assigned structure — which decks are assigned to which classes.\n\nThat is the whole list. Nothing else is collected, and nothing leaves the school's own host. AnkiTov has no access to it."
+  },
+  {
+   "id": "site-privacy-who-controls",
+   "title": "Who controls the data",
+   "url": "https://ankitov.com/privacy.html#who-controls",
+   "text": "The school operating the server — not AnkiTov, and not any third party. Data never leaves the school's own host."
+  },
+  {
+   "id": "site-privacy-students",
+   "title": "Students",
+   "url": "https://ankitov.com/privacy.html#students",
+   "text": "AnkiTov is built for classrooms, including grades 7–9, so we keep identity to the minimum the software needs. Teachers and schools are responsible for what they enter into their own server; we advise entering only the minimum a school actually requires."
+  },
+  {
+   "id": "site-privacy-retention",
+   "title": "Retention and deletion",
+   "url": "https://ankitov.com/privacy.html#retention",
+   "text": "On a self-hosted install, data lives in the school's own database. Deleting it — in whole or in part — is the school's decision. AnkiTov has no access to it and no role in it."
+  },
+  {
+   "id": "site-privacy-contact-title",
+   "title": "Contact",
+   "url": "https://ankitov.com/privacy.html#contact-title",
+   "text": "Questions about this policy?\n\nhello@ankitov.com"
+  },
+  {
+   "id": "site-continuity-the-student-who-joins-you-mid-year-already-has-gaps-now-you-can-see-which",
+   "title": "The student who joins you mid-year already has gaps. Now you can see which.",
+   "url": "https://ankitov.com/continuity.html#the-student-who-joins-you-mid-year-already-has-gaps-now-you-can-see-which",
+   "text": "A transfer or a post-placement intake hands you a student with a history you cannot read: unknown material, unknown decay, no idea what is about to be forgotten. Continuity turns that into one diagnostic and one sequenced catch-up capsule — built only from material they have already been taught."
+  },
+  {
+   "id": "site-continuity-why-intake-is-the-expensive-part",
+   "title": "Why intake is the expensive part",
+   "url": "https://ankitov.com/continuity.html#why-intake-is-the-expensive-part",
+   "text": "When a student arrives after a placement test or a mid-year transfer, the question that shapes everything downstream is not \"can they keep up?\" It is \"what do they already hold, and what has quietly slipped?\"\n\nToday that gets answered by guesswork:\n\nThe advisor constructs a provisional plan from the placement test alone — which measures ability, not what has decayed.\n\nThe student receives a broad re-teaching of material that may already be secure, which costs hours they did not need to spend.\n\nOr nothing is diagnosed, the student disengages, and the loss shows up months later as a retention problem with no visible cause.\n\nContinuity answers the second question instead of the first. It reads the student's own review history — not their ability — and reports where practice is thin."
+  },
+  {
+   "id": "site-continuity-how-it-works",
+   "title": "How it works",
+   "url": "https://ankitov.com/continuity.html#how-it-works",
+   "text": "Upload the prior collection. The student's existing .anki2 or .apkg, with consent from the student or guardian. No prior collection? The diagnostic still runs against your own verified decks and tells you what is unknown rather than guessing.\n\nRead the diagnostic. Practice consistency, retention curve, lapses, interval degradation, and a gap analysis naming the specific material that has slipped. One page, readable by an advisor rather than a data analyst.\n\nReceive a catch-up capsule. A time-boxed study capsule assembled from that gap set — ordered by memory decay, drawn strictly from previously-taught material, and delivered to their session. No teacher assembles it and no teacher has to review it.\n\nWatch it close. The capsule regenerates as the student practises. You see the gap close on the same report, and you get a PDF you can put in the file or hand to the family."
+  },
+  {
+   "id": "site-continuity-how-it-works-what-this-is-not",
+   "title": "How it works — What this is not",
+   "url": "https://ankitov.com/continuity.html#how-it-works-what-this-is-not",
+   "text": "It is a practice-gap diagnosis and a catch-up plan — for the institution, for the intake conversation, for deciding what to do first.\n\nIt is not a certificate, not a credential, and not evidence of attainment for any examination body or external authority. We do not issue qualifications and we do not imply that reviewing cards establishes one. If you need an assessment for certification purposes, this is the wrong product and we will say so."
+  },
+  {
+   "id": "site-continuity-why-it-holds-up",
+   "title": "Why it holds up",
+   "url": "https://ankitov.com/continuity.html#why-it-holds-up",
+   "text": "It uses what already exists\n\nNo new content is written. AnkiTov verifies, sequences, and delivers material someone else already authored — and keeps authorship and licence where they were.\n\nNobody teaches anything new\n\nTeachers are not involved in intake, in the capsule, or in the practice. That is what keeps the promise honest: this closes gaps in material already taught, at SRS pace, beside the timetable.\n\nIt does not require the institution to change shape\n\nNo new period carved out. No new reporting ritual for staff. The slot the institution already has is where the capsule runs.\n\nIt works in the student's language\n\nInterface and subject decks across thirteen languages, with the first wave shipping in English, Hebrew, and French — which is where international and language-school intake actually happens.\n\nIt is private by construction\n\nThe uploaded collection belongs to the student. It is analysed for the institution that is admitting them, held for a defined window, and then deleted. It is never used to train a model and never sold."
+  },
+  {
+   "id": "site-self-register-register-your-own-school",
+   "title": "Register your own school",
+   "url": "https://ankitov.com/self-register.html#register-your-own-school",
+   "text": "You do not have to email us. A new school creates its own first accounts — on your machine, on your timeline. Two steps, and AnkiTov is yours."
+  },
+  {
+   "id": "site-self-register-1-run-the-one-click-local-install",
+   "title": "1 Run the one-click local install",
+   "url": "https://ankitov.com/self-register.html#1-run-the-one-click-local-install",
+   "text": "On the machine that will host the class (your laptop, a lab computer, or a school server), run the one-click local install. It starts a private AnkiTov instance on 127.0.0.1 — no domain, no cloud, no second port, no IT department.\n\n$ ./install-locally.sh # Docker one-click install (repo checkout) # …or, if you installed via brew or the Linux packages: $ ankitov start # starts in the background, opens http://localhost:5150\n\nIf you have the prebuilt bundle (the one this page ships in), just extract it and run ankitov start — the same command works either way."
+  },
+  {
+   "id": "site-self-register-2-open-it-and-self-register",
+   "title": "2 Open it and self-register",
+   "url": "https://ankitov.com/self-register.html#2-open-it-and-self-register",
+   "text": "Once the instance is up, open it in a browser on that machine and self-register. The /register endpoint accepts student and teacher roles — you pick the role you need and you're in, immediately.\n\nYou do not need an admin to get started: a new school self-registers straight from the browser, with no invite, no API key, and no round-trip to us.\n\nAbout admin: the admin role is never self-assignable. When you're ready to go live with a real class, we provision the admin account on your behalf — that's the only step we own, and the only time you'll ever talk to us."
+  },
+  {
+   "id": "site-self-register-what-you-get",
+   "title": "What you get",
+   "url": "https://ankitov.com/self-register.html#what-you-get",
+   "text": "A private instance — running on your own machine at 127.0.0.1, with none of your school's data anywhere else.\n\nYour students' decks — the full deck catalog, owned by your school, importable from your existing .apkg decks.\n\nThe dashboard — enroll students, assign decks, and watch the class-level retention curve update live."
+  },
+  {
+   "id": "site-self-register-privacy-first-by-design",
+   "title": "Privacy first, by design",
+   "url": "https://ankitov.com/self-register.html#privacy-first-by-design",
+   "text": "Because the instance lives on your machine, the study records of your students — including minors in your classroom — stay on your infrastructure. This page loads no trackers, sets no cookies, and makes no third-party calls.\n\n← Back to the landing page"
+  },
+  {
+   "id": "userdoc-download-verify-your-download-optional-but-recommended",
+   "title": "Download & Install AnkiTov — Verify your download (optional but recommended)",
+   "url": "https://ankitov.com/support#install-download",
+   "text": "Every release publishes a sha256sums.txt file listing the checksum of each artifact. To confirm your download arrived intact:\n\n# macOS / Linux shasum -a 256 -c sha256sums.txt --ignore-missing\n\n# Windows (PowerShell) Get-FileHash ankitov-*-windows-x86_64.zip -Algorithm SHA256\n\nThe value must match the line for your file in sha256sums.txt."
+  },
+  {
+   "id": "userdoc-download-macos",
+   "title": "Download & Install AnkiTov — macOS",
+   "url": "https://ankitov.com/support#install-download",
+   "text": "1. Download and open the .dmg. 2. Drag AnkiTov into your Applications folder. 3. Start AnkiTov from Launchpad or Spotlight. The first launch shows a browser window with the AnkiTov dashboard.\n\nIf macOS says \"AnkiTov can't be opened because it is from an unidentified developer\" (Phase-1 builds are not notarized yet), either:\n\n• Right-click AnkiTov in Applications → Open → Open; or - In Terminal: xattr -cr /Applications/AnkiTov.app\n\nYou only need to do this once.\n\nWhere your data lives: ~/Library/Application Support/AnkiTov/ (database, generated secret, and log file).\n\nTo stop AnkiTov: quit the app, or in Terminal:\n\n\"/Applications/AnkiTov.app/Contents/MacOS/ankitov-launch\" stop"
+  },
+  {
+   "id": "userdoc-download-windows",
+   "title": "Download & Install AnkiTov — Windows",
+   "url": "https://ankitov.com/support#install-download",
+   "text": "1. Download and unzip the .zip anywhere you like (e.g. your Desktop). 2. Double-click start-ankitov.bat. A console window opens, and your browser shows the AnkiTov dashboard. 3. Keep the console window open while you use AnkiTov — closing it stops the server.\n\nIf Windows SmartScreen shows \"Windows protected your PC\" (Phase-1 builds are not code-signed yet): click More info → Run anyway.\n\nWhere your data lives: %LOCALAPPDATA%\\AnkiTov\\.\n\nTo stop AnkiTov: close the console window (or press Ctrl-C in it)."
+  },
+  {
+   "id": "userdoc-download-linux",
+   "title": "Download & Install AnkiTov — Linux",
+   "url": "https://ankitov.com/support#install-download",
+   "text": "Debian / Ubuntu (.deb):\n\nsudo dpkg -i ankitov-<version>-linux-<arch>.deb\n\nThen launch AnkiTov from your applications menu, or run ankitov-launch start in a terminal. A browser window opens with the dashboard.\n\nOther distros (.tar.gz):\n\ntar xzf ankitov-<version>-linux-x86_64.tar.gz ./ankitov-launch start\n\nOther distros (.tar.gz): unpack it, then run ./ankitov-launch start from the unpacked folder.\n\nWhere your data lives: ~/.local/share/ankitov/ (or $XDG_DATA_HOME/ankitov if you set it).\n\nTo stop AnkiTov: ankitov-launch stop (installed) or ./ankitov-launch stop (AppImage / tarball)."
+  },
+  {
+   "id": "userdoc-download-what-the-app-does-on-first-run",
+   "title": "Download & Install AnkiTov — What the app does on first run",
+   "url": "https://ankitov.com/support#install-download",
+   "text": "• Creates its data folder (see your OS section above). - Generates a random secret used to sign login tokens, stored with owner-only permissions. - Creates a SQLite database (ankitov.db) — no database server to install. - Starts the server on port 5150 (change with the ANKITOV_PORT environment variable) and opens your browser.\n\nAll data stays on your machine. Nothing is sent anywhere."
+  },
+  {
+   "id": "userdoc-download-first-run-create-your-admin-account",
+   "title": "Download & Install AnkiTov — First run: create your admin account",
+   "url": "https://ankitov.com/support#install-download",
+   "text": "The first time AnkiTov starts on a fresh data directory, the dashboard redirects to a setup screen — enter the username, email, and password for your school admin account and you're done. That's it: open the app, set your admin credentials, and log in.\n\nA few things worth knowing:\n\n• The setup screen exists only until the first admin account exists. Once you've created it, the screen is permanently disabled (a second admin can't be minted through it, even by racing requests) and the app behaves as a normal login screen from then on. - For security, the server binds to loopback (localhost only) by default, so the setup window is only reachable from the machine AnkiTov runs on. Complete setup before exposing AnkiTov to a network (see the repository's install-locally.sh when you're ready). - Self-registration (the normal sign-up form) only creates student and teacher accounts — the admin role comes exclusively from this first-run setup screen.\n\nPromoting an admin without the setup screen\n\nIf you manage a deployment where the setup screen was skipped, or you need to (re)create an admin, AnkiTov has a built-in promotion path — no database tools required. Register (or already have) the account you want to promote, then set ANKITOV_ADMIN_EMAILS to a comma-separated list of emails and restart:\n\n# macOS / Linux ANKITOV_ADMIN_EMAILS=\"you@school.example\" ankitov-launch start\n\n# Windows (PowerShell) $env:ANKITOV_ADMIN_EMAILS = \"you@school.example\" .\\ankitov-launch start\n\nAt boot — after migrations, before the server accepts traffic — every existing user whose email is on the list is promoted to admin, the promotion is audit-logged, and the variable can be removed again afterwards. Accounts that do not exist yet are skipped with a warning: register first, then restart with the variable set. The promotion is idempotent — already-admin users are left untouched.\n\nOperator fallback (manual promotion)\n\nAs a last resort you can promote an account directly in the database. Stop AnkiTov (ankitov-launch stop) and use the sqlite3 command line:\n\n# macOS (data lives in ~/Library/Application Support/AnkiTov) sqlite3 \"$HOME/Library/Application Support/AnkiTov/ankitov.db\" \\ \"UPDATE users SET role='admin' WHERE email='you@school.example';\"\n\n# Linux (data lives in ~/.local/share/ankitov; sqlite3 is preinstalled # on most desktops — on a minimal server: sudo apt install sqlite3) sqlite3 ~/.local/share/ankitov/ankitov.db \\ \"UPDATE users SET role='admin' WHERE email='you@school.example';\"\n\nWindows: grab sqlite3.exe from sqlite.org and run the same UPDATE against %LOCALAPPDATA%\\AnkiTov\\ankitov.db. Start AnkiTov again and log in with that email (login tokens carry your role from login time)."
+  },
+  {
+   "id": "userdoc-download-optional-anki-sync-server-add-on",
+   "title": "Download & Install AnkiTov — Optional: Anki sync-server add-on",
+   "url": "https://ankitov.com/support#install-download",
+   "text": "AnkiTov's scheduling works with the official Anki desktop app out of the box. If you also want to sync decks through your own Anki sync server, run the official Anki binary in sync-server mode alongside AnkiTov:\n\n# macOS (Anki installed normally) /Applications/Anki.app/Contents/MacOS/anki --syncserver\n\nPoint Anki's sync URL at your machine and create sync users with anki --syncserver user management. This add-on is optional — AnkiTov works without it."
+  },
+  {
+   "id": "userdoc-download-running-a-school",
+   "title": "Download & Install AnkiTov — Running a school?",
+   "url": "https://ankitov.com/support#install-download",
+   "text": "If you are hosting AnkiTov for a whole school on a dedicated machine, use the repository's install-locally.sh instead — it sets up a long-running deployment."
+  },
+  {
+   "id": "userdoc-scheduling-fsrs-what-is-fsrs",
+   "title": "Scheduling: FSRS and how AnkiTov uses it — What is FSRS?",
+   "url": "https://ankitov.com/support#scheduling-fsrs",
+   "text": "Spaced repetition works by reviewing each card at the moment you're *about to forget it* — late enough that the review strengthens memory, early enough that you don't lose it. FSRS is the state-of-the-art algorithm for finding that moment.\n\nInstead of fixed rules (\"review every 3 days\"), FSRS models, for every card, three things:\n\n• Stability (S) — how long until your probability of recall drops to a given level. A card you've reviewed successfully several times has high stability and can wait weeks. - Difficulty (D) — how hard this card is *for you*. Difficulty is per-card and per-student. - Retrievability (R) — the probability you'd recall the card *right now*. The scheduler always picks the cards with the lowest R first.\n\nFSRS was developed by the open-source open-spaced-repetition community — the same organization that maintains the FSRS implementation built into Anki. It is continuously validated against large real-world review datasets and consistently outperforms older heuristic schedulers (like SM-2) at predicting when memory will fade."
+  },
+  {
+   "id": "userdoc-scheduling-fsrs-why-ankitov-s-engine-is-reference-grade",
+   "title": "Scheduling: FSRS and how AnkiTov uses it — Why AnkiTov's engine is reference-grade",
+   "url": "https://ankitov.com/support#scheduling-fsrs",
+   "text": "AnkiTov's scheduling core is built on fsrs-rs, the official Rust reference implementation of FSRS published by the open-spaced-repetition organization — the same code family Anki itself uses for FSRS scheduling.\n\nWhat that means in practice:\n\n• Same algorithm, same science. AnkiTov doesn't approximate FSRS; it runs the reference implementation. - Per-card independence. Every card's stability and difficulty are tracked separately. A hard math card never warps the schedule of an easy vocabulary card in the same session. - Interleaving by urgency. Because sessions are sorted by lowest retrievability first, mixed-subject sessions naturally interleave — the subjects that mix are the ones closest to slipping away, which is exactly the interleaving effect memory research recommends. - Self-hosted and fast. The Rust implementation is lightweight enough to run on the school's own AnkiTov server — no cloud dependency.\n\nNote: As of October 2026 the upgrade is complete: AnkiTov's scheduler runs on the full fsrs-rs engine. The behavior students and teachers see — urgency-sorted, interleaved sessions — stays the same; the precision of the underlying memory model improved."
+  },
+  {
+   "id": "userdoc-scheduling-fsrs-how-ankitov-adapts-to-each-student",
+   "title": "Scheduling: FSRS and how AnkiTov uses it — How AnkiTov adapts to each student",
+   "url": "https://ankitov.com/support#scheduling-fsrs",
+   "text": "Two different things are often called \"tuning,\" and it's worth separating them:\n\n• Per-student memory states — today. Every card's stability, difficulty, and retrievability are derived from *that student's own review history*: each answer (again / hard / good / easy), whether given in class or in the browser, is a data point about how *that* student's memory behaves. Two students studying the same module end up with different review schedules, because their actual memory trajectories — not a one-size-fits-all rule — drive the schedule. - Shared FSRS-6 weights — per-student optimization is on the roadmap. The underlying FSRS model weights are community defaults, trained on millions of real reviews and shared by everyone — exactly like Anki's own FSRS defaults. AnkiTov does not re-fit these weights per student (yet). - Teacher workload levers — today. In the Management Console, teachers set the weekly session target (N) and session length per practice plan; capsule size is capped automatically (time-boxed, hard-capped at 25 cards). A target-retention setting (default 80%) is stored per track/cohort — today, sessions are ordered by predicted recall, and the finer interval-shaping effects of that target arrive together with per-student weight optimization on the roadmap."
+  },
+  {
+   "id": "userdoc-scheduling-fsrs-how-this-fits-your-teaching-workflow",
+   "title": "Scheduling: FSRS and how AnkiTov uses it — How this fits your teaching workflow",
+   "url": "https://ankitov.com/support#scheduling-fsrs",
+   "text": "• You set what to study (modules and practice plans) and how often (weekly sessions). - FSRS decides when each individual card should come back. - The Progress Tracker shows whether students are showing up; FSRS handles the memory science underneath.\n\nFSRS answers \"when should this card be reviewed?\" AnkiTov adds the classroom layer on top: who's practicing, which decks fit the class, and where to intervene."
+  },
+  {
+   "id": "userdoc-study-routine-the-mixed-decks-workflow-capsules-your-own-decks",
+   "title": "Incorporating AnkiTov into your study routine — The mixed-decks workflow: capsules + your own decks",
+   "url": "https://ankitov.com/support#study-routine",
+   "text": "The recommended setup keeps two kinds of material, with different jobs:\n\nWhat to combine: AnkiTov capsules + your existing Anki decks\n\n• AnkiTov capsules carry the *assigned* material — the school's curriculum modules, remediation tracks, and teacher-managed decks. They arrive as ready-made practice sessions; you never manage the queue. - Your existing Anki decks (personal decks, shared decks you've downloaded, exam-prep decks) carry *your own* goals — a language you're learning, a certification, a hobby.\n\nThese two live happily side by side. AnkiTov's practice decks are standard Anki decks, so a student can export/sync and keep practicing in Anki on their own device, and sync keeps the data consistent with the class picture.\n\nWhat to keep separate\n\n• Keep teacher-assigned capsules separate from personal deck edits. Don't restructure, re-tag, or delete cards inside a distributed AnkiTov deck in your local Anki — the teacher's console tracks provenance and health per track, and local edits can make the class picture wrong. If a card seems wrong, tell your teacher. - Keep scheduling decisions separate. AnkiTov's scheduler manages the capsule queue server-side. Your personal Anki decks keep their own scheduler and their own settings — that's fine. Don't try to \"merge\" the two queues by moving capsule cards into personal decks. - Keep exam-cram decks out of the capsule. Short-lived cram material (a deck for next week's test) belongs in your personal Anki, where you control the pace. Capsules are for long-term retention material the school assigns.\n\nHow the scheduler treats foreign decks\n\nThe FSRS scheduler evaluates each card independently — stability, difficulty, and retrievability are per-card, never per-deck. That has two practical consequences:\n\n1. A card from your personal deck and a card from an AnkiTov capsule never affect each other's intervals. Doing badly on your personal deck doesn't shrink the capsule's schedule, and vice versa. 2. Foreign (non-AnkiTov) decks are simply outside the capsule pipeline: AnkiTov generates sessions only from the modules in your assigned practice plan. Your personal decks are untouched — no re-scheduling, no re-tagging, no interference."
+  },
+  {
+   "id": "userdoc-study-routine-out-of-class-self-study-guidance",
+   "title": "Incorporating AnkiTov into your study routine — Out-of-class self-study guidance",
+   "url": "https://ankitov.com/support#study-routine",
+   "text": "The classroom capsule is the floor, not the ceiling. Here's a routine that works:\n\nDaily cadence\n\n• Do the capsule first. It's short (typically capped around 25 cards, a few minutes). One session on most days of the week beats one long weekly grind — consistency is what FSRS is built to exploit. - Then touch your personal decks briefly. Even 5–10 minutes of personal-deck review after the capsule keeps your own material moving. - Miss a day? Just resume. The scheduler re-prioritizes automatically; there is no penalty backlog to \"catch up\" manually. Never cram to compensate — a missed day costs far less than a cram session teaches you nothing.\n\nWorkload caps\n\n• If the daily capsule regularly feels too big, tell your teacher — the weekly session target (N) is a lever they can turn down, and the system caps capsule size automatically. - For personal decks, cap *new* cards per day (Anki's default of 20 is reasonable) and let reviews flow. Growing review volume unbounded is the classic burnout trap. - During high-stress weeks (exams, trips), it's better to do a *small* session than skip entirely — the scheduler adapts to whatever you give it.\n\nExam ramp-up\n\n• 2–3 weeks out: keep the normal capsule cadence and add your exam-specific deck in personal Anki. Don't increase capsule frequency — the assigned material is already scheduled near-optimally. - 1 week out: shift personal-deck time toward the exam deck. Capsule sessions stay as-is; they're short enough not to compete. - Exam week: teachers may drop the class's weekly session target (the N-lever) to reduce load during standardized testing — capsules shrink automatically. Your personal exam deck is yours to pace. - After the exam: don't mass-delete. Let the scheduler space the material out; cards you'll need again next term will resurface at wide intervals at near-zero daily cost."
+  },
+  {
+   "id": "userdoc-study-routine-the-one-sentence-version",
+   "title": "Incorporating AnkiTov into your study routine — The one-sentence version",
+   "url": "https://ankitov.com/support#study-routine",
+   "text": "Let AnkiTov's capsule handle the assigned curriculum on its own schedule, keep your personal decks in Anki on their own schedule, show up most days for a few minutes, and let FSRS do the timing."
+  },
+  {
+   "id": "docs-overview-product-stack",
+   "title": "AnkiTov Docs — Overview — Product stack",
+   "url": "https://docs.ankitov.org/overview.html",
+   "text": "# AnkiTov\n\nAnkiTov is the product being developed: institutional spaced-repetition infrastructure with a backend, management console, IMP services, and supported Anki integration assets."
+  },
+  {
+   "id": "docs-overview-development-boundary",
+   "title": "AnkiTov Docs — Overview — Development boundary",
+   "url": "https://docs.ankitov.org/overview.html",
+   "text": "Goose is the separate development operator, not an AnkiTov runtime component. Jujutsu, Goose recipes/extensions, the Buzz Hive agent lanes, and code search/indexing tools are development-side tools; they are not shipped with the product. See development/hive.md for the development workflow.\n\nRig belongs to AnkiTov, not Goose:\n\n• backend/src/services/rig_nlu.rs is the optional backend NLU path. - toolchains/factory-harness/ is the auxiliary factory-harness Rig component.\n\nThese are separate AnkiTov code paths. See development/tooling.md for the authoritative boundary."
+  },
+  {
+   "id": "docs-user-manual-1-roles",
+   "title": "AnkiTov User Manual — 1. Roles",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "# AnkiTov User Manual\n\nThis manual is written for the people who *use* AnkiTov — teachers and students — not for developers. For architecture, development, and operations details, see the Architecture and Development sections.\n\nWhere is the console? The Management Console is a web app served by the AnkiTov backend: - /dashboard/ — the main console (called the IMP Console). This is what you will use 99% of the time. - /imp-console — the same console, alternate route. Both are multilingual (English, Arabic, Hebrew, Hindi, Japanese, Korean, Chinese, German, Spanish, French, Italian, Portuguese, Russian). Pick your language in the top bar; the console remembers your choice.\n\nYou arrive in the console as one of these three. Most of this manual is about the teacher view; the student experience is mostly \"get your cards, review them, done.\"\n\nGetting your first login\n\n1. Your school's admin enrolls you (see §3 Teachers — this is an admin-only action). 2. You receive an invite — a link or printed handoff. 3. Open the link → you land on the First Login wizard, where you set a password, confirm your language, and consent to the privacy policy. 4. You are logged straight in.\n\nFrom then on you log in normally (email/password) and the system remembers you."
+  },
+  {
+   "id": "docs-user-manual-2-the-console-at-a-glance",
+   "title": "AnkiTov User Manual — 2. The Console at a Glance",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "The sidebar is your map. It splits into two groups:\n\n• Classroom — the day-to-day: 🏠 Home, 🧠 Study Session, 📈 Class Insights, ✅ Progress Tracker. - Setup (collapsed by default) — where configuration lives: 📚 Classes, 📦 Decks, 🏷️ Tracks & Profiles, 🧑‍🏫 Teachers (admin only), 🔄 Sync.\n\nPlus a ❓ Help button that opens the in-app Help Center — a searchable set of articles that covers everything in this manual (and more). *If you ever get stuck, the Help button is your friend.*\n\nThe top bar shows your current class/profile switcher, a global search box, and a system health badge (green = all good).\n\n2.1 First-Run Wizard\n\nThe first time you open Home as a teacher, a three-step wizard pops up to get you running:\n\n1. Create your first class — name, subject, period (e.g. *7th Grade Science / Period 3*). 2. Add students — paste a list of names, or import from a .csv / .tsv / .txt file. 3. Assign decks — pick which uploaded decks this class uses (or skip and do it later).\n\nYou can Skip setup at any point; the wizard re-appears on Home until you finish it, so you're never locked out."
+  },
+  {
+   "id": "docs-user-manual-3-teachers",
+   "title": "AnkiTov User Manual — 3. Teachers",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "*(This screen is visible to admin/operator roles only.)*\n\nThe Teachers screen is how an admin enrolls a new teacher:\n\n1. Click ＋ New Teacher. 2. Fill in name, email, and the institutional fields (school/community, role/class, preferred language). 3. The system creates the account without a password and generates an invite token. 4. Send the teacher the invite link (by email or print it out).\n\nThe teacher then goes through the First Login wizard to set their own password — the admin never needs to know it.\n\nYou can also check invite status here: which invites are still unclaimed, which have been activated, and who the teacher is once active."
+  },
+  {
+   "id": "docs-user-manual-4-classes",
+   "title": "AnkiTov User Manual — 4. Classes",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "Classes group students so you can manage them, filter reports, and assign decks/plans in one action.\n\n• Create: ＋ Create a Class → name, subject, period. - Add students: paste names or import a file (same as the wizard step 2). - Assign: distribute decks and practice plans to the whole class at once.\n\nOnce a class exists, you can filter Home, Class Insights, and the Progress Tracker to that class for a per-group view.\n\n💡 Tip: One class = one teaching group (e.g. one homeroom, one period). Don't try to put your whole school in one class — make one per group."
+  },
+  {
+   "id": "docs-user-manual-5-decks",
+   "title": "AnkiTov User Manual — 5. Decks",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "A deck is a collection of flashcards. In AnkiTov, decks are the raw material students practice from.\n\n• Upload: ＋ Upload or drag-drop an .apkg file onto the Decks screen. (An .apkg is a standard Anki shared deck — you can make/export them in the regular Anki app.) - Distribute: click Distribute on a deck to send it to a class or individual students.\n\nWhy .apkg? It's the native Anki format, so anything you already have in Anki works without conversion."
+  },
+  {
+   "id": "docs-user-manual-6-tracks-profiles",
+   "title": "AnkiTov User Manual — 6. Tracks & Profiles",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "*(Also labeled Modules & Practice Plans in some places — same thing, two names.)*\n\nThis is the heart of how AnkiTov decides *what* a student reviews. Two concepts:\n\nModules (aka Tracks)\n\nA module is a topic area — a collection of related flashcards, like *\"Fractions\"*, *\"Vocabulary\"*, or *\"Cell Biology\"*. A module is the smallest meaningful unit of curriculum.\n\nPractice Plans (aka Profiles)\n\nA practice plan combines one or more modules plus a weekly session target (how many practice sessions per week, 1–7). A plan is then assigned to a student and tells AnkiTov which topics to cover and how often to review.\n\nTo create a plan:\n\n1. Go to Setup → Practice Plans. 2. Click ＋ New Plan. 3. Choose which modules to include. 4. Set Weekly Sessions (most teachers use 3). 5. Assign the plan to students.\n\n💡 Tip: Start with 3 weekly sessions per student. You can dial it up or down later based on their progress data.\n\nFAQ — can a student have two plans? No. Each student has one active plan at a time; assigning a new plan replaces the old one."
+  },
+  {
+   "id": "docs-user-manual-7-study-session",
+   "title": "AnkiTov User Manual — 7. Study Session",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "A practice session is a personalized set of review cards for one student to complete in one sitting. The system picks the cards the student is *due* to review, based on their practice plan and the scheduling algorithm (see the Glossary for how smart scheduling works).\n\nTo generate one:\n\n1. Go to Classroom → Study Session. 2. Pick a student (or several). 3. Choose their practice plan. 4. Set a session duration if needed. 5. Click Generate.\n\nThe result is a ready-to-review set you can print, screen-share, or hand to the student — exactly the cards they need right now, nothing more.\n\n💡 Tip: This is your \"daily driver.\" If you only do two things each day, make one of them generate today's sessions for your at-risk students."
+  },
+  {
+   "id": "docs-user-manual-8-class-insights",
+   "title": "AnkiTov User Manual — 8. Class Insights",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "Class Insights shows class-wide trends: retention curves, common problem areas, and practice patterns across the group.\n\n• Use the dropdown to select a class. - Look for topics where the whole class is struggling — that's where a re-teach pays off.\n\nThis is your \"how is the group doing?\" dashboard. Individual per-student numbers live in the Progress Tracker.\n\nComing next: a class-wide leaderboard — synchronized practice sessions with friendly rankings — is planned as an engagement layer on top of the retention data (motivation first, proof second). Watch the release notes."
+  },
+  {
+   "id": "docs-user-manual-9-progress-tracker-compliance",
+   "title": "AnkiTov User Manual — 9. Progress Tracker (Compliance)",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "The Progress Tracker shows, per student, how consistently they are completing their assigned practice sessions over time.\n\nColor codes:\n\n\"At-risk\" = a student who missed 2+ sessions this week.\n\nHow to use it: scan for red/yellow students, then jump to Study Session to generate a make-up or catch-up session. This is the screen that turns \"I *think* they're behind\" into \"here is the data.\""
+  },
+  {
+   "id": "docs-user-manual-10-sync",
+   "title": "AnkiTov User Manual — 10. Sync",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "The Sync screen shows whether each student's practice data is synchronized with the server.\n\n• 🟢 Green = up to date. - 🔴 Red = sync is needed or has failed.\n\nWhy syncing matters: the practice decks are standard Anki decks, so a student can continue practicing with Anki on their own device after school if they wish — at home, on the bus, anywhere. Sync keeps each student's practice data consistent between the classroom and their personal practice, so studying elsewhere never costs them their place in the class picture.\n\nClick Trigger Full Sync to force-sync all students at once. Use this after bulk changes (new decks, new plans) or when a student reports they \"aren't seeing the right cards.\"\n\nTroubleshooting: If a single student is stuck on red, try a full sync, then re-generate one of their sessions. If it persists, it's a data issue — open an issue and attach their student ID."
+  },
+  {
+   "id": "docs-user-manual-11-help-center-glossary",
+   "title": "AnkiTov User Manual — 11. Help Center & Glossary",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "The ❓ Help button opens the in-app Help Center: a searchable set of articles covering every concept in this manual. It's the fastest way to find the answer when you're mid-class.\n\nGlossary"
+  },
+  {
+   "id": "docs-user-manual-12-troubleshooting",
+   "title": "AnkiTov User Manual — 12. Troubleshooting",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "Still stuck? Open an issue with: the screen you're on, a screenshot, the student(s) affected, and what you *expected* to happen vs. what you saw."
+  },
+  {
+   "id": "docs-user-manual-13-frequently-asked-questions",
+   "title": "AnkiTov User Manual — 13. Frequently Asked Questions",
+   "url": "https://docs.ankitov.org/user-manual.html",
+   "text": "What's the difference between a Module and a Practice Plan? A Module is a topic area (e.g. \"Fractions\"). A Practice Plan combines one or more modules with a weekly session target and assigns them to students.\n\nHow often should students practice? Start with 3 sessions per week. Adjust based on their progress data in the Progress Tracker.\n\nCan a student have multiple Practice Plans? No — each student has one active plan. Assigning a new one replaces it.\n\nCan I use decks I already have in Anki? Yes. Anything you can export as a shared .apkg in Anki uploads straight into AnkiTov.\n\nWhat does \"smart scheduling\" actually do? Instead of a fixed \"review every 3 days\" rule, the system computes, per card, the moment a student is most likely to be about to forget it, and schedules the review then. You set *how often* (weekly sessions); it decides *when*.\n\nDo I control what my students see? Yes. You upload the decks, define the modules/plans, and generate the sessions. Students see exactly what you assign — and only that.\n\nCan students practice on their own devices after school? Yes — that's what sync is for. The practice decks are standard Anki decks, so a student can keep practicing with Anki on their own device if they wish, and sync keeps their data consistent with the class picture.\n\nIs there a leaderboard? Not yet — it's on the roadmap. The planned class-wide practice mode adds synchronized sessions with a leaderboard as an engagement layer on top of the retention engine, never a substitute for it."
+  }
+ ]
+}

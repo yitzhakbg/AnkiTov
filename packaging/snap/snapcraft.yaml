@@ -1,0 +1,59 @@
+# AnkiTov server snap — DRAFT (T-349, 2026-12-29). Server surface only.
+#
+# Scope decision (specs/plans/2026-12-29-distribution-channels.md §2):
+# strict confinement + SERVER ONLY. Student seats (Selkies + Anki via bwrap)
+# stay on the host — nested user namespaces are blocked under strict snap
+# confinement, and classic confinement would forfeit the snap's isolation.
+# anki-sync-server (the .deb ships it as ankitov-sync.service) is also out of
+# v1 scope; the Docker image doesn't carry it either.
+#
+# Payload staging (what CI + local test both do):
+#   payload/opt/ankitov/{ankitov-launch,backend,config/,content/,LICENSES/}
+#     ← extracted from the release tarball ankitov-<v>-linux-<arch>.tar.gz
+#   payload/bin/ankitov-server-run  ← packaging/snap/ankitov-server-run
+#
+# TEST RECORD 2026-12-29 (multipass Ubuntu 24.04 arm64 VM, snapcraft 9.3.0):
+#   snapcraft pack → ankitov_0.7.3_arm64.snap (23 MB) ✓
+#   snap install --dangerous → service enabled+active, GET / 200,
+#   setup_required:true, data in /var/snap/ankitov/common/data ✓
+#   VM reboot → service active, GET / 200, data persisted ✓
+# version: CI derives it from VERSION (snapcraft supports dynamic versions via
+# a part overlay or --denver; the literal below is for local drafts).
+name: ankitov
+title: AnkiTov
+summary: Multi-user Anki server for schools
+description: |
+  AnkiTov is a multi-user Anki server for classrooms: teacher/admin console,
+  classes and student accounts, spaced-repetition sync, and the seat
+  orchestration API that lets a host run student practice seats.
+
+  This snap carries the SERVER SURFACE ONLY (backend + console + seed packs).
+  Student practice seats run on the host via the backend's SeatManager; they
+  are not part of this snap (strict confinement vs. nested sandboxing).
+license note: snapd's license validator rejects both `FSL-1.1-ALv2` and
+#   `LicenseRef-…` (snapcraft 9.3, tested 2026-12-29), so the field is omitted;
+#   the license travels in LICENSES/THIRD-PARTY-NOTICES.md + the repo instead.
+# Multi-arch: snapcraft 9 + core24 REJECTS the `architectures` key (validator
+#   suggests `platforms`); the draft omits it (host-arch default). CI must
+#   confirm the right key before building amd64+arm64 in one yaml.
+grade: devel
+confinement: strict
+base: core24
+version: "0.7.3"
+
+apps:
+  ankitov:
+    command: bin/ankitov-server-run
+    daemon: simple
+    restart-condition: on-failure
+    restart-delay: 10s
+    # network-bind: the backend listens on :5150 (ANKITOV_PORT). Seats are out
+    # of scope, so no seat-port range is declared.
+    plugs:
+      - network
+      - network-bind
+
+parts:
+  payload:
+    plugin: dump
+    source: payload
