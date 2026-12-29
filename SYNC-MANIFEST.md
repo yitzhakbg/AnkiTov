@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 7a7a0df8b8631fad9372d0c7cb39e82c60704197
-- exported at: 2026-12-29T16:36:03Z
+- monorepo ref: f48bc399185d246c1a2635829829f19f486c883d
+- exported at: 2026-12-29T16:38:24Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -1224,7 +1224,7 @@ a6a82d171db32e018db7025beff1784607fe761e0db8ed68d2e8a874f22c5d52  packaging/linu
 14ed5b59b57fa2cdccdf77fb98a4a90434659ed6f8ca473835008e1b935eb1f4  packaging/smoke.sh
 6711292bfa15b46846b86c018d27483c60acd72a5999f96aee00a11400df4b7d  packaging/snap/ankitov-server-run
 c89dbc11ce7d6c12b64c3f731ed2e35afad1b7063190e17706be4e2badb9b81a  packaging/snap/meta/gui/icon.png
-6af893a4d11ec7f45556efa0119a93be511fd9a341701b355b8fb03d601565aa  packaging/snap/snapcraft.yaml
+7d334fdaa95d0defcee47a3ff6d2cc8694d4bc8629d3849e8112419637cea1b6  packaging/snap/snapcraft.yaml
 47336e6e193ef27fba1bfc3d7df9853c8b961155625e58dec72946dc66afe335  packaging/sync-login-probe.py
 96a870f6b0c92226a8772ebab9b05f42520136be90312b97455878e6d6eddee9  packaging/verify-artifact.sh
 728bd68c0c469729a8b3b02ddb415d3c9e608e9f89e1fb96b4aca5b7b03d8c1f  rust-toolchain.toml

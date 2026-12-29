@@ -30,7 +30,7 @@ description: |
   This snap carries the SERVER SURFACE ONLY (backend + console + seed packs).
   Student practice seats run on the host via the backend's SeatManager; they
   are not part of this snap (strict confinement vs. nested sandboxing).
-license note: snapd's license validator rejects both `FSL-1.1-ALv2` and
+# License note: snapd's license validator rejects both `FSL-1.1-ALv2` and
 #   `LicenseRef-…` (snapcraft 9.3, tested 2026-12-29), so the field is omitted;
 #   the license travels in LICENSES/THIRD-PARTY-NOTICES.md + the repo instead.
 # Multi-arch: snapcraft 9 + core24 REJECTS the `architectures` key (validator
