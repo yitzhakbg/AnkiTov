@@ -287,7 +287,7 @@ async fn disabled_by_default_when_llm_unset() {
         let esc = server
             .post("/api/v1/support/escalate")
             .add_header("Authorization", auth)
-            .json(&json!({}))
+            .json(&json!({ "conversation_id": "t346-dark-probe" }))
             .await;
         assert_eq!(esc.status_code(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(esc.json::<Value>(), json!({ "error": "support_disabled" }));
@@ -403,7 +403,7 @@ async fn support_cookie_post_cross_origin_403_same_origin_and_bearer_pass() {
             evil.text()
         );
 
-        // Same-origin control: passes CSRF and reaches the enabled stub (501).
+        // Same-origin control: passes CSRF and streams from the enabled lane.
         let same = server
             .post("/api/v1/support/chat")
             .add_header("Cookie", cookie)
@@ -412,9 +412,14 @@ async fn support_cookie_post_cross_origin_403_same_origin_and_bearer_pass() {
             .await;
         assert_eq!(
             same.status_code(),
-            StatusCode::NOT_IMPLEMENTED,
-            "same-origin cookie POST must reach the stub (body: {})",
+            StatusCode::OK,
+            "same-origin cookie POST must stream from the test lane (body: {})",
             same.text()
+        );
+        assert_eq!(
+            same.header("content-type").to_str().unwrap_or_default(),
+            "text/event-stream",
+            "chat response must be an SSE stream"
         );
 
         // Bearer auth is CSRF-exempt even with a foreign Origin.
@@ -426,7 +431,7 @@ async fn support_cookie_post_cross_origin_403_same_origin_and_bearer_pass() {
             .await;
         assert_eq!(
             bearer.status_code(),
-            StatusCode::NOT_IMPLEMENTED,
+            StatusCode::OK,
             "bearer POST must not be CSRF-blocked (body: {})",
             bearer.text()
         );

@@ -15,7 +15,10 @@ server:
   # address — e.g. Docker's published port forwards to the container's bridge
   # IP, so a localhost-only bind yields an unreachable 502 at the edge.
   binding: 0.0.0.0
-  port: 5150
+  # ANKITOV_PORT lets the black-box harness (scripts/harness2/run_all.sh) point
+  # the dev server at a free port — the release app auto-launches on the same
+  # default 5150, so the harness must not collide with it. Default stays 5150.
+  port: {{ get_env(name="ANKITOV_PORT", default="5150") }}
   host: 0.0.0.0
 
 database:

@@ -11,7 +11,11 @@
 //! Slices 3–4 add `llm.rs` / `prompt.rs` (streaming model lane) and
 //! `ticket.rs` / `escalation.rs` (escalation boundary) under this module.
 
+pub mod escalation;
 pub mod kb;
+pub mod llm;
+pub mod prompt;
+pub mod ticket;
 
 /// The configured support LLM lane, if any (trimmed, non-empty).
 pub fn llm_lane() -> Option<String> {

@@ -39,12 +39,18 @@ use crate::controllers;
         // entry and the in-seat activity heartbeat.
         controllers::seats::start,
         controllers::seats_stream::heartbeat,
+        // T-346 support chat (thin in-stack MVP): registered-customer widget
+        // backend — session bootstrap, streaming chat, escalation.
+        controllers::support::support_session,
+        controllers::support::support_chat,
+        controllers::support::support_escalate,
     ),
     tags(
         (name = "Auth", description = "Registration, login, and session teardown"),
         (name = "Locale", description = "i18n data served to the frontend"),
         (name = "Drill", description = "Anonymous drill-link front door (T-215)"),
         (name = "Seats", description = "Signed-in seat entry and stream authorization (durable seat flow)"),
+        (name = "Support", description = "Registered-customer AI support chat and escalation (T-346)"),
     )
 )]
 pub struct PublicOpenApi;
