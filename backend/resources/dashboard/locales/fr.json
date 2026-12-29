@@ -627,5 +627,7 @@
   "setup.done.classDesc": "Invitez des élèves et attribuez-leur des paquets à réviser.",
   "setup.done.exploreTitle": "Explorez le tableau de bord",
   "setup.done.exploreDesc": "Rapports, santé de la planification et paramètres : tout se trouve dans la barre latérale.",
-  "setup.done.go": "Aller au tableau de bord"
+  "setup.done.go": "Aller au tableau de bord",
+  "auth.first_run_hint": "AnkiTov n'a pas de mot de passe par défaut. Au premier lancement, un assistant de configuration crée votre compte administrateur.\nIdentifiants oubliés ? Relancez AnkiTov avec ANKITOV_ADMIN_EMAILS=votre-email@exemple.com pour récupérer l'accès administrateur.",
+  "auth.setup_link": "Configurer le compte administrateur"
 }

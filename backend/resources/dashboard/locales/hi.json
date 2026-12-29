@@ -627,5 +627,7 @@
   "setup.done.classDesc": "छात्रों को आमंत्रित करें और अभ्यास के लिए डेक असाइन करें।",
   "setup.done.exploreTitle": "डैशबोर्ड देखें",
   "setup.done.exploreDesc": "रिपोर्ट, शेड्यूलिंग स्वास्थ्य और सेटिंग्स साइडबार में हैं।",
-  "setup.done.go": "डैशबोर्ड पर जाएँ"
+  "setup.done.go": "डैशबोर्ड पर जाएँ",
+  "auth.first_run_hint": "AnkiTov का कोई डिफ़ॉल्ट पासवर्ड नहीं है। पहले लॉन्च पर एक सेटअप विज़ार्ड आपका एडमिन खाता बनाता है।\nएडमिन क्रेडेंशियल भूल गए? ANKITOV_ADMIN_EMAILS=your-email@example.com के साथ AnkiTov फिर से चलाएँ ताकि एडमिन एक्सेस वापस मिले।",
+  "auth.setup_link": "एडमिन खाता सेट अप करें"
 }

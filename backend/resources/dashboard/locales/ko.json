@@ -627,5 +627,7 @@
   "setup.done.classDesc": "학생을 초대하고 연습할 덱을 할당하세요.",
   "setup.done.exploreTitle": "대시보드 둘러보기",
   "setup.done.exploreDesc": "보고서, 학습 일정 상태, 설정은 사이드바에 있습니다.",
-  "setup.done.go": "대시보드로 이동"
+  "setup.done.go": "대시보드로 이동",
+  "auth.first_run_hint": "AnkiTov에는 기본 비밀번호가 없습니다. 첫 실행 시 설정 마법사가 관리자 계정을 만듭니다.\n관리자 자격 증명을 잊으셨나요? ANKITOV_ADMIN_EMAILS=your-email@example.com 환경 변수와 함께 AnkiTov를 다시 시작하면 관리자 접근을 복구할 수 있습니다.",
+  "auth.setup_link": "관리자 계정 설정"
 }

@@ -3463,9 +3463,31 @@ const SessionGate = (() => {
     submit.textContent = t('auth.submit');
     submit.style.cssText = 'width:100%;padding:12px;border:none;border-radius:var(--radius-md,8px);background:var(--color-brand-600);color:#fff;font-size:var(--text-base);font-weight:var(--font-semibold,600);cursor:pointer;';
 
-    card.append(title, subtitle, email, password, err, submit);
+    // Owners hit this card on a fresh install with no idea what to sign in as.
+    // AnkiTov has no default password — the first launch opens a setup wizard
+    // (backend /setup) that creates the admin account. Make both facts visible
+    // here, plus the recovery path for lost admin credentials.
+    const hint = document.createElement('p');
+    hint.id = 'auth-first-run-hint';
+    hint.style.cssText = 'margin:14px 0 0;font-size:var(--text-xs);color:var(--text-secondary);line-height:1.55;white-space:pre-line;';
+    hint.textContent = t('auth.first_run_hint');
+
+    card.append(title, subtitle, email, password, err, submit, hint);
     _overlay.append(card);
     document.body.appendChild(_overlay);
+
+    // Defensive fallback: if first-run setup is still pending (the boot gate
+    // redirect can be skipped by a stale cached page or an older binary),
+    // surface a direct link to the wizard.
+    fetch('/api/v1/setup/status').then(r => r.ok ? r.json() : null).then(st => {
+      if (st && st.setup_required) {
+        const setup = document.createElement('a');
+        setup.href = '/setup';
+        setup.textContent = t('auth.setup_link');
+        setup.style.cssText = 'display:inline-block;margin-top:12px;padding:8px 16px;border:1px solid var(--border-medium);border-radius:var(--radius-md,8px);font-size:var(--text-sm);color:var(--color-brand-600);text-decoration:none;';
+        card.append(setup);
+      }
+    }).catch(() => {});
 
     submit.addEventListener('click', _attemptLogin);
     password.addEventListener('keydown', e => { if (e.key === 'Enter') _attemptLogin(); });

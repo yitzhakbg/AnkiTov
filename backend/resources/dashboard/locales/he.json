@@ -636,5 +636,7 @@
   "sync.statusOk": "מסונכרן",
   "sync.statusStale": "ישן (יותר מ-7 ימים)",
   "sync.statusNever": "לא סונכרן מעולם",
-  "sync.noLiveSeats": "אין כרגע עמדות תלמידים פתוחות, אז אין מה לסנכרן."
+  "sync.noLiveSeats": "אין כרגע עמדות תלמידים פתוחות, אז אין מה לסנכרן.",
+  "auth.first_run_hint": "ל-AnkiTov אין סיסמת ברירת מחדל. בהפעלה הראשונה נפתח אשף התקנה שיוצר את חשבון המנהל.\nשכחת את פרטי המנהל? הפעלת AnkiTov מחדש עם ANKITOV_ADMIN_EMAILS=your-email@example.com משחזרת גישת מנהל.",
+  "auth.setup_link": "הקמת חשבון מנהל"
 }

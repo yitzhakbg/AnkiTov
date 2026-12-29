@@ -627,5 +627,7 @@
   "setup.done.classDesc": "Invita estudiantes y asígnales mazos para practicar.",
   "setup.done.exploreTitle": "Explora el panel",
   "setup.done.exploreDesc": "Informes, salud de la programación y ajustes viven en la barra lateral.",
-  "setup.done.go": "Ir al panel"
+  "setup.done.go": "Ir al panel",
+  "auth.first_run_hint": "AnkiTov no tiene contraseña predeterminada. En el primer inicio, un asistente de configuración crea tu cuenta de administrador.\n¿Olvidaste tus credenciales? Reinicia AnkiTov con ANKITOV_ADMIN_EMAILS=tu-correo@ejemplo.com para recuperar el acceso de administrador.",
+  "auth.setup_link": "Configurar cuenta de administrador"
 }

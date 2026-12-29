@@ -627,5 +627,7 @@
   "setup.done.classDesc": "Convide alunos e atribua baralhos para praticar.",
   "setup.done.exploreTitle": "Explore o painel",
   "setup.done.exploreDesc": "Relatórios, saúde do agendamento e configurações ficam na barra lateral.",
-  "setup.done.go": "Ir para o painel"
+  "setup.done.go": "Ir para o painel",
+  "auth.first_run_hint": "O AnkiTov não tem senha padrão. Na primeira execução, um assistente de configuração cria a sua conta de administrador.\nEsqueceu as credenciais? Reinicie o AnkiTov com ANKITOV_ADMIN_EMAILS=o-seu-email@exemplo.com para recuperar o acesso de administrador.",
+  "auth.setup_link": "Configurar conta de administrador"
 }

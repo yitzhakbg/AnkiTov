@@ -627,5 +627,7 @@
   "setup.done.classDesc": "邀请学生并分配牌组供练习。",
   "setup.done.exploreTitle": "探索仪表盘",
   "setup.done.exploreDesc": "报告、调度健康状况和设置都在侧边栏中。",
-  "setup.done.go": "进入仪表盘"
+  "setup.done.go": "进入仪表盘",
+  "auth.first_run_hint": "AnkiTov 没有默认密码。首次启动时会打开设置向导，创建管理员账号。\n忘记了管理员凭据？请使用 ANKITOV_ADMIN_EMAILS=your-email@example.com 重新启动 AnkiTov，即可恢复管理员权限。",
+  "auth.setup_link": "设置管理员账号"
 }

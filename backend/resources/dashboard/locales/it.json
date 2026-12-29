@@ -627,5 +627,7 @@
   "setup.done.classDesc": "Invita studenti e assegna mazzi da esercitazione.",
   "setup.done.exploreTitle": "Esplora la dashboard",
   "setup.done.exploreDesc": "Report, salute della pianificazione e impostazioni sono nella barra laterale.",
-  "setup.done.go": "Vai alla dashboard"
+  "setup.done.go": "Vai alla dashboard",
+  "auth.first_run_hint": "AnkiTov non ha una password predefinita. Al primo avvio una procedura guidata crea il tuo account amministratore.\nCredenziali dimenticate? Riavvia AnkiTov con ANKITOV_ADMIN_EMAILS=tua-email@esempio.com per recuperare l'accesso amministratore.",
+  "auth.setup_link": "Configura l'account amministratore"
 }

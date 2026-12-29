@@ -120,25 +120,46 @@ is_running() {
   kill -0 "$pid" 2>/dev/null
 }
 
-# True when something already listens on $PORT at $1 (e.g. 127.0.0.1 or 0.0.0.0).
-# A foreign holder (native AnkiTov install, another app) otherwise surfaces as a
-# raw "Address in use" from the backend — this turns it into instructions.
+# True when something already listens on $PORT. The backend binds whichever
+# address ANKITOV_BIND names (default 127.0.0.1; classroom passes 0.0.0.0), so
+# BOTH are probed: busy when either bind fails. With SO_REUSEADDR on both
+# sides, macOS lets a specific bind succeed while a wildcard holder exists
+# (and vice versa) — probing one address could false-report "free", and the
+# launcher would then exec the backend straight into the raw error:
+#   Error: IO(Os { code: 48, kind: AddrInUse, "Address already in use" })
 port_busy() {
   command -v python3 >/dev/null 2>&1 || return 1
-  python3 - "$1" "$PORT" <<'PY' 2>/dev/null
+  python3 - "$PORT" <<'PY' 2>/dev/null
 import socket, sys
-host, port = sys.argv[1], int(sys.argv[2])
-s = socket.socket()
-# SO_REUSEADDR matches the backend's own bind semantics — without it, TIME_WAIT
-# leftovers from recent connections false-positive the check.
-s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-try:
-    s.bind((host, port))
-except OSError:
-    sys.exit(0)  # busy
-s.close()
-sys.exit(1)      # free
+port = int(sys.argv[1])
+
+def bind_ok(host):
+    s = socket.socket()
+    # SO_REUSEADDR matches the backend's own bind semantics — without it,
+    # TIME_WAIT leftovers from recent connections false-positive the check.
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind((host, port))
+    except OSError:
+        return False
+    finally:
+        s.close()
+    return True
+
+busy = not (bind_ok('127.0.0.1') and bind_ok('0.0.0.0'))
+sys.exit(0 if busy else 1)   # 0 = busy, 1 = free
 PY
+}
+
+# Prints a friendly message and returns 0 when something (any server) answers
+# HTTP on $URL — the most common holder is an already-running AnkiTov.
+already_serving() {
+  command -v curl >/dev/null 2>&1 || return 1
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "$URL/" 2>/dev/null || true)
+  [ -n "$code" ] && [ "$code" != "000" ] || return 1
+  printf 'AnkiTov is already serving at %s (HTTP %s) — open it in your browser.\n' "$URL" "$code"
+  printf '  To replace this instance, run `%s stop` first.\n' "$SELF"
+  return 0
 }
 
 wait_ready() {  # $1 = max seconds
@@ -171,19 +192,15 @@ cmd_start() {
     exit 0
   fi
   cd "$DATA_DIR"
-  if port_busy 127.0.0.1; then
+  if port_busy; then
     # A GUI launch (Terminal=false) shows nothing when we die here — and the
     # most common reason the port is held is that AnkiTov is ALREADY running
     # (icon clicked twice, or an instance from another sandbox/terminal).
     # If something answers HTTP on the URL, treat it as "already running":
     # say so and open the browser instead of failing invisibly.
-    if command -v curl >/dev/null 2>&1; then
-      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "$URL/" 2>/dev/null || true)
-      if [ -n "$code" ] && [ "$code" != "000" ]; then
-        printf 'Already serving on port %s (HTTP %s) — opening %s\n' "$PORT" "$code" "$URL"
-        open_browser
-        exit 0
-      fi
+    if already_serving; then
+      open_browser
+      exit 0
     fi
     if [ -n "${FLATPAK_ID:-}" ]; then
       die "port $PORT is held by another AnkiTov instance (another flatpak
@@ -225,7 +242,10 @@ cmd_start() {
 cmd_run() {
   printf 'AnkiTov starting in the foreground at %s (Ctrl-C stops)\n' "$URL"
   cd "$DATA_DIR"
-  if port_busy 127.0.0.1; then
+  if port_busy; then
+    if already_serving; then
+      exit 0
+    fi
     die "port $PORT is already in use by another program (another AnkiTov
   install or a different app). Stop that first, or choose another port:
     ANKITOV_PORT=<port> $SELF run"
@@ -244,7 +264,10 @@ cmd_classroom() {
     cmd_stop
   fi
   export ANKITOV_BIND="${ANKITOV_BIND:-0.0.0.0}"
-  if port_busy 0.0.0.0; then
+  if port_busy; then
+    if already_serving; then
+      exit 0
+    fi
     die "port $PORT is already in use by another program — likely a non-flatpak
   AnkiTov install (native/deb) or a different app on this machine.
   Stop that first, or run classroom on another port:
@@ -271,7 +294,7 @@ cmd_classroom() {
 cmd_stop() {
   if ! is_running; then
     rm -f "$PID_FILE"
-    if [ -n "${FLATPAK_ID:-}" ] && port_busy 127.0.0.1; then
+    if [ -n "${FLATPAK_ID:-}" ] && port_busy; then
       die "An AnkiTov instance is running in another flatpak sandbox — its pid
   cannot be signalled from here. From a host terminal run:
     flatpak kill $FLATPAK_ID"
@@ -296,7 +319,7 @@ cmd_stop() {
 cmd_status() {
   if is_running; then
     printf 'AnkiTov is running (pid %s) at %s\n' "$(cat "$PID_FILE")" "$URL"
-  elif [ -n "${FLATPAK_ID:-}" ] && port_busy 127.0.0.1; then
+  elif [ -n "${FLATPAK_ID:-}" ] && port_busy; then
     printf 'AnkiTov is running in another flatpak sandbox at %s\n  stop: flatpak kill %s\n' \
       "$URL" "$FLATPAK_ID"
   else
