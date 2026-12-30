@@ -11,6 +11,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
 owner explicitly declares; incremental work ships as PATCH
 (`specs/plans/semver-policy.md` §1).
 
+## [0.7.4] — 2026-12-30
+
+In-stack AI support chat for registered customers (T-346, slices 1–5).
+
+### Added
+- **Support chat backend**: RAG-over-KB answer lane (`services/support/`)
+  grounded in the packaged knowledge base, session endpoint
+  `GET /api/v1/support/session`, SSE-streamed chat
+  `POST /api/v1/support/chat`, and escalation tickets
+  (`POST /api/v1/support/escalate`) with a pluggable sink (SMTP email or
+  capture). Registered-customer gate only: the session cookie or Bearer JWT
+  authorizes; anonymous requests get 401 and the widget ships dark.
+- **Feature gate**: `ANKITOV_SUPPORT_LLM` — unset (default) ships the feature
+  completely dark (enabled:false, no LLM lane). `openai_compat` enables the
+  LLM lane against an OpenAI-compatible endpoint
+  (`ANKITOV_SUPPORT_LLM_BASE_URL`, `ANKITOV_SUPPORT_LLM_MODEL`, optional `ANKITOV_SUPPORT_LLM_API_KEY`).
+- **Dashboard widget**: support bubble (`support-widget.js`) that boots only
+  on a `200 enabled:true` session response and offers escalation to email
+  tickets.
+- **Rate limits**: chat 20 requests / 5 min, escalation 5 / hour per session.
+
 ## [0.7.3] — 2026-12-29
 
 First-run experience, Google OAuth groundwork, seat-sync fixes, and site
