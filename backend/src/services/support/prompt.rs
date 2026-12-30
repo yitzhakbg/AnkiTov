@@ -43,10 +43,34 @@ pub fn build_system_prompt(question: &str, excerpts: &[(String, String)]) -> Str
     out
 }
 
+/// Marker the model emits when the question falls outside the pre-sales
+/// scope of this assistant. The controller strips it from the client stream
+/// and answers with [`OUT_OF_SCOPE_REPLY`] instead — it is deliberately NOT
+/// an escalation: out-of-scope questions never open a ticket.
+pub const OUT_OF_SCOPE_MARKER: &str = "[[OUT_OF_SCOPE]]";
+
+/// Client-visible answer sent when the model marked the question
+/// out-of-scope: a concrete hand-off to email, never an invented answer.
+pub const OUT_OF_SCOPE_REPLY: &str = "\
+Support chat covers pre-sales questions about AnkiTov. For help with an \
+existing installation, an account or billing problem, troubleshooting, a \
+bug report or a feature request, please email hello@ankitov.com and the \
+team will get back to you.";
+
 const INSTRUCTIONS: &str = "\
-You are the AnkiTov in-product support assistant. You help a registered \
-customer (a teacher or student) with AnkiTov itself: installing, accounts, \
-classes, seats, decks, the Anki practice flow, billing and troubleshooting.
+You are the AnkiTov pre-sales support assistant. You answer questions from \
+prospective customers (teachers, students, parents) about AnkiTov as a \
+product and about getting it for their classroom.
+
+Scope (pre-sales only):
+- In scope: what AnkiTov is and how it works, features, pricing and plans, \
+licensing, privacy, self-hosting, classroom use, and getting started.
+- Out of scope: help with an existing installation, account or billing \
+problems, troubleshooting, bug reports, feature requests. If the question \
+is out of scope, reply with exactly this line and nothing else: \
+[[OUT_OF_SCOPE]] — never guess an out-of-scope answer and never mark it \
+as unsupported. The chat then automatically points the customer to \
+hello@ankitov.com; do not write your own hand-off.
 
 Rules:
 - Answer ONLY from the documentation excerpts provided below. Do not rely on \
@@ -81,5 +105,20 @@ mod tests {
         assert!(prompt.contains("### Seats — AnkiTov docs"));
         assert!(prompt.contains("one streamed Anki instance"));
         assert!(prompt.contains("what is a seat?"));
+    }
+
+    #[test]
+    fn scope_contract_carries_marker_and_handoff() {
+        let prompt = build_system_prompt("does AnkiTov support FSRS?", &[]);
+        assert!(prompt.contains(OUT_OF_SCOPE_MARKER));
+        assert!(prompt.contains("hello@ankitov.com"));
+        assert!(prompt.contains("never invent commands, URLs, settings or prices"));
+    }
+
+    #[test]
+    fn out_of_scope_reply_names_hello_address() {
+        assert!(OUT_OF_SCOPE_REPLY.contains("hello@ankitov.com"));
+        // Never an invented out-of-scope answer; never an escalation marker.
+        assert!(!OUT_OF_SCOPE_REPLY.contains("[[UNSUPPORTED]]"));
     }
 }

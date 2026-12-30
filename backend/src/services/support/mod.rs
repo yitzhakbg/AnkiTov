@@ -11,6 +11,7 @@
 //! Slices 3–4 add `llm.rs` / `prompt.rs` (streaming model lane) and
 //! `ticket.rs` / `escalation.rs` (escalation boundary) under this module.
 
+pub mod cache;
 pub mod escalation;
 pub mod kb;
 pub mod llm;

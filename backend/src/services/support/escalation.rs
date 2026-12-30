@@ -188,13 +188,47 @@ fn parse_sources(sources: Option<String>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Incremental removal of [`UNSUPPORTED_MARKER`] from a stream of deltas.
+/// Every marker the stripper removes from the client stream: the
+/// auto-escalation marker [`UNSUPPORTED_MARKER`] and the pre-sales
+/// out-of-scope marker ([`prompt::OUT_OF_SCOPE_MARKER`]) — see
+/// `prompt.rs` for why the latter must never escalate.
+const MARKERS: &[&str] = &[
+    UNSUPPORTED_MARKER,
+    crate::services::support::prompt::OUT_OF_SCOPE_MARKER,
+];
+
+/// Longest marker length; a plain function because iterator combinators are
+/// not const-evaluable on this toolchain.
+fn max_marker_len() -> usize {
+    MARKERS.iter().map(|m| m.len()).max().unwrap_or(0)
+}
+
+/// Earliest complete marker in `text` as `(position, marker_len)`;
+/// on a shared position the longer marker wins.
+fn find_marker(text: &str) -> Option<(usize, usize)> {
+    let mut best: Option<(usize, usize)> = None;
+    for marker in MARKERS {
+        if let Some(pos) = text.find(marker) {
+            let better = match best {
+                None => true,
+                Some((bpos, blen)) => pos < bpos || (pos == bpos && marker.len() > blen),
+            };
+            if better {
+                best = Some((pos, marker.len()));
+            }
+        }
+    }
+    best
+}
+
+/// Incremental removal of every marker in [`MARKERS`] from a stream of
+/// deltas.
 ///
-/// A marker may arrive split across deltas (the test lane splits it
+/// A marker may arrive split across deltas (the test lane splits them
 /// deliberately), so the stripper holds back a trailing prefix that *could*
-/// be the start of a marker and only emits bytes it knows cannot complete
-/// one. At end-of-stream call [`MarkerStripper::finish`] to flush the held
-/// tail.
+/// still be the start of any marker and only emits bytes it knows cannot
+/// complete one. At end-of-stream call [`MarkerStripper::finish`] to flush
+/// the held tail.
 #[derive(Default)]
 pub struct MarkerStripper {
     /// Un-emitted bytes, ending in a possible marker prefix (or nothing).
@@ -212,17 +246,20 @@ impl MarkerStripper {
         self.pending.push_str(delta);
         let mut out = String::new();
         // Complete markers: drop them, keep scanning.
-        while let Some(pos) = self.pending.find(UNSUPPORTED_MARKER) {
+        while let Some((pos, mlen)) = find_marker(&self.pending) {
             out.push_str(&self.pending[..pos]);
-            self.pending.drain(..pos + UNSUPPORTED_MARKER.len());
+            self.pending.drain(..pos + mlen);
         }
-        // Hold back the longest suffix that could still complete a marker.
+        // Hold back the longest suffix that could still complete any marker.
         let len = self.pending.len();
-        for keep in (1..UNSUPPORTED_MARKER.len()).rev() {
+        for keep in (1..max_marker_len()).rev() {
             if keep > len || !self.pending.is_char_boundary(len - keep) {
                 continue;
             }
-            if UNSUPPORTED_MARKER.starts_with(&self.pending[len - keep..]) {
+            if MARKERS
+                .iter()
+                .any(|m| m.starts_with(&self.pending[len - keep..]))
+            {
                 out.push_str(&self.pending[..len - keep]);
                 self.pending.drain(..len - keep);
                 return out;
@@ -277,5 +314,36 @@ mod tests {
         // ... but it never completes: the tail flushes on finish().
         let out = s.feed("more");
         assert_eq!(format!("{out}{}", s.finish()), format!("{}more", &m[..m.len() - 3]));
+    }
+
+    #[test]
+    fn strips_out_of_scope_marker() {
+        use crate::services::support::prompt::OUT_OF_SCOPE_MARKER;
+        let mut s = MarkerStripper::new();
+        let m = OUT_OF_SCOPE_MARKER;
+        let mid = m.len() / 2;
+        let mut out = s.feed(&format!("x{}", &m[..mid]));
+        out.push_str(&s.feed(&format!("{}y", &m[mid..])));
+        out.push_str(&s.finish());
+        assert_eq!(out, "xy");
+    }
+
+    #[test]
+    fn holds_back_prefix_shared_by_both() {
+        let mut s = MarkerStripper::new();
+        // "[[" is a prefix of both markers — must be held, not emitted.
+        assert_eq!(s.feed("[["), "");
+        // The held prefix cannot complete either marker: the tail flushes
+        // on finish().
+        let out = s.feed("more");
+        assert_eq!(format!("{out}{}", s.finish()), "[[more");
+    }
+
+    #[test]
+    fn releases_non_marker_bracket_seq() {
+        let mut s = MarkerStripper::new();
+        // "[[X" cannot complete either marker — it must be released at once.
+        assert_eq!(s.feed("[[X"), "[[X");
+        assert_eq!(s.finish(), "");
     }
 }

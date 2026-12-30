@@ -111,7 +111,7 @@ fn is_stopword(word: &str) -> bool {
 }
 
 /// Lowercase alphanumeric tokens, stopwords dropped, light suffix stemmed.
-fn tokenize(text: &str) -> Vec<String> {
+pub(crate) fn tokenize(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|raw| !raw.is_empty())
         .filter_map(|raw| {
@@ -128,7 +128,7 @@ fn tokenize(text: &str) -> Vec<String> {
 /// Light suffix stripping: plural `s`/`es`/`ies`, `ing`, `ed`, `ly`, and a
 /// trailing silent `e` so `scheduling`/`schedule` and `prices`/`pricing`
 /// collapse to the same stem.
-fn stem(word: &str) -> String {
+pub(crate) fn stem(word: &str) -> String {
     let mut s = word.to_string();
     let n = s.chars().count();
     if n > 5 && s.ends_with("ing") {

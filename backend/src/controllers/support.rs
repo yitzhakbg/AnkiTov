@@ -33,7 +33,7 @@ use crate::middleware::auth::AuthUser;
 use crate::models::entities::support_conversation as conv_entity;
 use crate::models::entities::support_message as msg_entity;
 use crate::services::rate_limit;
-use crate::services::support::{self, escalation, kb, llm, prompt};
+use crate::services::support::{self, cache, escalation, kb, llm, prompt};
 use crate::services::support::kb::Retriever;
 
 /// API routes (mounted under `/api/v1`).
@@ -260,6 +260,14 @@ pub async fn support_chat(
         }
     };
 
+    // Conversation-answer cache (T-358): a prior grounded answer to the same
+    // question in this account's non-escalated history is served directly —
+    // no retrieval, no LLM lane call, provenance marked on the done event.
+    // Misses fall through to the live path untouched.
+    if let Some(hit) = cache::lookup(&ctx.db, user.id, message).await {
+        return serve_cached_answer(&ctx, &user, conversation_id, message, hit).await;
+    }
+
     // Retrieval + prompt assembly.
     let hits = retriever.retrieve(message, kb::DEFAULT_TOP_K);
     let mut excerpts: Vec<(String, String)> = Vec::with_capacity(hits.len());
@@ -337,6 +345,171 @@ pub async fn support_chat(
         .into_response()
 }
 
+/// Everything the cached-answer SSE driver task needs.
+struct CachedAnswerContext {
+    db: sea_orm::DatabaseConnection,
+    conversation_id: String,
+    message_id: String,
+    user_id: i64,
+    answer: String,
+    sources: Vec<(String, String)>,
+    /// Conversation the answer originally came from (provenance).
+    cached_from: String,
+    score: f64,
+}
+
+/// Serve a cache hit as an SSE stream. Mirrors the live path's contract —
+/// the customer's question is persisted before streaming, the answer is
+/// persisted as this conversation's assistant turn afterwards — but with
+/// zero retrieval and zero LLM lane work, and no escalation logic (cached
+/// hits come from conversations that provably never escalated).
+async fn serve_cached_answer(
+    ctx: &AppContext,
+    user: &AuthUser,
+    conversation_id: String,
+    message: &str,
+    hit: cache::CacheHit,
+) -> Response {
+    let now = chrono::Utc::now().timestamp();
+    let user_message_id = uuid::Uuid::new_v4().to_string();
+    if persist_message(
+        &ctx.db,
+        &user_message_id,
+        &conversation_id,
+        "user",
+        message,
+        None,
+        None,
+        now,
+    )
+    .await
+    .is_err()
+    {
+        return json_no_store(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({ "error": "storage_failed" }),
+        );
+    }
+
+    let assistant_message_id = uuid::Uuid::new_v4().to_string();
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(16);
+    tokio::spawn(cached_answer_driver(
+        CachedAnswerContext {
+            db: ctx.db.clone(),
+            conversation_id,
+            message_id: assistant_message_id,
+            user_id: user.id,
+            answer: hit.answer,
+            sources: hit.sources,
+            cached_from: hit.conversation_id,
+            score: hit.score,
+        },
+        tx,
+    ));
+
+    let event_stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    });
+    Sse::new(event_stream)
+        .keep_alive(KeepAlive::default())
+        .into_response()
+}
+
+/// Stream a cached answer: meta → delta chunks → done with `cached`
+/// provenance. The answer is persisted as an assistant turn so this
+/// conversation can itself become a future cache candidate.
+async fn cached_answer_driver(
+    ctx: CachedAnswerContext,
+    tx: tokio::sync::mpsc::Sender<Result<Event, Infallible>>,
+) {
+    let CachedAnswerContext {
+        db,
+        conversation_id,
+        message_id,
+        user_id: _,
+        answer,
+        sources,
+        cached_from,
+        score,
+    } = ctx;
+
+    let _ = tx
+        .send(Ok(Event::default().event("meta").data(
+            serde_json::json!({
+                "conversation_id": conversation_id,
+                "message_id": message_id,
+            })
+            .to_string(),
+        )))
+        .await;
+
+    for chunk in chunk_text(&answer) {
+        let _ = tx
+            .send(Ok(Event::default().event("delta").data(
+                serde_json::json!({ "text": chunk }).to_string(),
+            )))
+            .await;
+    }
+
+    let now = chrono::Utc::now().timestamp();
+    if let Err(e) = persist_message(
+        &db,
+        &message_id,
+        &conversation_id,
+        "assistant",
+        &answer,
+        Some(score),
+        Some(sources_payload(&sources)),
+        now,
+    )
+    .await
+    {
+        tracing::warn!("support chat cache: assistant persist failed: {e:?}");
+    }
+    if let Err(e) = bump_conversation(&db, &conversation_id, 0, now).await {
+        tracing::warn!("support chat cache: conversation update failed: {e}");
+    }
+
+    let sources_json: Vec<serde_json::Value> = sources
+        .iter()
+        .map(|(title, url)| serde_json::json!({ "title": title, "url": url }))
+        .collect();
+    let _ = tx
+        .send(Ok(Event::default().event("done").data(
+            serde_json::json!({
+                "conversation_id": conversation_id,
+                "message_id": message_id,
+                "confidence": score,
+                "sources": sources_json,
+                "escalate": false,
+                "reason": serde_json::Value::Null,
+                "ticket_id": serde_json::Value::Null,
+                "cached": true,
+                "cached_from": cached_from,
+            })
+            .to_string(),
+        )))
+        .await;
+}
+
+/// Split text into ~[`MAX_CACHE_CHUNK`]-char chunks at whitespace boundaries
+/// so cached-answer deltas mimic live streaming.
+fn chunk_text(text: &str) -> Vec<String> {
+    const MAX_CACHE_CHUNK: usize = 240;
+    let mut chunks = Vec::new();
+    let mut cur = String::new();
+    for word in text.split_inclusive(char::is_whitespace) {
+        if !cur.is_empty() && cur.chars().count() + word.chars().count() > MAX_CACHE_CHUNK {
+            chunks.push(std::mem::take(&mut cur));
+        }
+        cur.push_str(word);
+    }
+    if !cur.is_empty() {
+        chunks.push(cur);
+    }
+    chunks
+}
+
 /// Everything the SSE driver task needs after the handler returns.
 struct ChatDriverContext {
     db: sea_orm::DatabaseConnection,
@@ -349,8 +522,10 @@ struct ChatDriverContext {
 }
 
 /// Drive one chat answer end-to-end: relay deltas to the client, persist the
-/// final (or partial) answer, and open an escalation ticket when the turn is
-/// not grounded. Sends `error` instead of `done` on upstream failure.
+/// final (or partial) answer, open an escalation ticket when the turn is not
+/// grounded, and hand out-of-scope questions to email with a visible
+/// hello@ankitov.com reply (never an escalation). Sends `error` instead of
+/// `done` on upstream failure.
 async fn chat_driver(
     ctx: ChatDriverContext,
     mut stream: llm::LlmStream,
@@ -440,13 +615,32 @@ async fn chat_driver(
     }
 
     // Success: decide grounding, persist, escalate when needed.
-    let escalate_reason: Option<&'static str> = if raw.contains(escalation::UNSUPPORTED_MARKER) {
+    // Out-of-scope (pre-sales scope contract) is checked first and is never
+    // an escalation: the customer gets a concrete hand-off to email, no
+    // ticket is opened, and the conversation stays cacheable (escalated
+    // stays 0).
+    let out_of_scope = raw.contains(prompt::OUT_OF_SCOPE_MARKER);
+    let escalate_reason: Option<&'static str> = if out_of_scope {
+        None
+    } else if raw.contains(escalation::UNSUPPORTED_MARKER) {
         Some("unsupported")
     } else if confidence < CONFIDENCE_FLOOR {
         Some("low_confidence")
     } else {
         None
     };
+
+    if out_of_scope {
+        // The hand-off is one extra delta in the same stream, then part of
+        // the persisted answer so it stays in the transcript.
+        let _ = tx
+            .send(Ok(Event::default().event("delta").data(
+                serde_json::json!({ "text": prompt::OUT_OF_SCOPE_REPLY }).to_string(),
+            )))
+            .await;
+        visible.push_str("\n\n");
+        visible.push_str(prompt::OUT_OF_SCOPE_REPLY);
+    }
 
     if !visible.is_empty() {
         let now = chrono::Utc::now().timestamp();
@@ -500,6 +694,14 @@ async fn chat_driver(
         tracing::warn!("support chat: conversation update failed: {e}");
     }
 
+    // The done event's reason names why the turn needed a human: for an
+    // out-of-scope turn that is the scope hand-off itself, not an escalation.
+    let done_reason: Option<&'static str> = if out_of_scope {
+        Some("out_of_scope")
+    } else {
+        escalate_reason
+    };
+
     let sources_json: Vec<serde_json::Value> = sources
         .iter()
         .map(|(title, url)| serde_json::json!({ "title": title, "url": url }))
@@ -512,7 +714,7 @@ async fn chat_driver(
                 "confidence": confidence,
                 "sources": sources_json,
                 "escalate": escalate_reason.is_some(),
-                "reason": escalate_reason,
+                "reason": done_reason,
                 "ticket_id": ticket_id,
             })
             .to_string(),

@@ -26,6 +26,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 use crate::services::support::escalation::UNSUPPORTED_MARKER;
+use crate::services::support::prompt::OUT_OF_SCOPE_MARKER;
 
 /// Chat-turn role wire value (`user` / `assistant`).
 pub type Role = &'static str;
@@ -91,6 +92,12 @@ pub fn llm_for_lane(lane: &str) -> Option<Box<dyn SupportLlm>> {
 /// [`UNSUPPORTED_MARKER`], so auto-escalation can be driven end-to-end.
 pub const TEST_UNSUPPORTED_TRIGGER: &str = "UNSUPPORTED-NOW";
 
+/// Control phrase the deterministic test lane answers with
+/// [`OUT_OF_SCOPE_MARKER`], so the pre-sales scope guardrail can be driven
+/// end-to-end (out-of-scope question → hello@ankitov.com suggestion, no
+/// escalation).
+pub const TEST_OUT_OF_SCOPE_TRIGGER: &str = "OUT-OF-SCOPE-NOW";
+
 /// Deterministic offline lane (`ANKITOV_SUPPORT_LLM=test`).
 ///
 /// Streams a canned answer split across two deltas:
@@ -100,8 +107,10 @@ pub const TEST_UNSUPPORTED_TRIGGER: &str = "UNSUPPORTED-NOW";
 ///    have observable content).
 ///
 /// When the last user turn contains [`TEST_UNSUPPORTED_TRIGGER`], the answer
-/// carries the escalation marker instead, split across the two deltas so the
-/// controller's marker stripper exercises its cross-delta buffering.
+/// carries the escalation marker instead; with
+/// [`TEST_OUT_OF_SCOPE_TRIGGER`] it carries the out-of-scope marker. Both
+/// are split across the two deltas so the controller's marker stripper
+/// exercises its cross-delta buffering.
 pub struct TestLlm;
 
 #[async_trait::async_trait]
@@ -119,6 +128,8 @@ impl SupportLlm for TestLlm {
             .unwrap_or_default();
         let answer = if last_user.contains(TEST_UNSUPPORTED_TRIGGER) {
             format!("Sure, let me look… {UNSUPPORTED_MARKER} I could not verify that from the docs.")
+        } else if last_user.contains(TEST_OUT_OF_SCOPE_TRIGGER) {
+            format!("Good question — that is beyond this chat's scope. {OUT_OF_SCOPE_MARKER}")
         } else {
             let head: String = system.chars().take(400).collect();
             let users: Vec<String> = turns
