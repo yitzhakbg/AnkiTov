@@ -26,7 +26,8 @@
 #   --out           where the .snap lands (default: dist/)
 #   --upload        snapcraft upload --release=<channel>; requires
 #                   SNAPCRAFT_STORE_CREDENTIALS in the environment
-#   --release       channel for --upload (default: edge)
+#   --release       channel for --upload (default: edge); --release=edge
+#                   (equals-joined) and "--release edge" both accepted
 #   --keep-stage    leave the staging dir on failure (default: kept on failure
 #                   for debugging, removed after a successful pack)
 #
@@ -51,6 +52,16 @@ note() { echo "build-snap: $*"; }
 warn() { echo "build-snap: WARNING: $*" >&2; }
 die()  { echo "build-snap: ERROR: $*" >&2; exit 1; }
 
+# Normalize equals-joined args (--flag=value → --flag value) before the case
+# parser: release.yml passes upload_args as "--upload --release=edge" — one
+# equals-joined token per flag — and the bare case below only knew the
+# space-separated form (run 52698763355 died on "--release=edge").
+ARGS=()
+for _arg in "$@"; do
+  case "$_arg" in --*=*) ARGS+=("${_arg%%=*}" "${_arg#*=}") ;; *) ARGS+=("$_arg") ;; esac
+done
+set -- "${ARGS[@]}"
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch)      ARCH="${2:?}"; shift 2 ;;
@@ -64,6 +75,13 @@ while [ $# -gt 0 ]; do
     *) die "unknown argument: $1 (see header for usage)" ;;
   esac
 done
+
+# Release-channel guard: catch a bad channel here instead of inside the
+# snapcraft upload (tracks like "1.0/stable" stay legal).
+case "$CHANNEL" in
+  edge|beta|candidate|stable|*/edge|*/beta|*/candidate|*/stable) ;;
+  *) die "bad release channel: '$CHANNEL' (edge | beta | candidate | stable)" ;;
+esac
 
 # --- arch normalize: tarball/assemble vocabulary → snap architecture ----------
 case "${ARCH:-$(uname -m)}" in

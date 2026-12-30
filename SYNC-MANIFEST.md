@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: wylvxtqwqxtn
-- exported at: 2026-12-30T06:56:15Z
+- monorepo ref: 5eed243144a6cc78de9137ff34205732a6edbfb0
+- exported at: 2026-12-30T09:04:28Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -1235,7 +1235,7 @@ a6f139c83b22b6e6eed8e213529cd286eed52a6e1163684c72a648605bd349be  packaging/snap
 47336e6e193ef27fba1bfc3d7df9853c8b961155625e58dec72946dc66afe335  packaging/sync-login-probe.py
 96a870f6b0c92226a8772ebab9b05f42520136be90312b97455878e6d6eddee9  packaging/verify-artifact.sh
 728bd68c0c469729a8b3b02ddb415d3c9e608e9f89e1fb96b4aca5b7b03d8c1f  rust-toolchain.toml
-513e6e703b21c0f8b97a590a318e44739790a8dc3a687d004b454d725935df3a  scripts/release/build-snap.sh
+638152abc85e7b36d88ee1fde838027ef860f1192ca71dfc7aae3bbb3d25496c  scripts/release/build-snap.sh
 5e36100da80a023c7cf537d88196e8942a75c583e2993572027fa00accf59653  scripts/release/check-versions.sh
 3d6a9ff3c9aafd1360458e6adaa66d84a116f05adb6deec54817cfaf44409376  scripts/release/check-versions.test.sh
 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  session-driver/LICENSE
