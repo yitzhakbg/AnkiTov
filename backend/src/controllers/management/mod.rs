@@ -60,6 +60,7 @@ const TAG: &str = "Management Console";
         // Decks
         decks::list_decks,
         decks::upload_deck,
+        decks::import_deck_from_url,
         decks::get_deck,
         decks::delete_deck,
         decks::distribute_deck,
@@ -178,6 +179,7 @@ const TAG: &str = "Management Console";
     components(
         schemas(
             crate::models::management::DeckInfo,
+            crate::controllers::management::decks::ImportFromUrlRequest,
             crate::controllers::management::deck_library::AvailableDeck,
             crate::models::management::DeckDistributionResponse,
             crate::models::management::ClassOverviewStats,

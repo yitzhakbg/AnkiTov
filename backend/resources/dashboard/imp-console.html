@@ -2557,6 +2557,18 @@ body:not([data-class-state]) .no-classes-placeholder { display: none !important;
           </div>
         </div>
 
+        <div class="card" id="deck-url-card" style="margin-bottom:var(--space-4)">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);flex-wrap:wrap">
+            <h2 style="font-size:1.05rem;margin:0">🔗 Import from the internet</h2>
+            <span style="opacity:.65;font-size:.85rem">Paste a link — AnkiTov downloads and imports it for you. No file handling needed.</span>
+          </div>
+          <div style="display:flex;gap:var(--space-2);margin-top:var(--space-3);flex-wrap:wrap;align-items:center">
+            <input type="url" id="deck-url-input" class="form-input" placeholder="https://ankiweb.net/shared/decks/… or https://example.com/deck.apkg" style="flex:1;min-width:240px" autocomplete="off" onkeydown="if(event.key==='Enter')Decks.importFromUrl()">
+            <button class="btn btn-primary" id="deck-url-import-btn" onclick="Decks.importFromUrl()">Import</button>
+          </div>
+          <div id="deck-url-status" style="margin-top:var(--space-2);font-size:.85rem;display:none"></div>
+        </div>
+
         <div class="file-upload-zone" id="deck-upload-zone">
           <div class="file-upload-zone__icon">📤</div>
           <div class="file-upload-zone__text" data-i18n="decks.uploadText">Click to upload or drag &amp; drop an <code>.apkg</code> file</div>
@@ -4503,6 +4515,44 @@ const Decks = {
   init() {
     this.loadDecks();
     this.bindUpload();
+  },
+
+  // ── One-click import from the internet (URL) ──
+  async importFromUrl() {
+    const input = document.getElementById('deck-url-input');
+    const status = document.getElementById('deck-url-status');
+    const btn = document.getElementById('deck-url-import-btn');
+    const url = (input.value || '').trim();
+    const show = (msg, color) => {
+      status.style.display = '';
+      status.style.color = color || '';
+      status.textContent = msg;
+    };
+    if (!url) { show('Paste a deck link first.', 'var(--color-error-500)'); return; }
+
+    btn.disabled = true;
+    show('⏳ Downloading and importing…');
+    try {
+      // Custom fetch: the download can legitimately take a while (server
+      // budget is 120 s), longer than the default API.post timeout.
+      const resp = await fetch(API.BASE + '/decks/from-url', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, Session.authHeaders()),
+        body: JSON.stringify({ url }),
+        signal: AbortSignal.timeout(130000)
+      });
+      if (resp.status === 401) Session.expire();
+      const deck = await resp.json().catch(() => ({}));
+      if (!resp.ok || deck.success === false) {
+        throw { status: resp.status, body: deck };
+      }
+      show(`✅ Imported “${deck.name || 'deck'}” (${deck.card_count ?? '?'} cards).`, 'var(--color-success-500)');
+      input.value = '';
+      this.loadDecks();
+    } catch (err) {
+      show(`❌ ${API.humanizeError(err)}`, 'var(--color-error-500)');
+    }
+    btn.disabled = false;
   },
 
   bindUpload() {

@@ -876,3 +876,100 @@ async fn upload_deck_records_package_file() {
     })
     .await;
 }
+
+// ---------------------------------------------------------------------------
+// from-url one-click import tests
+// ---------------------------------------------------------------------------
+
+/// POST a JSON body to the from-url endpoint.
+async fn post_from_url(
+    server: &loco_rs::TestServer,
+    url: &str,
+) -> axum_test::TestResponse {
+    server
+        .post("/api/v1/management/decks/from-url")
+        .add_header("Authorization", format!("Bearer {}", teacher_token()))
+        .json(&serde_json::json!({"url": url}))
+        .await
+}
+
+/// Validation paths never touch the network: empty, non-http schemes, and
+/// private/loopback hosts are all rejected with the 200 + success:false
+/// house shape.
+#[serial]
+#[tokio::test]
+async fn from_url_rejects_bad_and_private_urls() {
+    // The e2e test below sets this env var process-wide; make sure it does
+    // not leak into this one under plain `cargo test` runs.
+    std::env::remove_var("ANKITOV_DECK_URL_ALLOW_PRIVATE");
+
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed(&ctx, 999, "teacher-morris@example.edu", "teacher").await;
+
+        let r = post_from_url(&server, "").await;
+        assert_eq!(r.status_code(), axum::http::StatusCode::OK);
+        let j = json(&r.text());
+        assert_eq!(j["success"], serde_json::json!(false));
+
+        let r = post_from_url(&server, "ftp://example.com/x.apkg").await;
+        let j = json(&r.text());
+        assert_eq!(j["success"], serde_json::json!(false));
+        assert!(j["message"].as_str().unwrap().contains("http"));
+
+        let r = post_from_url(&server, "http://127.0.0.1:1/deck.apkg").await;
+        let j = json(&r.text());
+        assert_eq!(j["success"], serde_json::json!(false));
+        assert!(j["message"]
+            .as_str()
+            .unwrap()
+            .contains("non-public"));
+
+        let r = post_from_url(&server, "http://169.254.169.254/latest.apkg").await;
+        let j = json(&r.text());
+        assert_eq!(j["success"], serde_json::json!(false));
+    })
+    .await;
+}
+
+/// End-to-end: a wiremock-served `.apkg` at a URL is fetched, imported
+/// through the mocked AnkiConnect, and registered as a deck row — the
+/// one-click flow minus the real internet.
+#[serial]
+#[tokio::test]
+async fn from_url_imports_direct_apkg() {
+    std::env::set_var("ANKITOV_DECK_URL_ALLOW_PRIVATE", "1");
+    set_unique_upload_dir();
+
+    // Mock deck server: any GET returns ZIP-magic bytes.
+    let deck_server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+        .respond_with(
+            wiremock::ResponseTemplate::new(200)
+                .insert_header("content-type", "application/octet-stream")
+                .set_body_bytes(b"PK\x03\x04fake-apkg-payload".to_vec()),
+        )
+        .mount(&deck_server)
+        .await;
+    let url = format!("{}/my-deck.apkg", deck_server.uri());
+
+    let mock = start_anki_mock().await;
+    set_anki_port(&mock);
+
+    testing::request::request::<backend::App, _, _>(|server, ctx| async move {
+        auth_seed::seed(&ctx, 999, "teacher-morris@example.edu", "teacher").await;
+
+        let r = post_from_url(&server, &url).await;
+        let text = r.text();
+        assert_eq!(
+            r.status_code(),
+            axum::http::StatusCode::OK,
+            "from-url import failed: {text}"
+        );
+        let j = json(&text);
+        // Success shape: DeckInfo (no success:false wrapper).
+        assert!(j.get("success").is_none(), "unexpected wrapper: {j}");
+        assert_eq!(j["name"], serde_json::json!("Test Deck"));
+        assert_eq!(j["card_count"], serde_json::json!(3));
+    })
+    .await;
+}
