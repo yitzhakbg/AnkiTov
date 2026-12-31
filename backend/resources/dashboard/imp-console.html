@@ -4515,6 +4515,29 @@ const Decks = {
   init() {
     this.loadDecks();
     this.bindUpload();
+    this.consumeImportUrlParam();
+  },
+
+  // Deep-link import: ?importUrl=<url> (search or hash query, e.g.
+  // /#/decks?importUrl=https://…/deck.apkg) pre-fills the
+  // "Import from the internet" field and jumps to the Decks page.
+  consumeImportUrlParam() {
+    let u = null;
+    try {
+      u = new URLSearchParams(window.location.search).get('importUrl');
+      if (!u) {
+        const h = window.location.hash || '';
+        const qi = h.indexOf('?');
+        if (qi >= 0) u = new URLSearchParams(h.slice(qi + 1)).get('importUrl');
+      }
+    } catch (_e) { return; }
+    if (!u) return;
+    try { Router.navigate('decks'); } catch (_e) { /* router not ready */ }
+    const input = document.getElementById('deck-url-input');
+    if (input) {
+      input.value = u;
+      setTimeout(() => { try { input.focus(); } catch (_e) {} }, 250);
+    }
   },
 
   // ── One-click import from the internet (URL) ──

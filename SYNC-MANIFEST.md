@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 3041ce4c193b22c979ee1ef3164ac34888e392c5
-- exported at: 2026-12-31T13:33:44Z
+- monorepo ref: d3aa85798905e20541f47a4075022a836849c38f
+- exported at: 2026-12-31T17:11:34Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -40,7 +40,7 @@ fcd43568beb2e778e2cd7a90916b03029571be35f581b61c66c17b8195a9c540  backend/resour
 26a60036d4a993a570c6948e56dfd62a74d5d02565589e75db3452f3f6ce79de  backend/resources/dashboard/anki-logo.svg
 32beabfc03ba285fa2369affd17f8947cfb13ec325aea3a20cdeffbaf4fb43d3  backend/resources/dashboard/first-login.html
 97b892dd36414aa861b9f45b32cb94cb60ea13c92498b6863d9293415560ee52  backend/resources/dashboard/i18n.js
-03832d5070abce54b8eaf1d72a72fd8c41c854f79a994033b8a9e6fed0cb6d5c  backend/resources/dashboard/imp-console.html
+c405a62c9d07172c149d1ee8e8e8c7df19e0517798a68929ab34187a65f6e113  backend/resources/dashboard/imp-console.html
 bdc4dafe6dec21847995d145f75c41173b540c9f2d9ce0491fd38843870ebcd6  backend/resources/dashboard/index.html
 2a09335d9c7566769bee9e401efa5f07b09f799dcbf906916ed4e23e59f81bb8  backend/resources/dashboard/locales/ar.json
 3047977d060e41bc9bd072c2b44d39230fd4f07561c0566ee42b0394f54f0b27  backend/resources/dashboard/locales/de.json
