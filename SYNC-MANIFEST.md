@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: b274181fcf0391d8dcc7c46d09f10aaf64bbb409
-- exported at: 2027-01-01T07:29:22Z
+- monorepo ref: e4ffbcafecfff179eea4b48fb3556f89070ac107
+- exported at: 2027-01-01T07:32:02Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -202,7 +202,7 @@ b65ac2fd74687b56d1338b165b54d25a20e1e5aee4d813a6895f99d8cd316d9d  backend/src/se
 d1b1ab19b52c5abdedb6f83d154f8cb3a13daf7b13ae4bf085792fb494030485  backend/src/services/rig_nlu.rs
 44ffdf52a5030836e760b69a96d46d258015e8f363474095e083b62dc6a1b229  backend/src/services/schedule_triage.rs
 8487aaccaa10f807d5b30d3740fd3159972ea5e6d00a95499184a9c410fccfd4  backend/src/services/scope.rs
-f2615b654091a82e698ad59ce34b8b9f09509b059d433014c79a8aef940d0526  backend/src/services/seat_manager.rs
+600a465731fe1f7d9b3702ab2a613cb6d20645b35f5042eb52ec8dd5376f9e1b  backend/src/services/seat_manager.rs
 ea023fdc15d0091fa7bea8106516734ab93cdeca872f3226aba0b570b9fde260  backend/src/services/seat_policy.rs
 4a711e6f92984f089a7155b3b258efaf82128ee8ce0c4934a13f58c21b46af9e  backend/src/services/settings.rs
 e88604c8113924ded4fb52039d194970c1e4f786b9f1eacb8e6874f039ad69b1  backend/src/services/student_import.rs

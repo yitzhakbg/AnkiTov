@@ -1282,10 +1282,35 @@ fn pid_alive(pid: u32) -> bool {
     {
         PathBuf::from(format!("/proc/{pid}")).exists()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
         let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
         rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+    // Windows: no libc::kill and no bwrap seats (the seat runtime is Linux
+    // only), but the module still compiles and the manager is constructed on
+    // desktop hosts — probe liveness with the Win32 process APIs directly so
+    // no extra crate edge is needed.
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn OpenProcess(desired_access: u32, inherit: i32, pid: u32) -> isize;
+            fn GetExitCodeProcess(handle: isize, exit_code: *mut u32) -> i32;
+            fn CloseHandle(handle: isize) -> i32;
+        }
+        const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+        const STILL_ACTIVE: u32 = 259;
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h == 0 {
+                return false;
+            }
+            let mut code: u32 = 0;
+            let ok = GetExitCodeProcess(h, &mut code) != 0;
+            CloseHandle(h);
+            ok && code == STILL_ACTIVE
+        }
     }
 }
 
