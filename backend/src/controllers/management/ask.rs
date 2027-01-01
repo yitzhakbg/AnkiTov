@@ -99,8 +99,23 @@ pub async fn ask(
         _ => unknown_intent(&payload.query),
     };
 
-    // Override summary with the NLU-generated one if available (LLM is more fluent)
-    if !nlu.summary.starts_with("[keyword]") {
+    // Use the NLU-generated summary only when the intent actually matched a
+    // handler. For `unknown` / `decks` (which fall through to
+    // `unknown_intent`), the LLM's "summary" is classification commentary —
+    // e.g. "User asks about the location of their decks; this does not match
+    // any supported analytics intent." — never meant to be shown. The
+    // fallback summary in `unknown_intent` (suggestions + routing) IS the
+    // answer there. (Owner complaint 2027-01-01.)
+    let intent_matched = matches!(
+        nlu.intent.as_str(),
+        "struggling_students"
+            | "missed_practice"
+            | "retention_drop"
+            | "deck_health"
+            | "recent_exceptions"
+            | "count_question"
+    );
+    if intent_matched && !nlu.summary.starts_with("[keyword]") {
         response.summary = nlu.summary;
     }
 
@@ -648,24 +663,38 @@ async fn count_question(
 /// "practice"/"study" to decide navigation — that would misroute almost any
 /// ordinary sentence (e.g. "order pizza for the class party" → Classes screen).
 ///
-/// We *do* navigate to the Decks screen, but only for a narrow, high-precision
-/// signal: the query mentions a deck **and** an action verb (upload / import /
-/// distribute). Deck/upload is an explicit "I want to do X" intent, unlike
-/// "class health" (a question) which must stay a query.
+/// We *do* navigate, but only for narrow, high-precision signals: a deck
+/// **action** (upload / import / distribute), a deck **listing** question
+/// ("where are our decks?", "show my decks"), or a student **roster**
+/// question ("who are our students?"). All three are "point me at the
+/// screen" questions, not data questions — the chatbox routes instead of
+/// pretending to answer. (Added 2027-01-01: the owner's first two real
+/// questions were exactly a deck-location and a roster query.)
 ///
 /// Otherwise we stay put and return a helpful "I'm best at: …" suggestion list
 /// rather than a bare "Sorry, I could not answer that."
 /// (Frontend command chips that navigate do so via `Router.navigate`, not here,
 /// so they are unaffected by this logic.)
 fn unknown_intent(q: &str) -> AskResponse {
-    // Deck/upload action → route to the Decks screen.
-    // The NLU only returns this intent when the query clearly asks to
-    // upload / import / distribute a deck, so navigating is correct.
+    // Navigation routing for common questions that have no analytics intent.
+    // These are "point me at the screen" questions, so we route instead of
+    // guessing at data we don't aggregate here.
     let ql = q.to_lowercase();
+    let listing_words = ["where", "list", "show", "see", "all", "find", "view", "open", "go to", "which"];
+    let deck_listing = ql.contains("deck") && listing_words.iter().any(|w| ql.contains(w));
+    let student_words = ["student", "roster", "learner", "pupil", "enrolled"];
+    let student_listing = student_words.iter().any(|w| ql.contains(w))
+        && (listing_words.iter().any(|w| ql.contains(w)) || ql.contains("who"));
+
     let navigate_to: Option<String> = if ql.contains("deck")
         && (ql.contains("upload") || ql.contains("import") || ql.contains("distribut"))
     {
         Some("decks".into())
+    } else if deck_listing {
+        Some("decks".into())
+    } else if student_listing {
+        // Students live inside their classes; the Classes screen is the roster.
+        Some("classes".into())
     } else {
         None
     };
@@ -675,6 +704,7 @@ fn unknown_intent(q: &str) -> AskResponse {
             "Sure — that lives on the {} screen. I've taken you there.",
             match navigate_to.as_deref() {
                 Some("decks") => "Decks",
+                Some("classes") => "Classes",
                 _ => "",
             }
         )
