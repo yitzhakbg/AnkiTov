@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: 5809cfa33b0fad191aaaf62b89fdc7f34ad1f70b
-- exported at: 2027-01-01T08:22:35Z
+- monorepo ref: e386b535decf02c89475c498ccf63bbb4578c0af
+- exported at: 2027-01-01T08:27:31Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -74,7 +74,7 @@ de7ac55124c2c1c4d92400b96a79876830f87c31703970755331a5fd4295a9c0  backend/src/co
 205a1ef974fe1429dd3e8f44e321077dcbd657c8eaae292ee3eabd31a218ccbe  backend/src/controllers/locale.rs
 3c0f1365117b6a2ae5165abfae08947d8514c1418b11d4ddd789d6120ac0aed7  backend/src/controllers/management/addons.rs
 e6516ee6a1a41212eb6c246b9a7fb4039136f55ab48f28638e17e66c553ecc42  backend/src/controllers/management/anki_ops.rs
-0abc7631bdcb39f755461ba98c04f15f79bf681e043d03848fec63db6bbcafb8  backend/src/controllers/management/ask.rs
+be7f84a2c9818b629322699869fb01701dc0012a61938695fb23f93a48c959c7  backend/src/controllers/management/ask.rs
 96b7c0965b450367472307764a94c9d71856c6001e08e9e080c9eab42613e926  backend/src/controllers/management/capsule_sessions.rs
 31cd73a6e52b5cf6b43c08504e16cc95564d5f01331338d99cc4c04f7e67c1aa  backend/src/controllers/management/classes.rs
 7855e8ba957d4bfd9c8a1dbad793371574969b727c2c58580439f19abd0a85f5  backend/src/controllers/management/classroom.rs

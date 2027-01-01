@@ -86,6 +86,20 @@ pub async fn ask(
     let visible = scope::student_scope(&ctx.db, &user).await?;
 
     // ── Query Execution ────────────────────────────────────────────
+    // Deterministic navigation routing FIRST: "where are our decks?" /
+    // "who are our students?" are point-me-at-the-screen questions, and no
+    // classifier reliably separates them from analytics questions
+    // (qwen4 called "where are our decks?" a deck_health query, 2027-01-01).
+    // A listing phrase plus an analytics word keeps the analytics intent.
+    if let Some((screen, summary)) = listing_route(&payload.query) {
+        return format::json(AskResponse {
+            summary,
+            intent: "unknown".into(),
+            navigate_to: Some(screen.into()),
+            rows: vec![],
+        });
+    }
+
     let mut response = match nlu.intent.as_str() {
         "struggling_students" => struggling_students(&ctx, &q_lower, &visible).await?,
         "missed_practice" => {
@@ -727,6 +741,49 @@ fn unknown_intent(q: &str) -> AskResponse {
         navigate_to,
         rows: vec![],
     }
+}
+
+/// Deterministic navigation for "point me at the screen" listing questions.
+///
+/// Runs BEFORE the NLU intent match: these questions are navigation, not
+/// analytics, and no classifier reliably separates them ("where are our
+/// decks?" was classified `deck_health` by the LLM on 2027-01-01). A question
+/// that ALSO carries an analytics signal (health/retention/trouble) keeps the
+/// analytics intent instead.
+fn listing_route(q: &str) -> Option<(&'static str, String)> {
+    let ql = q.to_lowercase();
+    // Analytics signals win over listing phrases.
+    let analytics = [
+        "trouble", "struggl", "failing", "behind", "health", "doing", "worst",
+        "poor", "flagged", "exception", "problem", "retention", "miss", "practice",
+        "progress", "count", "how many",
+    ];
+    if analytics.iter().any(|w| ql.contains(w)) {
+        return None;
+    }
+    let listing = [
+        "where", "list of", "show me", "show all", "find", "names of", "roster",
+        "who are", "which decks", "all my", "all decks", "our decks",
+    ];
+    if !listing.iter().any(|w| ql.contains(w)) {
+        return None;
+    }
+
+    if ql.contains("deck") {
+        return Some((
+            "decks",
+            "Your decks live on the Decks screen — I've taken you there.".to_string(),
+        ));
+    }
+    let student_words = ["student", "roster", "learner", "pupil", "enrolled", "kids"];
+    if student_words.iter().any(|w| ql.contains(w)) {
+        return Some((
+            "classes",
+            "Your students are listed inside your classes — I've taken you to the Classes screen."
+                .to_string(),
+        ));
+    }
+    None
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────
