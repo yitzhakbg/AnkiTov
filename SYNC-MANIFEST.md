@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: b0a8ce33313a0d4938621980d768f73fc04f1325
-- exported at: 2027-01-01T08:18:06Z
+- monorepo ref: 5809cfa33b0fad191aaaf62b89fdc7f34ad1f70b
+- exported at: 2027-01-01T08:22:35Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -199,7 +199,7 @@ f3d1434fd129e489be4d1290fe1d12b75ff84d862318500f3b80fee985889485  backend/src/se
 5681578ef4c667a266ca179fa0ae8649f626941b142b2633b7d259793d893b79  backend/src/services/oauth_google.rs
 b65ac2fd74687b56d1338b165b54d25a20e1e5aee4d813a6895f99d8cd316d9d  backend/src/services/password_policy.rs
 4e371ad942ed79d36ca6b61dc832d47bbdc4630647b7cfce75f3c11058ee621a  backend/src/services/rate_limit.rs
-d1b1ab19b52c5abdedb6f83d154f8cb3a13daf7b13ae4bf085792fb494030485  backend/src/services/rig_nlu.rs
+bc2255dd1eef6f096ccaa29743850b0ab76ea14c78de0d3fd991496308dc5e2a  backend/src/services/rig_nlu.rs
 44ffdf52a5030836e760b69a96d46d258015e8f363474095e083b62dc6a1b229  backend/src/services/schedule_triage.rs
 8487aaccaa10f807d5b30d3740fd3159972ea5e6d00a95499184a9c410fccfd4  backend/src/services/scope.rs
 600a465731fe1f7d9b3702ab2a613cb6d20645b35f5042eb52ec8dd5376f9e1b  backend/src/services/seat_manager.rs

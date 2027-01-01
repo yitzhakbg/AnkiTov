@@ -65,7 +65,7 @@ math, algebra, geometry, biology, physics, chemistry, vocab, 7th grade, 8th grad
 
 ## Output Format
 Respond with ONLY a single JSON object. No markdown, no explanation, no backticks.
-{"intent":"<intent>","subject":<string|null>,"time_window_days":<number|null>,"summary":"<concise human-readable summary>"}"#;
+{"intent":"<intent>","subject":<string|null>,"time_window_days":<number|null>,"summary":"<one short sentence ADDRESSED TO THE USER, never third person — e.g. \"Let me pull up your struggling students\", NEVER \"User asks about...\" or \"This is a count question...\">"}"#;
 
 /// Append the language contract to the static preamble: the question may be
 /// written in ANY language, and the summary must come back in the caller's
