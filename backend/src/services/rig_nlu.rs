@@ -67,18 +67,36 @@ math, algebra, geometry, biology, physics, chemistry, vocab, 7th grade, 8th grad
 Respond with ONLY a single JSON object. No markdown, no explanation, no backticks.
 {"intent":"<intent>","subject":<string|null>,"time_window_days":<number|null>,"summary":"<concise human-readable summary>"}"#;
 
+/// Append the language contract to the static preamble: the question may be
+/// written in ANY language, and the summary must come back in the caller's
+/// interface locale (owner feedback 2027-01-01: the chatbox only worked in
+/// English).
+fn nlu_preamble(locale: Option<&str>) -> String {
+    let loc = locale
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .unwrap_or("en-US");
+    format!(
+        "{NLU_PREAMBLE}\n\n## Language\nThe user's interface language is \"{loc}\". \
+The question may be written in ANY language (Hebrew, Spanish, Arabic, French, ...) — \
+understand and classify it in whatever language it is written. \
+Write the \"summary\" field in {loc}."
+    )
+}
+
 /// Try LLM-based NLU first, then fall back to keyword matching.
 ///
 /// Provider selection (env `ANKITOV_NLU_PROVIDER`):
 /// - `freetoken` → local FreeToken instance (no API key, no internet)
 /// - `deepseek`  → cloud DeepSeek API (legacy, requires `DEEPSEEK_API_KEY`)
 /// - unset       → try FreeToken first, fall back to DeepSeek, then keyword
-pub async fn parse_query(query: &str) -> NluIntent {
+pub async fn parse_query(query: &str, locale: Option<&str>) -> NluIntent {
     let provider = std::env::var("ANKITOV_NLU_PROVIDER").unwrap_or_default();
+    let preamble = nlu_preamble(locale);
 
     // ── FreeToken path ──────────────────────────────────────────────────
     if provider == "freetoken" {
-        match tokio::time::timeout(std::time::Duration::from_secs(3), try_freetoken_nlu(query))
+        match tokio::time::timeout(std::time::Duration::from_secs(8), try_freetoken_nlu(query, &preamble))
             .await
         {
             Ok(Ok(intent)) => {
@@ -101,7 +119,7 @@ pub async fn parse_query(query: &str) -> NluIntent {
     }
 
     if provider == "deepseek" {
-        match tokio::time::timeout(std::time::Duration::from_secs(5), try_rig_nlu(query)).await {
+        match tokio::time::timeout(std::time::Duration::from_secs(5), try_rig_nlu(query, &preamble)).await {
             Ok(Ok(intent)) => {
                 tracing::info!(
                     intent = %intent.intent,
@@ -133,7 +151,7 @@ pub async fn parse_query(query: &str) -> NluIntent {
 /// Environment variables:
 ///   `ANKITOV_FREETOKEN_BASE_URL` — default `http://localhost:1919/v1`
 ///   `ANKITOV_FREETOKEN_MODEL`    — default `Qwen3.6-35B-A3B`
-async fn try_freetoken_nlu(query: &str) -> Result<NluIntent, String> {
+async fn try_freetoken_nlu(query: &str, preamble: &str) -> Result<NluIntent, String> {
     let base_url = std::env::var("ANKITOV_FREETOKEN_BASE_URL")
         .unwrap_or_else(|_| "http://localhost:1919/v1".into());
     let model =
@@ -144,7 +162,7 @@ async fn try_freetoken_nlu(query: &str) -> Result<NluIntent, String> {
         .client();
 
     let agent = AgentBuilder::new(client.chat(model.as_str()))
-        .preamble(NLU_PREAMBLE)
+        .preamble(preamble)
         .temperature(0.0) // deterministic for intent parsing
         .build();
 
@@ -206,14 +224,14 @@ pub(crate) fn deepseek_client() -> Result<openai::OpenAI, String> {
 }
 
 /// Attempt to parse the query using rig-core + DeepSeek.
-async fn try_rig_nlu(query: &str) -> Result<NluIntent, String> {
+async fn try_rig_nlu(query: &str, preamble: &str) -> Result<NluIntent, String> {
     // Allow overriding the model via env
     let model = std::env::var("ANKITOV_RIG_MODEL").unwrap_or_else(|_| "deepseek-chat".into());
 
     let client = deepseek_client()?;
 
     let agent = AgentBuilder::new(client.chat(model.as_str()))
-        .preamble(NLU_PREAMBLE)
+        .preamble(preamble)
         .temperature(0.0) // deterministic for intent parsing
         .build();
 
@@ -429,6 +447,24 @@ fn keyword_fallback(q: &str) -> NluIntent {
 mod tests {
     use super::*;
 
+    /// The language contract must (a) accept questions in any language and
+    /// (b) pin the summary to the caller's locale; absent locale → en-US.
+    #[test]
+    fn nlu_preamble_language_contract() {
+        let he = nlu_preamble(Some("he"));
+        assert!(he.contains("ANY language"));
+        assert!(he.contains("Hebrew"));
+        assert!(he.contains("summary"));
+        assert!(he.contains("\"he\""));
+        assert!(he.starts_with(NLU_PREAMBLE), "must extend, not replace, the base preamble");
+
+        let default = nlu_preamble(None);
+        assert!(default.contains("\"en-US\""));
+
+        let blank = nlu_preamble(Some("  "));
+        assert!(blank.contains("\"en-US\""));
+    }
+
     /// Live check of the `DEEPSEEK_API_BASE` route, e.g. OpenRouter + the 1214 snapshot.
     /// Point `ANKITOV_TEST_ENV_FILE` at a `backend/.env` written by
     /// `scripts/bootstrap-new-machine.sh` to prove that file drives the call (loaded with
@@ -445,7 +481,7 @@ mod tests {
                 "the .env must enable the DeepSeek/OpenRouter path"
             );
         }
-        let intent = try_rig_nlu("which cards did I fail last week?")
+        let intent = try_rig_nlu("which cards did I fail last week?", &nlu_preamble(None))
             .await
             .expect("live rig NLU call");
         assert!(!intent.intent.is_empty());

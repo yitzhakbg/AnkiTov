@@ -251,9 +251,10 @@ const I18n = (() => {
     const rtlCSS = document.getElementById('rtl-css');
     if (rtlCSS) rtlCSS.disabled = !_isRTL;
 
-    // Sync locale dropdown if present
-    const localeSelect = document.getElementById('locale-select');
-    if (localeSelect) localeSelect.value = _currentLocale;
+    // Sync every locale dropdown (sidebar switcher + settings select)
+    document.querySelectorAll('[data-locale-sync]').forEach(sel => {
+      sel.value = _currentLocale;
+    });
   }
 
   function _refreshDOM() {

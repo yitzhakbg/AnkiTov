@@ -425,6 +425,28 @@ a:hover { text-decoration: underline; }
 }
 
 
+/* ── Sidebar Locale Switcher (always-visible language picker) ── */
+.sidebar-locale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  margin-top: 4px;
+}
+.sidebar-locale select {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 5px 8px;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.sidebar-locale select:hover { border-color: rgba(255,255,255,0.2); }
+.sidebar-locale select:focus { outline: 2px solid var(--color-brand-400); outline-offset: -1px; }
+
 /* ── Sidebar Health Badge ── */
 .sidebar-health {
   display: flex;
@@ -1645,7 +1667,13 @@ body:not([data-class-state]) .no-classes-placeholder { display: none !important;
   font-size: 1.5rem; cursor: pointer; box-shadow: var(--shadow-lg);
   transition: transform var(--transition-fast), box-shadow var(--transition-fast);
   display: flex; align-items: center; justify-content: center;
+  touch-action: none;
 }
+/* Draggable FAB (owner feedback 2027-01-01: the fixed corner button covered
+   page content with no way to move it). JS sets left/top once a saved or
+   dragged position exists; these suppress the hover-grow during a drag. */
+.ai-fab.dragging { transition: none; }
+.ai-fab.dragging:hover { transform: none; }
 .ai-fab:hover { transform: scale(1.05); box-shadow: var(--shadow-xl); }
 .ai-panel {
   position: fixed; bottom: 96px; right: 24px; z-index: calc(var(--z-fab) - 1);
@@ -2055,6 +2083,13 @@ body:not([data-class-state]) .no-classes-placeholder { display: none !important;
         <button class="nav-item" data-page="tracks-profiles" onclick="Router.navigate('tracks-profiles')" data-i18n="sidebar.tracksProfiles">🏷️ Tracks & Profiles</button>
         <button class="nav-item" data-page="teachers" id="nav-teachers" onclick="Router.navigate('teachers')" data-i18n="sidebar.teachers" style="display:none">🧑‍🏫 Teachers</button>
         <button class="nav-item" data-page="sync-dashboard" onclick="Router.navigate('sync-dashboard')" data-i18n="sidebar.sync">🔄 Sync</button>
+        <!-- Always-visible interface-language switcher (owner feedback 2027-01-01:
+             the language picker was buried in Settings → Language, so after picking
+             a language there was no visible way back or to pick another one). -->
+        <div class="sidebar-locale" id="sidebar-locale">
+          <span class="nav-icon" aria-hidden="true">🌐</span>
+          <select id="locale-switcher" data-locale-sync aria-label="Interface language"></select>
+        </div>
         <div class="sidebar-health" id="sidebar-health" title="System health status">
           <span class="health-dot" id="health-dot"></span>
           <span class="health-text" id="health-text">Checking…</span>
@@ -2224,7 +2259,7 @@ body:not([data-class-state]) .no-classes-placeholder { display: none !important;
           <div class="card" style="padding:var(--space-5)">
             <h3 style="margin:0 0 var(--space-2);font-size:var(--text-lg)" data-i18n="settings.language.title">🌐 Language</h3>
             <p style="margin:0 0 var(--space-3);color:var(--text-secondary);font-size:var(--text-sm)" data-i18n="settings.language.desc">Applies to this browser immediately and becomes the school default for new devices.</p>
-            <select id="settings-locale-select" class="form-select" style="width:100%;margin-bottom:var(--space-3)" aria-label="School language">
+            <select id="settings-locale-select" data-locale-sync class="form-select" style="width:100%;margin-bottom:var(--space-3)" aria-label="School language">
               <option value="en-US">🇺🇸 English (US)</option>
               <option value="ar">🇸🇦 العربية</option>
               <option value="he">🇮🇱 עברית</option>
@@ -2798,6 +2833,7 @@ body:not([data-class-state]) .no-classes-placeholder { display: none !important;
 
   // Initialize AI widget (Phase 5)
   AIWidget.init();
+  LocaleSwitch.init();
 
   // Initialize System Health badge (Phase 6)
   SystemHealth.check();
@@ -6152,16 +6188,100 @@ const Dashboard = {
    ═══════════════════════════════════════════════════════ */
 
 const AIWidget = {
+  FAB_POS_KEY: 'ankitov-ai-fab-pos',
   init() {
-    document.getElementById('ai-fab').addEventListener('click', () => this.toggle());
+    const fab = document.getElementById('ai-fab');
+    this._applyFabPosition();
+    this._wireFabDrag(fab);
     document.getElementById('ai-close').addEventListener('click', () => this.close());
     document.getElementById('ai-send').addEventListener('click', () => this.send());
     document.getElementById('ai-input').addEventListener('keydown', e => { if (e.key === 'Enter') this.send(); });
     document.querySelectorAll('.ai-chip').forEach(c => c.addEventListener('click', () => {
       document.getElementById('ai-input').value = c.dataset.q; this.send();
     }));
+    window.addEventListener('resize', () => this._positionPanel());
   },
-  toggle() { document.getElementById('ai-panel').classList.toggle('open'); },
+  /* Restore a saved (or RTL-mirrored) FAB position. The fixed bottom-right
+     corner covered page content with no way out; dragging persists left/top. */
+  _applyFabPosition() {
+    const fab = document.getElementById('ai-fab');
+    let pos = null;
+    try { pos = JSON.parse(localStorage.getItem(this.FAB_POS_KEY) || 'null'); } catch (_e) {}
+    if (pos && typeof pos.left === 'number' && typeof pos.top === 'number') {
+      fab.style.left = pos.left + 'px';
+      fab.style.top = pos.top + 'px';
+      fab.style.right = 'auto';
+      fab.style.bottom = 'auto';
+    } else if (typeof I18n !== 'undefined' && I18n.isRTL && I18n.isRTL()) {
+      fab.style.right = 'auto';
+      fab.style.left = '24px';
+    }
+  },
+  _wireFabDrag(fab) {
+    let startX = 0, startY = 0, origLeft = 0, origTop = 0, dragging = false, moved = false;
+    fab.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const rect = fab.getBoundingClientRect();
+      startX = e.clientX; startY = e.clientY;
+      origLeft = rect.left; origTop = rect.top;
+      dragging = true; moved = false;
+      try { fab.setPointerCapture(e.pointerId); } catch (_e) {}
+    });
+    fab.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX, dy = e.clientY - startY;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 6) return; // click threshold
+      moved = true;
+      fab.classList.add('dragging');
+      const w = fab.offsetWidth, h = fab.offsetHeight;
+      const left = Math.min(Math.max(4, origLeft + dx), window.innerWidth - w - 4);
+      const top = Math.min(Math.max(4, origTop + dy), window.innerHeight - h - 4);
+      fab.style.left = left + 'px';
+      fab.style.top = top + 'px';
+      fab.style.right = 'auto';
+      fab.style.bottom = 'auto';
+    });
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      fab.classList.remove('dragging');
+      if (moved) {
+        const rect = fab.getBoundingClientRect();
+        try { localStorage.setItem(this.FAB_POS_KEY, JSON.stringify({ left: rect.left, top: rect.top })); } catch (_e) {}
+        this._positionPanel();
+        // Swallow the click that follows a drag so it does not toggle the panel
+        const suppress = (ev) => {
+          ev.stopPropagation(); ev.preventDefault();
+          fab.removeEventListener('click', suppress, true);
+        };
+        fab.addEventListener('click', suppress, true);
+      }
+    };
+    fab.addEventListener('pointerup', end);
+    fab.addEventListener('pointercancel', end);
+  },
+  /* Anchor the panel near the FAB (wherever it is), clamped to the viewport. */
+  _positionPanel() {
+    const panel = document.getElementById('ai-panel');
+    const fab = document.getElementById('ai-fab');
+    if (!panel.classList.contains('open')) return;
+    const fr = fab.getBoundingClientRect();
+    const pw = panel.offsetWidth || 380, ph = panel.offsetHeight || 520;
+    let left = fr.left + fr.width / 2 - pw / 2;
+    left = Math.min(Math.max(8, left), window.innerWidth - pw - 8);
+    let top = fr.top - ph - 12;
+    if (top < 8) top = Math.min(fr.bottom + 12, window.innerHeight - ph - 8);
+    panel.style.left = left + 'px';
+    panel.style.top = top + 'px';
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+  },
+  toggle() {
+    const panel = document.getElementById('ai-panel');
+    const open = !panel.classList.contains('open');
+    panel.classList.toggle('open', open);
+    if (open) this._positionPanel();
+  },
   close() { document.getElementById('ai-panel').classList.remove('open'); },
   async send() {
     const input = document.getElementById('ai-input');
@@ -6172,7 +6292,11 @@ const AIWidget = {
     const typing = document.createElement('div'); typing.className = 'ai-msg ai-msg--bot'; typing.textContent = '…'; msgs.appendChild(typing);
     msgs.scrollTop = msgs.scrollHeight;
     try {
-      const resp = await API.post('/ask', { query: q, context: { screen: Router.currentPage } });
+      const resp = await API.post('/ask', {
+        query: q,
+        locale: (window.I18n && I18n.getLocale) ? I18n.getLocale() : 'en-US',
+        context: { screen: Router.currentPage }
+      });
       typing.remove();
       let reply = resp.summary || t('ai.couldNotAnswer');
       if (resp.navigate_to) Router.navigate(resp.navigate_to);
@@ -6185,6 +6309,35 @@ const AIWidget = {
       msgs.innerHTML += '<div class="ai-msg ai-msg--bot">' + t('ai.unreachable') + '</div>';
     }
     msgs.scrollTop = msgs.scrollHeight;
+  }
+};
+
+/* ── Locale Switcher (sidebar, always visible) ──
+   Owner feedback 2027-01-01: the only language picker lived in Settings →
+   Language, so after switching there was no visible way back. This mirrors
+   the settings select and persists the choice as the school default. */
+const LocaleSwitch = {
+  init() {
+    const sel = document.getElementById('locale-switcher');
+    if (!sel || typeof I18n === 'undefined') return;
+    const locales = I18n.getSupportedLocales();
+    sel.innerHTML = locales.map(l =>
+      `<option value="${l.code}">${l.nativeName}</option>`).join('');
+    sel.value = I18n.getLocale();
+    sel.addEventListener('change', async () => {
+      const locale = sel.value;
+      await I18n.setLocale(locale);
+      const settingsSel = document.getElementById('settings-locale-select');
+      if (settingsSel) settingsSel.value = locale;
+      try {
+        await fetch('/api/v1/management/settings', {
+          method: 'PUT',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, Session.authHeaders()),
+          body: JSON.stringify({ locale })
+        });
+      } catch (_e) { /* browser-side switch already applied */ }
+    });
+    I18n.onChange(() => { sel.value = I18n.getLocale(); });
   }
 };
 

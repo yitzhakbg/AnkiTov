@@ -77,7 +77,7 @@ pub async fn ask(
     tracing::info!("Rig chatbox query: {}", payload.query);
 
     // ── Intent Detection (Rig NLU → Keyword Fallback) ──────────────
-    let nlu = rig_nlu::parse_query(&payload.query).await;
+    let nlu = rig_nlu::parse_query(&payload.query, payload.locale.as_deref()).await;
     let q_lower = payload.query.to_lowercase();
 
     // Ownership scope, computed once and applied to every read below. For an

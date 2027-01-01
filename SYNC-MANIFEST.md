@@ -1,7 +1,7 @@
 # SYNC-MANIFEST
 
-- monorepo ref: d904534dc023573c1b47f372cc18df23a81fffc1
-- exported at: 2027-01-01T07:00:02Z
+- monorepo ref: 7ca8b29aa945e6e0236f38f3254fb5048bc2492d
+- exported at: 2027-01-01T07:02:39Z
 - export tool: scripts/oss/export-ankitov-core.sh
 - boundary spec: specs/oss/2026-09-03-ankitov-core-boundary-map.md
 
@@ -39,8 +39,8 @@ fbd9edb195748d51db013f4670c2a8802a937c3998ae0387f6c1babdd0173e39  backend/i18n/h
 fcd43568beb2e778e2cd7a90916b03029571be35f581b61c66c17b8195a9c540  backend/resources/continue/continue.js
 26a60036d4a993a570c6948e56dfd62a74d5d02565589e75db3452f3f6ce79de  backend/resources/dashboard/anki-logo.svg
 32beabfc03ba285fa2369affd17f8947cfb13ec325aea3a20cdeffbaf4fb43d3  backend/resources/dashboard/first-login.html
-97b892dd36414aa861b9f45b32cb94cb60ea13c92498b6863d9293415560ee52  backend/resources/dashboard/i18n.js
-c405a62c9d07172c149d1ee8e8e8c7df19e0517798a68929ab34187a65f6e113  backend/resources/dashboard/imp-console.html
+29d5c1f10fbf06e8ec4c716326f6536c3197b2ae61405c9a5006e0dc594ad115  backend/resources/dashboard/i18n.js
+eb863c9c03a676f95afee61382df308c11412ea762bee18770b3a3ae3879c347  backend/resources/dashboard/imp-console.html
 bdc4dafe6dec21847995d145f75c41173b540c9f2d9ce0491fd38843870ebcd6  backend/resources/dashboard/index.html
 2a09335d9c7566769bee9e401efa5f07b09f799dcbf906916ed4e23e59f81bb8  backend/resources/dashboard/locales/ar.json
 3047977d060e41bc9bd072c2b44d39230fd4f07561c0566ee42b0394f54f0b27  backend/resources/dashboard/locales/de.json
@@ -74,7 +74,7 @@ de7ac55124c2c1c4d92400b96a79876830f87c31703970755331a5fd4295a9c0  backend/src/co
 205a1ef974fe1429dd3e8f44e321077dcbd657c8eaae292ee3eabd31a218ccbe  backend/src/controllers/locale.rs
 3c0f1365117b6a2ae5165abfae08947d8514c1418b11d4ddd789d6120ac0aed7  backend/src/controllers/management/addons.rs
 e6516ee6a1a41212eb6c246b9a7fb4039136f55ab48f28638e17e66c553ecc42  backend/src/controllers/management/anki_ops.rs
-6b5f78725468613c763a1f75b8e0edfd232dd81e600bc2aaf218bbb590ede657  backend/src/controllers/management/ask.rs
+7c326f8213a3df072f2757315729117e31b0d6b672bf5a0472d00497d39e64a6  backend/src/controllers/management/ask.rs
 96b7c0965b450367472307764a94c9d71856c6001e08e9e080c9eab42613e926  backend/src/controllers/management/capsule_sessions.rs
 31cd73a6e52b5cf6b43c08504e16cc95564d5f01331338d99cc4c04f7e67c1aa  backend/src/controllers/management/classes.rs
 7855e8ba957d4bfd9c8a1dbad793371574969b727c2c58580439f19abd0a85f5  backend/src/controllers/management/classroom.rs
@@ -170,7 +170,7 @@ e75948125a2643326bfaebc34eaddb1f96141d9296888382ed76f34063d435a9  backend/src/mo
 159d9f54ec76aea6d8c0af2914200a52a120e2b8b46319e062bc5803a6eb0a18  backend/src/models/entities/track_profile_track.rs
 b06ae71b1d78e7962799543d0493fcb5a6dacd10c06d62b88000e33ba1ca5257  backend/src/models/entities/user.rs
 b9a00488cd7ef7ad8bceac25a6117fd0033753b27cfeb007e87ca607438563e1  backend/src/models/entities/web_review_log.rs
-e5e8e915a715309e46baf8e482849179d3a19f01f65daf21dccc5411b40088a6  backend/src/models/management.rs
+5494b08d5b12b05247bfcd22c8d182ca74d79b754f35a2097b696796db3f6ea9  backend/src/models/management.rs
 3f3e725132c80e04a66a9721fc08e0219d37167c94ce0636132eb279bee186f1  backend/src/models/mod.rs
 b463fdad0a1ebda9d36216c4fe66fe865884572f64def4cba5807daf3d7b0bdf  backend/src/models/retention.rs
 f42b268ba0d5ad7a63c5a39732c9560e437b927bc432ef030411e24d28279a82  backend/src/openapi.rs
@@ -199,7 +199,7 @@ f3d1434fd129e489be4d1290fe1d12b75ff84d862318500f3b80fee985889485  backend/src/se
 5681578ef4c667a266ca179fa0ae8649f626941b142b2633b7d259793d893b79  backend/src/services/oauth_google.rs
 b65ac2fd74687b56d1338b165b54d25a20e1e5aee4d813a6895f99d8cd316d9d  backend/src/services/password_policy.rs
 4e371ad942ed79d36ca6b61dc832d47bbdc4630647b7cfce75f3c11058ee621a  backend/src/services/rate_limit.rs
-b58eca4671552e1cb98da0e4363340f32f12d6b903268cd21b7413ce4c041960  backend/src/services/rig_nlu.rs
+d1b1ab19b52c5abdedb6f83d154f8cb3a13daf7b13ae4bf085792fb494030485  backend/src/services/rig_nlu.rs
 44ffdf52a5030836e760b69a96d46d258015e8f363474095e083b62dc6a1b229  backend/src/services/schedule_triage.rs
 8487aaccaa10f807d5b30d3740fd3159972ea5e6d00a95499184a9c410fccfd4  backend/src/services/scope.rs
 f2615b654091a82e698ad59ce34b8b9f09509b059d433014c79a8aef940d0526  backend/src/services/seat_manager.rs

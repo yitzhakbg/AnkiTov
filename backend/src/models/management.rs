@@ -601,6 +601,11 @@ fn default_n_value() -> i32 {
 pub struct AskQuery {
     /// Free-form natural language question about student performance, decks, etc.
     pub query: String,
+    /// Interface locale of the caller (e.g. "he", "fr"). The NLU understands the
+    /// question in any language and writes its summary in this locale. Optional —
+    /// absent means "en-US".
+    #[serde(default)]
+    pub locale: Option<String>,
 }
 
 /// Structured result from a natural language query.
