@@ -414,7 +414,7 @@
   "help.title": "❓ מרכז עזרה",
   "help.searchPlaceholder": "חפש מאמרי עזרה…",
   "help.learnMore": "מידע נוסף ←",
-  "help.seeWalkthrough": "🎬 צפה בסיור ההדרכה שוב",
+  "help.seeWalkthrough": "🧭 סיור מודרך בתוך המסך",
   "help.askAssistant": "💬 שאל את עוזר ה-AI",
   "help.welcomeTitle": "ברוך הבא לעזרת AnkiTov",
   "help.welcomeDesc": "בחר מאמר מן הרשימה או חפש למעלה כדי למצוא תשובות על שימוש בקנסול הניהול.",
@@ -456,9 +456,9 @@
   "studySession.noClasses": "אין כיתות — צור אחת בהגדרות → כיתות",
   "dashboard.fromLastWeek": "מהשבוע שעבר",
   "dashboard.noChange": "ללא שינוי",
-  "sidebar.home": "🏠 בית",
+  "sidebar.home": "בית",
   "sidebar.homeShort": "בית",
-  "sidebar.setup": "⚙️ הגדרות",
+  "sidebar.setup": "הגדרה",
   "commandbar.placeholder": "מה תרצה לעשות?  (⌘K)",
   "commandbar.quickActions": "פעולות מהירות",
   "commandbar.chip.struggling": "🚩 מי מתקשה?",
@@ -640,5 +640,6 @@
   "auth.first_run_hint": "ל-AnkiTov אין סיסמת ברירת מחדל. בהפעלה הראשונה נפתח אשף התקנה שיוצר את חשבון המנהל.\nשכחת את פרטי המנהל? הפעלת AnkiTov מחדש עם ANKITOV_ADMIN_EMAILS=your-email@example.com משחזרת גישת מנהל.",
   "auth.setup_link": "הקמת חשבון מנהל",
   "auth.first_run_title": "הפעלה ראשונה — צור את חשבון המנהל",
-  "auth.student_notice": "תלמידים מתרגלים דרך קישור המושב שחילק המורה — הקונסולה הזו מיועדת לצוות."
+  "auth.student_notice": "תלמידים מתרגלים דרך קישור המושב שחילק המורה — הקונסולה הזו מיועדת לצוות.",
+  "help.watchVideo": "🎬 צפו בסרטון ההיכרות (דקותיים)"
 }

@@ -2070,9 +2070,17 @@ body:not([data-class-state]) .no-classes-placeholder { display: none !important;
       <!-- Divider -->
       <hr class="sidebar-divider">
 
+      <!-- Always-visible interface-language switcher (owner feedback 2027-01-01:
+           was inside the collapsed Setup drawer; moved above it so switching
+           (or switching back) never requires opening Setup first). -->
+      <div class="sidebar-locale" id="sidebar-locale">
+        <span class="nav-icon" aria-hidden="true">🌐</span>
+        <select id="locale-switcher" data-locale-sync aria-label="Interface language"></select>
+      </div>
+
       <!-- Setup (collapsed by default, contains everything else) -->
       <div class="sidebar-section-label sidebar-system-toggle" id="setup-toggle">
-        <span class="nav-icon">⚙️</span> <span data-i18n="sidebar.setup">Setup</span> <span class="toggle-arrow">▾</span>
+        <span class="nav-icon">⚙️</span> <span data-i18n="sidebar.section.setup">Setup</span> <span class="toggle-arrow">▾</span>
       </div>
       <div class="sidebar-system-items" id="setup-items">
         <button class="nav-item" data-page="classes" onclick="Router.navigate('classes')" data-i18n="sidebar.classes">📚 Classes</button>
@@ -2083,13 +2091,6 @@ body:not([data-class-state]) .no-classes-placeholder { display: none !important;
         <button class="nav-item" data-page="tracks-profiles" onclick="Router.navigate('tracks-profiles')" data-i18n="sidebar.tracksProfiles">🏷️ Tracks & Profiles</button>
         <button class="nav-item" data-page="teachers" id="nav-teachers" onclick="Router.navigate('teachers')" data-i18n="sidebar.teachers" style="display:none">🧑‍🏫 Teachers</button>
         <button class="nav-item" data-page="sync-dashboard" onclick="Router.navigate('sync-dashboard')" data-i18n="sidebar.sync">🔄 Sync</button>
-        <!-- Always-visible interface-language switcher (owner feedback 2027-01-01:
-             the language picker was buried in Settings → Language, so after picking
-             a language there was no visible way back or to pick another one). -->
-        <div class="sidebar-locale" id="sidebar-locale">
-          <span class="nav-icon" aria-hidden="true">🌐</span>
-          <select id="locale-switcher" data-locale-sync aria-label="Interface language"></select>
-        </div>
         <div class="sidebar-health" id="sidebar-health" title="System health status">
           <span class="health-dot" id="health-dot"></span>
           <span class="health-text" id="health-text">Checking…</span>
@@ -6193,6 +6194,7 @@ const AIWidget = {
     const fab = document.getElementById('ai-fab');
     this._applyFabPosition();
     this._wireFabDrag(fab);
+    fab.addEventListener('click', () => this.toggle());
     document.getElementById('ai-close').addEventListener('click', () => this.close());
     document.getElementById('ai-send').addEventListener('click', () => this.send());
     document.getElementById('ai-input').addEventListener('keydown', e => { if (e.key === 'Enter') this.send(); });
@@ -7218,6 +7220,13 @@ const HelpCenter = {
         }
       });
     }
+    // "Watch the overview video" button (real video, not the tooltip tour)
+    const vid = document.getElementById('help-watch-video');
+    if (vid) {
+      vid.addEventListener('click', () => {
+        window.open('https://www.youtube.com/watch?v=fmccbBQBQ6s', '_blank', 'noopener');
+      });
+    }
     // "See Walkthrough Again" button
     const wt = document.getElementById('help-see-walkthrough');
     if (wt) {
@@ -7743,6 +7752,9 @@ document.addEventListener('click', (event) => {
       </div>
       <div id="help-article-list"></div>
       <hr class="help-center-divider">
+      <div class="help-center-action" id="help-watch-video" data-i18n="help.watchVideo">
+        🎬 Watch the 2-minute overview video
+      </div>
       <div class="help-center-action" id="help-see-walkthrough" data-i18n="help.seeWalkthrough">
         🎬 See the Walkthrough Again
       </div>

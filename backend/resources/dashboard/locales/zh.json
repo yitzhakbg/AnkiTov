@@ -17,7 +17,7 @@
   "sidebar.sync": "同步",
   "sidebar.settings": "设置",
   "sidebar.section.classroom": "教室",
-  "sidebar.section.setup": "设置",
+  "sidebar.section.setup": "配置",
   "sidebar.section.system": "系统",
   "settings.title": "设置",
   "settings.subtitle": "学校配置、外观、语言、同步和您的账户。",
@@ -414,7 +414,7 @@
   "help.title": "❓ 帮助中心",
   "help.searchPlaceholder": "搜索帮助文章…",
   "help.learnMore": "了解更多 →",
-  "help.seeWalkthrough": "🎬 再次观看引导教程",
+  "help.seeWalkthrough": "🧭 交互式产品导览",
   "help.askAssistant": "💬 询问 AI 助手",
   "help.welcomeTitle": "欢迎使用 AnkiTov 帮助",
   "help.welcomeDesc": "从列表中选择一篇文章，或在上方搜索，以查找有关使用管理控制台的答案。",
@@ -456,9 +456,9 @@
   "studySession.noClasses": "没有班级 — 在设置 → 班级中创建一个",
   "dashboard.fromLastWeek": "较上周",
   "dashboard.noChange": "无变化",
-  "sidebar.home": "🏠 首页",
+  "sidebar.home": "首页",
   "sidebar.homeShort": "首页",
-  "sidebar.setup": "⚙️ 设置",
+  "sidebar.setup": "️ 设置",
   "commandbar.placeholder": "您想做什么？  (⌘K)",
   "commandbar.quickActions": "快速操作",
   "commandbar.chip.struggling": "🚩 谁遇到了困难？",
@@ -631,5 +631,6 @@
   "auth.first_run_hint": "AnkiTov 没有默认密码。首次启动时会打开设置向导，创建管理员账号。\n忘记了管理员凭据？请使用 ANKITOV_ADMIN_EMAILS=your-email@example.com 重新启动 AnkiTov，即可恢复管理员权限。",
   "auth.setup_link": "设置管理员账号",
   "auth.first_run_title": "首次运行 — 创建管理员账户",
-  "auth.student_notice": "学生通过老师分享的座位链接进行练习——此控制台供工作人员使用。"
+  "auth.student_notice": "学生通过老师分享的座位链接进行练习——此控制台供工作人员使用。",
+  "help.watchVideo": "🎬 观看 2 分钟介绍视频"
 }

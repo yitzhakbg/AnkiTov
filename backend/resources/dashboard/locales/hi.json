@@ -414,7 +414,7 @@
   "help.title": "❓ सहायता केंद्र",
   "help.searchPlaceholder": "सहायता में खोजें…",
   "help.learnMore": "और जानें →",
-  "help.seeWalkthrough": "ट्यूटोरियल देखें →",
+  "help.seeWalkthrough": "🧭 इंटरैक्टिव प्रोडक्ट टूर",
   "help.askAssistant": "💬 AI सहायक से पूछें",
   "help.welcomeTitle": "AnkiTov सहायता में आपका स्वागत है",
   "help.welcomeDesc": "उत्तर खोजें और AnkiTov का उपयोग करना सीखें।",
@@ -631,5 +631,6 @@
   "auth.first_run_hint": "AnkiTov का कोई डिफ़ॉल्ट पासवर्ड नहीं है। पहले लॉन्च पर एक सेटअप विज़ार्ड आपका एडमिन खाता बनाता है।\nएडमिन क्रेडेंशियल भूल गए? ANKITOV_ADMIN_EMAILS=your-email@example.com के साथ AnkiTov फिर से चलाएँ ताकि एडमिन एक्सेस वापस मिले।",
   "auth.setup_link": "एडमिन खाता सेट अप करें",
   "auth.first_run_title": "पहला रन — एडमिन खाता बनाएें",
-  "auth.student_notice": "छात्र शिक्षक द्वारा साझा की गई सीट लिंक से अभ्यास करते हैं — यह कंसोल स्टाफ़ के लिए है।"
+  "auth.student_notice": "छात्र शिक्षक द्वारा साझा की गई सीट लिंक से अभ्यास करते हैं — यह कंसोल स्टाफ़ के लिए है।",
+  "help.watchVideo": "🎬 2 मिनट का परिचय वीडियो देखें"
 }

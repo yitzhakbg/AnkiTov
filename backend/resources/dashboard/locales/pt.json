@@ -414,7 +414,7 @@
   "help.title": "❓ Central de Ajuda",
   "help.searchPlaceholder": "Buscar na ajuda…",
   "help.learnMore": "Saiba mais →",
-  "help.seeWalkthrough": "Ver tutorial →",
+  "help.seeWalkthrough": "🧭 Tour interativo do produto",
   "help.askAssistant": "💬 Perguntar ao Assistente IA",
   "help.welcomeTitle": "Bem-vindo à Ajuda do AnkiTov",
   "help.welcomeDesc": "Encontre respostas e aprenda a usar o AnkiTov.",
@@ -631,5 +631,6 @@
   "auth.first_run_hint": "O AnkiTov não tem senha padrão. Na primeira execução, um assistente de configuração cria a sua conta de administrador.\nEsqueceu as credenciais? Reinicie o AnkiTov com ANKITOV_ADMIN_EMAILS=o-seu-email@exemplo.com para recuperar o acesso de administrador.",
   "auth.setup_link": "Configurar conta de administrador",
   "auth.first_run_title": "Primeira execução — crie sua conta de administrador",
-  "auth.student_notice": "Os alunos praticam pelo link de assento compartilhado pelo professor — este console é para a equipe."
+  "auth.student_notice": "Os alunos praticam pelo link de assento compartilhado pelo professor — este console é para a equipe.",
+  "help.watchVideo": "🎬 Ver o vídeo de introdução (2 min)"
 }

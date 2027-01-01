@@ -414,7 +414,7 @@
   "help.title": "❓ Help Center",
   "help.searchPlaceholder": "Search help articles…",
   "help.learnMore": "Learn more →",
-  "help.seeWalkthrough": "🎬 See the Walkthrough Again",
+  "help.seeWalkthrough": "🧭 Take the interactive product tour",
   "help.askAssistant": "💬 Ask AI Assistant",
   "help.welcomeTitle": "Welcome to AnkiTov Help",
   "help.welcomeDesc": "Select an article from the list or search above to find answers about using the Management Console.",
@@ -640,5 +640,6 @@
   "auth.first_run_hint": "AnkiTov has no default password. On first launch, a setup wizard creates your admin account.\nForgot your admin credentials? Restart AnkiTov with ANKITOV_ADMIN_EMAILS=your-email@example.com to recover admin access.",
   "auth.setup_link": "Set up your admin account",
   "auth.first_run_title": "First run — create your admin account",
-  "auth.student_notice": "Students practice through the seat link your teacher shared — this console is for staff."
+  "auth.student_notice": "Students practice through the seat link your teacher shared — this console is for staff.",
+  "help.watchVideo": "🎬 Watch the 2-minute overview video"
 }

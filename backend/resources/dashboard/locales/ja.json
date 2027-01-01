@@ -17,7 +17,7 @@
   "sidebar.sync": "同期",
   "sidebar.settings": "設定",
   "sidebar.section.classroom": "教室",
-  "sidebar.section.setup": "設定",
+  "sidebar.section.setup": "セットアップ",
   "sidebar.section.system": "システム",
   "settings.title": "設定",
   "settings.subtitle": "学校の設定、外観、言語、同期、アカウント。",
@@ -414,7 +414,7 @@
   "help.title": "❓ ヘルプセンター",
   "help.searchPlaceholder": "ヘルプ記事を検索…",
   "help.learnMore": "もっと詳しく →",
-  "help.seeWalkthrough": "🎬 チュートリアルをもう一度見る",
+  "help.seeWalkthrough": "🧭 対話式プロダクトツアー",
   "help.askAssistant": "💬 AIアシスタントに質問する",
   "help.welcomeTitle": "AnkiTov ヘルプへようこそ",
   "help.welcomeDesc": "リストから記事を選択するか、上記を検索して、管理コンソールの使い方に関する回答を見つけてください。",
@@ -456,9 +456,9 @@
   "studySession.noClasses": "クラスがありません — 設定 → クラスで作成してください",
   "dashboard.fromLastWeek": "先週から",
   "dashboard.noChange": "変更なし",
-  "sidebar.home": "🏠 ホーム",
+  "sidebar.home": "ホーム",
   "sidebar.homeShort": "ホーム",
-  "sidebar.setup": "⚙️ 設定",
+  "sidebar.setup": "️ 設定",
   "commandbar.placeholder": "何をしますか？  (⌘K)",
   "commandbar.quickActions": "クイックアクション",
   "commandbar.chip.struggling": "🚩 誰が苦戦していますか？",
@@ -631,5 +631,6 @@
   "auth.first_run_hint": "AnkiTov にはデフォルトのパスワードはありません。初回起動時にセットアップウィザードが管理者アカウントを作成します。\n管理者の資格情報を忘れた場合は、ANKITOV_ADMIN_EMAILS=your-email@example.com を付けて AnkiTov を再起動すると管理者アクセスを回復できます。",
   "auth.setup_link": "管理者アカウントをセットアップ",
   "auth.first_run_title": "初回起動 — 管理者アカウントを作成",
-  "auth.student_notice": "生徒は教師が共有したシートリンクで練習します — このコンソールはスタッフ向けです。"
+  "auth.student_notice": "生徒は教師が共有したシートリンクで練習します — このコンソールはスタッフ向けです。",
+  "help.watchVideo": "🎬 2分の概要動画を見る"
 }

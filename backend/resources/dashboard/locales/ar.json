@@ -414,7 +414,7 @@
   "help.title": "❓ مركز المساعدة",
   "help.searchPlaceholder": "ابحث في مقالات المساعدة…",
   "help.learnMore": "معرفة المزيد ←",
-  "help.seeWalkthrough": "🎬 شاهد الجولة التعريفية مرة أخرى",
+  "help.seeWalkthrough": "🧭 جولة إرشادية تفاعلية",
   "help.askAssistant": "💬 اسأل مساعد الذكاء الاصطناعي",
   "help.welcomeTitle": "مرحبًا بك في مساعدة AnkiTov",
   "help.welcomeDesc": "اختر مقالة من القائمة أو ابحث أعلاه للعثور على إجابات حول استخدام لوحة الإدارة.",
@@ -456,9 +456,9 @@
   "studySession.noClasses": "لا توجد فصول — أنشئ واحدًا في الإعدادات → الفصول",
   "dashboard.fromLastWeek": "منذ الأسبوع الماضي",
   "dashboard.noChange": "لا تغيير",
-  "sidebar.home": "🏠 الرئيسية",
+  "sidebar.home": "الرئيسية",
   "sidebar.homeShort": "الرئيسية",
-  "sidebar.setup": "⚙️ الإعدادات",
+  "sidebar.setup": "الإعداد",
   "commandbar.placeholder": "ماذا تريد أن تفعل؟  (⌘K)",
   "commandbar.quickActions": "إجراءات سريعة",
   "commandbar.chip.struggling": "🚩 من المتعثرون؟",
@@ -640,5 +640,6 @@
   "auth.first_run_hint": "لا توجد كلمة مرور افتراضية في AnkiTov. عند أول تشغيل يفتح معالج الإعداد ليُنشئ حساب المدير.\nهل نسيت بيانات المدير؟ أعد تشغيل AnkiTov مع ANKITOV_ADMIN_EMAILS=your-email@example.com لاستعادة صلاحية المدير.",
   "auth.setup_link": "إعداد حساب المدير",
   "auth.first_run_title": "التشغيل الأول — أنشئ حساب المسؤول",
-  "auth.student_notice": "يتدرّب الطلاب عبر رابط المقعد الذي شاركه المعلّم — هذه وحدة التحكم للموظفين."
+  "auth.student_notice": "يتدرّب الطلاب عبر رابط المقعد الذي شاركه المعلّم — هذه وحدة التحكم للموظفين.",
+  "help.watchVideo": "🎬 شاهد الفيديو التعريفي (دقيقتان)"
 }

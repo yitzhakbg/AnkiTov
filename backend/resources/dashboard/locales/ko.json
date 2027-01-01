@@ -17,7 +17,7 @@
   "sidebar.sync": "동기화",
   "sidebar.settings": "설정",
   "sidebar.section.classroom": "교실",
-  "sidebar.section.setup": "설정",
+  "sidebar.section.setup": "구성",
   "sidebar.section.system": "시스템",
   "settings.title": "설정",
   "settings.subtitle": "학교 구성, 화면 모드, 언어, 동기화 및 계정.",
@@ -414,7 +414,7 @@
   "help.title": "❓ 도움말 센터",
   "help.searchPlaceholder": "도움말 문서 검색…",
   "help.learnMore": "자세히 알아보기 →",
-  "help.seeWalkthrough": "🎬 둘러보기 다시 보기",
+  "help.seeWalkthrough": "🧭 대화형 제품 투어",
   "help.askAssistant": "💬 AI 어시스턴트에게 물어보기",
   "help.welcomeTitle": "AnkiTov 도움말에 오신 것을 환영합니다",
   "help.welcomeDesc": "목록에서 문서를 선택하거나 위에서 검색하여 관리 콘솔 사용에 대한 답변을 찾으세요.",
@@ -456,9 +456,9 @@
   "studySession.noClasses": "수업이 없습니다 — 설정 → 수업에서 생성하세요",
   "dashboard.fromLastWeek": "지난주 대비",
   "dashboard.noChange": "변화 없음",
-  "sidebar.home": "🏠 홈",
+  "sidebar.home": "홈",
   "sidebar.homeShort": "홈",
-  "sidebar.setup": "⚙️ 설정",
+  "sidebar.setup": "️ 설정",
   "commandbar.placeholder": "무엇을 하시겠습니까?  (⌘K)",
   "commandbar.quickActions": "빠른 작업",
   "commandbar.chip.struggling": "🚩 어려움을 겪는 학생은?",
@@ -631,5 +631,6 @@
   "auth.first_run_hint": "AnkiTov에는 기본 비밀번호가 없습니다. 첫 실행 시 설정 마법사가 관리자 계정을 만듭니다.\n관리자 자격 증명을 잊으셨나요? ANKITOV_ADMIN_EMAILS=your-email@example.com 환경 변수와 함께 AnkiTov를 다시 시작하면 관리자 접근을 복구할 수 있습니다.",
   "auth.setup_link": "관리자 계정 설정",
   "auth.first_run_title": "첫 실행 — 관리자 계정 만들기",
-  "auth.student_notice": "학생들은 선사님이 공유한 좌석 링크로 연습합니다 — 이 콘솔은 스타프용입니다."
+  "auth.student_notice": "학생들은 선사님이 공유한 좌석 링크로 연습합니다 — 이 콘솔은 스타프용입니다.",
+  "help.watchVideo": "🎬 2분 개요 영상 보기"
 }
