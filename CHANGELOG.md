@@ -11,6 +11,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · SemVer
 owner explicitly declares; incremental work ships as PATCH
 (`specs/plans/semver-policy.md` §1).
 
+## [0.7.5] — 2027-01-01
+
+Deck import from the internet + containerized-AnkiConnect support.
+
+### Added
+- **One-click deck import from the internet (T-371)**: `POST /api/v1/management/decks/from-url`
+  fetches a deck from a pasted link — direct `.apkg` URLs or AnkiWeb share pages
+  (`ankiweb.net/shared/decks/<key>` are translated to the package download) —
+  and imports it through the same guarded path as file upload. SSRF-guarded
+  (public hosts only, per-hop redirect re-check, size-capped, ZIP-magic-checked).
+  The console Decks page gets an "Import from the internet" card.
+- **`ANKICONNECT_HOST` configuration**: the AnkiConnect target host is now
+  configurable (default `localhost`) for containerized deploys — point the
+  Dockerized backend at the Docker host's Anki with
+  `ANKICONNECT_HOST=host.docker.internal`.
+
+### Fixed
+- Deck upload no longer fails outright when Anki isn't running: the importer
+  attempts the headless auto-launch once and retries before returning the
+  503, and the failure message now names the actual remedy for the deploy
+  shape (local vs containerized backend).
+- S2d/S2e tenant-scoping meta-tests restored green (the 0.7.4-era deck routes
+  had drifted from the scoping matrix); support knowledge base rebuilt.
+
 ## [0.7.4] — 2026-12-30
 
 In-stack AI support chat for registered customers (T-346, slices 1–5).
