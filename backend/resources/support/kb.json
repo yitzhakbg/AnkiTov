@@ -86,124 +86,136 @@
    "text": "If the assistant cannot answer, or you simply want a person, use the \"Contact a human\" button in the chat, or email support@ankitov.com or hello@ankitov.com. When you escalate from the chat, the full transcript is emailed to the support team so you do not have to repeat yourself. For bugs you can also open an issue at https://github.com/yitzhakbg/AnkiTov/issues."
   },
   {
-   "id": "site-index-students-forget-what-you-taught-nobody-reviews-it-on-a-schedule",
-   "title": "Students forget what you taught. Nobody reviews it on a schedule.",
-   "url": "https://ankitov.com/#students-forget-what-you-taught-nobody-reviews-it-on-a-schedule",
-   "text": "AnkiTov brings proven spaced repetition — the science behind Anki — into the classroom, so what students learn actually sticks. Self-hosted and private by design.\n\nSee how it works Run it on your own machine\n\nStart a free 90-day class trial — your own hosted workspace, no credit card.\n\nAnki Import · History Due today\n\nQuestion\n\nWhy do we forget what we learned last week?\n\nAnswer\n\nMemory fades on a predictable curve. Spaced review interrupts the fade, at exactly the moment recall is weakest.\n\nRate recall:\n\n10mAgain\n\n2dHard\n\n5dGood\n\n12dEasy"
+   "id": "site-index-students-forget-what-you-taught-ankitov-helps-them-remember",
+   "title": "Students forget what you taught. AnkiTov helps them remember.",
+   "url": "https://ankitov.com/#students-forget-what-you-taught-ankitov-helps-them-remember",
+   "text": "AnkiTov turns your lessons into short daily reviews: a few questions at exactly the moment a student is about to forget — that's what makes learning stick. Students just open a link. Nothing to install, no accounts to set up.\n\nStart a free 90-day class trial See how it works\n\nPrefer to run it on your own computer? See the self-host guide on ankitov.org →\n\nHistory · World War II Reviewed today ✓\n\nQuestion\n\nWhat year did World War II end?\n\nAnswer\n\n1945.\n\nAnkiTov brings this question back exactly when it's about to be forgotten:\n\nDay 1 · learned in class ✓ Day 3 · quick check ✓ Day 10 · quick check ✓ Then once a month — it sticks"
   },
   {
    "id": "site-index-see-it-in-action",
    "title": "See it in action",
    "url": "https://ankitov.com/#see-it-in-action",
-   "text": "AnkiTov in actual use — import a deck, assign it to a class, and watch the retention curve build itself.\n\nYour browser does not support the video tag.\n\nMusic: “Ambient Corporate” by WinnieTheMoog — CC BY 3.0"
+   "text": "AnkiTov in a real classroom — pick the material, add your students, and watch memory build up.\n\nYour browser does not support the video tag.\n\nMusic: “Ambient Corporate” by WinnieTheMoog — CC BY 3.0"
   },
   {
-   "id": "site-index-the-technology-works-the-classroom-is-missing-a-layer",
-   "title": "The technology works. The classroom is missing a layer.",
-   "url": "https://ankitov.com/#the-technology-works-the-classroom-is-missing-a-layer",
-   "text": "Anki proved spaced repetition works — but it was built for one person, on one computer. That's why it never made it into formal education."
+   "id": "site-index-why-it-works-and-why-classrooms-missed-it",
+   "title": "Why it works — and why classrooms missed it",
+   "url": "https://ankitov.com/#why-it-works-and-why-classrooms-missed-it",
+   "text": "The most effective study technique ever measured was built for one person, on one computer. That's why it never made it into schools."
   },
   {
-   "id": "site-index-the-technology-works-the-classroom-is-missing-a-layer-srs-works",
-   "title": "The technology works. The classroom is missing a layer. — SRS works",
-   "url": "https://ankitov.com/#the-technology-works-the-classroom-is-missing-a-layer-srs-works",
-   "text": "Decades of research show spaced, actively-recalled review outperforms massed study and rereading for long-term retention. This is the single most effective technique known to learning science."
+   "id": "site-index-why-it-works-and-why-classrooms-missed-it-reviewing-at-the-right-moment-makes-it-stick",
+   "title": "Why it works — and why classrooms missed it — Reviewing at the right moment makes it stick",
+   "url": "https://ankitov.com/#why-it-works-and-why-classrooms-missed-it-reviewing-at-the-right-moment-makes-it-stick",
+   "text": "Decades of research show the same thing: short reviews spread over time beat last-minute cramming. A few minutes a day, timed right, is the single most effective technique learning science knows."
   },
   {
-   "id": "site-index-the-technology-works-the-classroom-is-missing-a-layer-anki-is-a-solo-tool",
-   "title": "The technology works. The classroom is missing a layer. — Anki is a solo tool",
-   "url": "https://ankitov.com/#the-technology-works-the-classroom-is-missing-a-layer-anki-is-a-solo-tool",
-   "text": "Anki is a personal flashcard app. One user, one device, one big pile of decks. There's no notion of a class, a teacher, or a student being assigned a set of cards to review."
+   "id": "site-index-why-it-works-and-why-classrooms-missed-it-the-best-tool-was-built-for-one-person",
+   "title": "Why it works — and why classrooms missed it — The best tool was built for one person",
+   "url": "https://ankitov.com/#why-it-works-and-why-classrooms-missed-it-the-best-tool-was-built-for-one-person",
+   "text": "Anki — the free flashcard app AnkiTov is built on — is a personal app. One user, one computer. There's no class, no teacher, and no way to see how a group is doing."
   },
   {
-   "id": "site-index-the-technology-works-the-classroom-is-missing-a-layer-so-it-never-reached-the-classroom",
-   "title": "The technology works. The classroom is missing a layer. — So it never reached the classroom",
-   "url": "https://ankitov.com/#the-technology-works-the-classroom-is-missing-a-layer-so-it-never-reached-the-classroom",
-   "text": "Schools can't run a study of 30 students through one person's personal app. No enrollment, no assignment, no progress view, and a privacy posture that was never built for minors. The best-known technique in learning science stayed on the hobbyist shelf."
+   "id": "site-index-why-it-works-and-why-classrooms-missed-it-so-it-never-reached-the-classroom",
+   "title": "Why it works — and why classrooms missed it — So it never reached the classroom",
+   "url": "https://ankitov.com/#why-it-works-and-why-classrooms-missed-it-so-it-never-reached-the-classroom",
+   "text": "A school can't run 30 students through one person's app: no class lists, no assignments, no progress reports. The best-known technique in learning science stayed on the hobbyist shelf — until now."
   },
   {
-   "id": "site-index-ankitov-is-that-missing-layer",
-   "title": "AnkiTov is that missing layer",
-   "url": "https://ankitov.com/#ankitov-is-that-missing-layer",
-   "text": "Everything Anki gets right about memory, plus everything a classroom actually needs to run it on real students."
+   "id": "site-index-ankitov-brings-it-to-your-classroom",
+   "title": "AnkiTov brings it to your classroom",
+   "url": "https://ankitov.com/#ankitov-brings-it-to-your-classroom",
+   "text": "Everything Anki gets right about memory — plus everything a classroom needs to run it for real students."
   },
   {
-   "id": "site-index-ankitov-is-that-missing-layer-proven-retention-engine",
-   "title": "AnkiTov is that missing layer — Proven retention engine",
-   "url": "https://ankitov.com/#ankitov-is-that-missing-layer-proven-retention-engine",
-   "text": "Real Anki underneath — the same cards, the same scheduler, the same science. We didn't invent a new algorithm; we wired the best one into a classroom."
+   "id": "site-index-ankitov-brings-it-to-your-classroom-a-proven-way-to-remember",
+   "title": "AnkiTov brings it to your classroom — A proven way to remember",
+   "url": "https://ankitov.com/#ankitov-brings-it-to-your-classroom-a-proven-way-to-remember",
+   "text": "Under the hood is Anki — the flashcard app millions of people use to remember everything from vocabulary to medical terms. We didn't invent a new method; we brought the best one to your class."
   },
   {
-   "id": "site-index-ankitov-is-that-missing-layer-built-for-a-class-not-a-person",
-   "title": "AnkiTov is that missing layer — Built for a class, not a person",
-   "url": "https://ankitov.com/#ankitov-is-that-missing-layer-built-for-a-class-not-a-person",
-   "text": "Enroll students, assign decks, and watch a live retention curve for the whole class. This is the part Anki never had."
+   "id": "site-index-ankitov-brings-it-to-your-classroom-made-for-whole-classes",
+   "title": "AnkiTov brings it to your classroom — Made for whole classes",
+   "url": "https://ankitov.com/#ankitov-brings-it-to-your-classroom-made-for-whole-classes",
+   "text": "Add your students, pick the material, and see how the class is doing — who's keeping up and what needs another look. This is the part Anki never had."
   },
   {
-   "id": "site-index-ankitov-is-that-missing-layer-private-by-default",
-   "title": "AnkiTov is that missing layer — Private by default",
-   "url": "https://ankitov.com/#ankitov-is-that-missing-layer-private-by-default",
-   "text": "Self-hosted on your own machine or server. No trackers, no analytics, no third-party cloud. Student data belongs to you and your school, full stop."
+   "id": "site-index-ankitov-brings-it-to-your-classroom-students-install-nothing",
+   "title": "AnkiTov brings it to your classroom — Students install nothing",
+   "url": "https://ankitov.com/#ankitov-brings-it-to-your-classroom-students-install-nothing",
+   "text": "Students just open a link on any device — a school computer, a tablet, or their own phone. No software to install, no accounts to configure, nothing new to learn."
   },
   {
-   "id": "site-index-ankitov-is-that-missing-layer-runs-anywhere-you-have-a-computer",
-   "title": "AnkiTov is that missing layer — Runs anywhere you have a computer",
-   "url": "https://ankitov.com/#ankitov-is-that-missing-layer-runs-anywhere-you-have-a-computer",
-   "text": "One script, one Docker container, up in minutes — on a teacher's laptop or a school server. No IT department required."
+   "id": "site-index-ankitov-brings-it-to-your-classroom-private-by-design",
+   "title": "AnkiTov brings it to your classroom — Private by design",
+   "url": "https://ankitov.com/#ankitov-brings-it-to-your-classroom-private-by-design",
+   "text": "AnkiTov runs on your school's own computer or server. No trackers, no ads, no third parties. Your students' data stays with you, full stop."
   },
   {
-   "id": "site-index-from-deck-to-retained-in-four-steps-import-your-decks",
-   "title": "From deck to retained, in four steps — Import your decks",
-   "url": "https://ankitov.com/#from-deck-to-retained-in-four-steps-import-your-decks",
-   "text": "Bring any standard Anki .apkg deck — our handpicked starter packs, tens of thousands of publicly shared decks, or custom decks built for your class. No reformatting, no re-keying cards.\n\n2"
+   "id": "site-index-from-lesson-to-lasting-memory-in-four-steps-pick-the-material",
+   "title": "From lesson to lasting memory, in four steps — Pick the material",
+   "url": "https://ankitov.com/#from-lesson-to-lasting-memory-in-four-steps-pick-the-material",
+   "text": "Use one of the free starter packs, or add your own questions and answers. No reformatting, no retyping cards.\n\n2"
   },
   {
-   "id": "site-index-from-deck-to-retained-in-four-steps-assign-to-a-class",
-   "title": "From deck to retained, in four steps — Assign to a class",
-   "url": "https://ankitov.com/#from-deck-to-retained-in-four-steps-assign-to-a-class",
-   "text": "Group students into a class and hand them the deck. AnkiTov schedules each student's reviews against the forgetting curve.\n\n3"
+   "id": "site-index-from-lesson-to-lasting-memory-in-four-steps-add-your-class",
+   "title": "From lesson to lasting memory, in four steps — Add your class",
+   "url": "https://ankitov.com/#from-lesson-to-lasting-memory-in-four-steps-add-your-class",
+   "text": "Group your students into a class. AnkiTov works out when each student should review what — automatically, based on how memory works.\n\n3"
   },
   {
-   "id": "site-index-from-deck-to-retained-in-four-steps-students-review-on-their-own",
-   "title": "From deck to retained, in four steps — Students review on their own",
-   "url": "https://ankitov.com/#from-deck-to-retained-in-four-steps-students-review-on-their-own",
-   "text": "On any device, at their own pace, when the material is actually due — not a week early, not a week late.\n\n4"
+   "id": "site-index-from-lesson-to-lasting-memory-in-four-steps-students-review-no-install",
+   "title": "From lesson to lasting memory, in four steps — Students review — no install",
+   "url": "https://ankitov.com/#from-lesson-to-lasting-memory-in-four-steps-students-review-no-install",
+   "text": "They open a link in the browser and get a short set of questions, right when the material is about to be forgotten. A few minutes, on any device.\n\n4"
   },
   {
-   "id": "site-index-from-deck-to-retained-in-four-steps-you-watch-retention-live",
-   "title": "From deck to retained, in four steps — You watch retention, live",
-   "url": "https://ankitov.com/#from-deck-to-retained-in-four-steps-you-watch-retention-live",
-   "text": "A class-level retention curve shows where the group is slipping, so you reinforce exactly where it counts."
+   "id": "site-index-from-lesson-to-lasting-memory-in-four-steps-you-see-what-stuck",
+   "title": "From lesson to lasting memory, in four steps — You see what stuck",
+   "url": "https://ankitov.com/#from-lesson-to-lasting-memory-in-four-steps-you-see-what-stuck",
+   "text": "A simple class report shows who practiced and which topics need another look — so you reinforce exactly where it counts."
   },
   {
-   "id": "site-index-run-it-yourself-no-one-has-to-ask-us-for-anything",
-   "title": "Run it yourself. No one has to ask us for anything.",
-   "url": "https://ankitov.com/#run-it-yourself-no-one-has-to-ask-us-for-anything",
-   "text": "AnkiTov is self-hosted on purpose: your school, your data, your rules. Set it up in minutes — even on a machine you've never run a server on before.\n\nThe ankitov command comes from installing AnkiTov — do that first:on macOS, brew install yitzhakbg/ankitov/ankitov;on Linux, use the download box just below."
+   "id": "site-index-prefer-to-run-it-on-your-own-computer",
+   "title": "Prefer to run it on your own computer?",
+   "url": "https://ankitov.com/#prefer-to-run-it-on-your-own-computer",
+   "text": "Most schools start with the free trial — we host everything. But if you'd rather run AnkiTov yourself, here's the short version for Mac and Windows."
   },
   {
-   "id": "site-index-run-it-yourself-no-one-has-to-ask-us-for-anything-on-a-single-machine",
-   "title": "Run it yourself. No one has to ask us for anything. — On a single machine",
-   "url": "https://ankitov.com/#run-it-yourself-no-one-has-to-ask-us-for-anything-on-a-single-machine",
-   "text": "One script downloads everything and starts AnkiTov on your own computer — no domain, no cloud, no second port. Perfect for a teacher trying it out first, or a small class on a lab laptop.\n\n$ ankitov start"
+   "id": "site-index-prefer-to-run-it-on-your-own-computer-what-is-docker",
+   "title": "Prefer to run it on your own computer? — What is Docker?",
+   "url": "https://ankitov.com/#prefer-to-run-it-on-your-own-computer-what-is-docker",
+   "text": "Docker is a small free program that runs AnkiTov as one self-contained package — no complicated setup. Think of it as an app installer for servers.\n\n1️⃣"
   },
   {
-   "id": "site-index-run-it-yourself-no-one-has-to-ask-us-for-anything-start-with-a-practice-set",
-   "title": "Run it yourself. No one has to ask us for anything. — Start with a practice set",
-   "url": "https://ankitov.com/#run-it-yourself-no-one-has-to-ask-us-for-anything-start-with-a-practice-set",
-   "text": "Not sure where to begin? Install the demo/practice deck set — real, mixed-language AnkiTov decks plus a labeled sample retention curve — and learn the platform by reviewing it.\n\n$ ankitov run"
+   "id": "site-index-prefer-to-run-it-on-your-own-computer-install-docker-desktop",
+   "title": "Prefer to run it on your own computer? — Install Docker Desktop",
+   "url": "https://ankitov.com/#prefer-to-run-it-on-your-own-computer-install-docker-desktop",
+   "text": "Download it for free — for Mac or for Windows — and follow the installer. If you already have Docker, skip this step.\n\n2️⃣"
   },
   {
-   "id": "site-index-run-it-yourself-no-one-has-to-ask-us-for-anything-register-your-own-school",
-   "title": "Run it yourself. No one has to ask us for anything. — Register your own school",
-   "url": "https://ankitov.com/#run-it-yourself-no-one-has-to-ask-us-for-anything-register-your-own-school",
-   "text": "Self-hosted means you create the first admin account yourself — no waiting on us for an invite or an API key. New adopters sign up and go.\n\n$ ankitov classroom How to register your school →\n\nAnkiTov runs in the browser. The downloads below install the server; teachers and students then use AnkiTov from any web browser.Want an app-like window? Open your dashboard in Chrome or Edge, then browser menu → “Install AnkiTov” (Mac: Dock, Windows: Start menu).\n\nAll platforms\n\nLinux x86_64 — .deb\n\nLinux x86_64 — .rpm\n\nLinux x86_64 — .tar.gz\n\nLinux ARM64 — .deb\n\nLinux ARM64 — .rpm\n\nLinux ARM64 — .tar.gz\n\nRunning a server? Pull the Docker image — copy and run:\n\ndocker pull ghcr.io/yitzhakbg/ankitov-server:latest\n\nWindows users: No native Windows build yet. Use Docker Desktop (WSL2 backend):run: docker run -d -p 5150:5150 -e ANKITOV_BIND=0.0.0.0 -v ankitov-data:/data ghcr.io/yitzhakbg/ankitov-server:latestthen open http://localhost:5150 in your browser or install Ubuntu via WSL2 and use the Linux packages.\n\nVerify checksums (SHA-256) · All releases\n\nPrefer the terminal on macOS? brew install yitzhakbg/ankitov/ankitov — the first install compiles from source (~15–30 min).\n\nAvailable on the Snap Store (Ubuntu/Linux): sudo snap install ankitov --edge."
+   "id": "site-index-prefer-to-run-it-on-your-own-computer-download-ankitov",
+   "title": "Prefer to run it on your own computer? — Download AnkiTov",
+   "url": "https://ankitov.com/#prefer-to-run-it-on-your-own-computer-download-ankitov",
+   "text": "Open the Docker app and type this into the search box at the top. Click Pull on the result:\n\nyitzhakbg/ankitov-server\n\nThe download takes a minute or two.\n\n3️⃣"
+  },
+  {
+   "id": "site-index-prefer-to-run-it-on-your-own-computer-start-ankitov-just-clicks",
+   "title": "Prefer to run it on your own computer? — Start AnkiTov — just clicks",
+   "url": "https://ankitov.com/#prefer-to-run-it-on-your-own-computer-start-ankitov-just-clicks",
+   "text": "Go to the Images tab and click Run next to AnkiTov. In the window that opens, click Optional settings and set three things:\n\nPorts: set the port to 5150.\n\nEnvironment variables: add ANKITOV_BIND with the value 0.0.0.0.\n\nVolumes: put ankitov-data in the Host path box and /data in the Container path box — that's where your school's data lives.\n\nThen click Run. AnkiTov shows up as Running — leave the Docker app open while you use it. On a Mac, OrbStack works the same way if you prefer it.\n\n4️⃣"
+  },
+  {
+   "id": "site-index-prefer-to-run-it-on-your-own-computer-open-it-in-a-browser",
+   "title": "Prefer to run it on your own computer? — Open it in a browser",
+   "url": "https://ankitov.com/#prefer-to-run-it-on-your-own-computer-open-it-in-a-browser",
+   "text": "Point your browser at http://localhost:5150 — that's your AnkiTov. Teachers and students then use it from any browser, on any device.\n\nLooking for Linux packages, the full self-hosting guide, or the community? Everything else lives on ankitov.org →"
   },
   {
    "id": "site-index-privacy-isn-t-a-slogan-it-s-the-architecture",
    "title": "Privacy isn't a slogan — it's the architecture",
    "url": "https://ankitov.com/#privacy-isn-t-a-slogan-it-s-the-architecture",
-   "text": "Because AnkiTov runs on your infrastructure, the answer to \"where do my students' study records live?\" is: with you."
+   "text": "AnkiTov runs on your school's own infrastructure. The answer to \"where do my students' study records live?\" is: with you."
   },
   {
    "id": "site-index-privacy-isn-t-a-slogan-it-s-the-architecture-no-tracking",
@@ -227,43 +239,43 @@
    "id": "site-index-give-every-student-a-second-chance-at-every-fact",
    "title": "Give every student a second chance at every fact.",
    "url": "https://ankitov.com/#give-every-student-a-second-chance-at-every-fact",
-   "text": "Bring the most effective learning technique ever proven into your classroom — private, self-hosted, and up in minutes.\n\nRun it on your own machine Download AnkiTov Contact us"
+   "text": "Bring the most effective learning technique ever measured into your classroom — private, and up in minutes.\n\nStart a free 90-day class trial Run it on your own machine Contact us"
   },
   {
-   "id": "site-services-spaced-repetition-runs-at-its-own-pace-beside-your-teaching-not-inside-it",
-   "title": "Spaced repetition runs at its own pace — beside your teaching, not inside it.",
-   "url": "https://ankitov.com/services.html#spaced-repetition-runs-at-its-own-pace-beside-your-teaching-not-inside-it",
-   "text": "You choose the material that has already been taught. AnkiTov hosts the practice slot, generates each student's own daily study capsule, and shows which gaps are closing. Teachers do not run sessions, monitor students, or prepare anything.\n\nWho this is for. The person who runs an existing unassigned period — a counselor, a learning-support or lab staffer, an advisor. Teachers choose material once and then leave it alone."
+   "id": "site-services-a-little-practice-every-day-so-what-students-learn-actually-sticks",
+   "title": "A little practice every day — so what students learn actually sticks.",
+   "url": "https://ankitov.com/services.html#a-little-practice-every-day-so-what-students-learn-actually-sticks",
+   "text": "AnkiTov gives your class a short daily review of material you have already taught. You choose the material once; everything else runs itself. Teachers do not run sessions, watch students, or prepare anything.\n\nWho this is for. Whoever runs an existing free period — study hall, advisory, library, learning support. No new software for the school to look after, no purchase orders, no IT project."
   },
   {
-   "id": "site-services-try-it-first-a-free-90-day-class-trial",
-   "title": "Try it first — a free 90-day class trial",
-   "url": "https://ankitov.com/services.html#try-it-first-a-free-90-day-class-trial",
-   "text": "Your own hosted workspace on our infrastructure: full product for a school term, students join by QR with no passwords, and nothing to install. After 90 days it goes read-only for 30 more (export everything), then it is deleted. One trial per verified email — sign up and we set it up.\n\nStart a free class trial — the form takes 30 seconds; your workspace link follows by email."
+   "id": "site-services-try-it-free-90-days-for-one-class",
+   "title": "Try it free — 90 days for one class",
+   "url": "https://ankitov.com/services.html#try-it-free-90-days-for-one-class",
+   "text": "We host everything. Your class gets its own private workspace; students join with a link or QR code — nothing to install, no passwords, no credit card. After 90 days you can export everything, or just walk away.\n\nStart your free 90-day trial Takes 30 seconds — your workspace link arrives by email."
   },
   {
    "id": "site-services-what-you-actually-get",
    "title": "What you actually get",
    "url": "https://ankitov.com/services.html#what-you-actually-get",
-   "text": "The free core is the whole engine, and it is yours to run yourself. The paid service is the part that costs you nothing but money: someone else runs the servers, the backups, the certificates, and the container pipeline.\n\nOne slot, already on your timetable\n\nAn unassigned period — study hall, advisory, flex, library. No lesson time is taken. No new subject is introduced.\n\nA study capsule per student, generated daily\n\nPreviously-taught material, ordered by memory decay, sized to the length of the slot. Students practise beside the timetable, at their own pace.\n\nRoster in, report out\n\nImport your roster from a spreadsheet. Get a per-student and per-cohort PDF and CSV showing practice consistency and where retention is thin.\n\nNothing to install on a student device\n\nStudents open a browser. Or they practise on their own phone or laptop against the same collection — their choice, their schedule.\n\nNo new hardware, no IT ticket\n\nNo GPU server, no WebRTC proxy, no certificates, no container fleet to maintain. If it breaks, it is ours."
+   "text": "The core is free and open — you can run it yourself if you want. The paid service is simply this: we run the servers, the backups, and the updates for you. If something breaks, it is our problem, not yours.\n\nOne slot, already on your timetable\n\nAn unassigned period — study hall, advisory, flex, library. No lesson time is taken. No new subject is introduced.\n\nA short daily review for every student\n\nQuestions about material they have already learned, timed for when they are about to forget it, sized to fit the period. Students practise beside the timetable, at their own pace.\n\nYour list in, a simple report out\n\nImport your student list from a spreadsheet. Get a report — per student and per class — showing who practised and which topics are weak.\n\nNothing to install on a student device\n\nStudents open a browser. Or they practise on their own phone or laptop against the same collection — their choice, their schedule.\n\nNo new hardware, no IT work\n\nNo new servers to buy, nothing for your IT staff to maintain. If it breaks, it is ours."
   },
   {
    "id": "site-services-how-a-term-goes",
    "title": "How a term goes",
    "url": "https://ankitov.com/services.html#how-a-term-goes",
-   "text": "You choose the material, once. You point AnkiTov at decks of material already taught this year, or use the bundled subject decks. That is the entire teacher involvement.\n\nYou import the roster. A spreadsheet, or a sync from your student system. Students are added to a room; they are not individually configured.\n\nThe slot runs itself. Each student's capsule is generated from their own collection, time-boxed to the slot, and ordered by what they are about to forget. Staggered slots mean nobody needs a server per student.\n\nYou see what closed and what didn't. Practice consistency, thin-retention areas, and who has drifted off the regime. Export it for the department head, the family, or the file."
+   "text": "You choose the material, once. You point AnkiTov at material you have already taught this year, or use the free starter sets we provide. That is the entire teacher involvement.\n\nYou import the roster. A spreadsheet, or a sync from your student system. Students are added to a room; they are not individually configured.\n\nPractice happens on its own. During the period, each student gets a short review of what they have already learned — the questions they are about to forget. Teachers prepare nothing, and classes running at different times need no extra equipment.\n\nYou see what stuck — and what didn’t. A simple report shows who practised, which topics need another look, and who has fallen behind. Share it with the department head or the families, or keep it for your records."
   },
   {
    "id": "site-services-what-we-do-not-sell",
    "title": "What we do not sell",
    "url": "https://ankitov.com/services.html#what-we-do-not-sell",
-   "text": "Some of these are asked for. None of them are in the price, and none of them will be added to justify a higher one.\n\nLive supervision or video walls of students\n\nCertificates, badges, or proof-of-mastery credentials\n\nA content marketplace or deck resale\n\nAnti-piracy or DRM on your own material\n\nPay-per-answer or usage metering\n\nAI-written or AI-rewritten cards\n\nAnything requiring a district procurement cycle\n\nOne claim only. Spaced repetition works. We do not claim it raises grades, invents a method, or does anything Anki does not already do. What we add is delivery — it runs in a browser, beside the timetable, without anyone having to administer it."
+   "text": "Some of these are asked for. None of them are in the price, and none of them will be added to justify a higher one.\n\nLive supervision or video walls of students\n\nCertificates, badges, or proof-of-mastery credentials\n\nA content marketplace or material resale\n\nAnti-piracy or DRM on your own material\n\nPay-per-answer or usage metering\n\nAI-written or AI-rewritten cards\n\nAnything requiring a district procurement cycle\n\nA licence or usage fee for Anki itself — Anki is free, open-source software made by Ankitects\n\nOne claim only. Short, well-timed review works. We do not claim it raises grades, invents a method, or does anything Anki does not already do. What we add is delivery — it runs in a browser, beside the timetable, without anyone having to administer it."
   },
   {
    "id": "site-services-questions-institutions-actually-ask",
    "title": "Questions institutions actually ask",
    "url": "https://ankitov.com/services.html#questions-institutions-actually-ask",
-   "text": "Does a teacher have to do anything?\n\nOne thing, once: choose the material to be practised. After that, sessions run themselves at the student's own pace. Teachers are not asked to run, watch, or prepare practice — that is the whole design.\n\nWhat happens to student data?\n\nIt stays on infrastructure we operate, isolated per student, and is not sold, profiled, or sent to third-party model providers. The self-host tier never touches our servers at all. See the privacy page.\n\nDo students have to install anything?\n\nNo. The default is a browser. Students who prefer their own device can point Anki at the same collection and practise on a phone or laptop on their own schedule — no re-import, no export.\n\nWhat if we already have our own decks?\n\nMost institutions do, and that is the intended case. AnkiTov does not author material — it verifies, sequences, and delivers what you already teach. You keep authorship and the licence."
+   "text": "Are you charging us for Anki?\n\nNo. AnkiTov does not charge for Anki. Anki is free, open-source software made by Ankitects — we did not write it and we do not sell it. What you pay for is AnkiTov's managed service around it: hosting, backups, certificates, updates, and support. Run it yourself and Anki costs you nothing.\n\nDoes a teacher have to do anything?\n\nOne thing, once: choose the material to be practised. After that, sessions run themselves at the student's own pace. Teachers are not asked to run, watch, or prepare practice — that is the whole design.\n\nWhat happens to student data?\n\nIt stays on infrastructure we operate, isolated per student, and is not sold, profiled, or sent to third-party model providers. The self-host tier never touches our servers at all. See the privacy page.\n\nDo students have to install anything?\n\nNo. The default is a browser. Students who prefer their own device can point Anki at the same collection and practise on a phone or laptop on their own schedule — no re-import, no export.\n\nWhat if we don’t have our own material?\n\nMost schools don’t — and that is fine. AnkiTov comes with free starter sets for common subjects, and you can add your own material at any time. You always decide what your students practise."
   },
   {
    "id": "site-privacy-privacy-policy",
@@ -305,7 +317,7 @@
    "id": "site-privacy-contact-title",
    "title": "Contact",
    "url": "https://ankitov.com/privacy.html#contact-title",
-   "text": "Questions about this policy?\n\nhello@ankitov.com"
+   "text": "Questions about this policy?\n\nhello@ankitov.org"
   },
   {
    "id": "site-continuity-the-student-who-joins-you-mid-year-already-has-gaps-now-you-can-see-which",

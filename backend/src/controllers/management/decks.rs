@@ -214,6 +214,37 @@ pub async fn upload_deck(
 /// [`import_deck_from_url`] (fetched from a link) — so the two flows can
 /// never drift in behaviour. `source_note` is `Some(url)` for link imports
 /// and `None` for uploads; it only colours the description column.
+/// Human-facing 503 body for "Anki not reachable". Shape-aware: a
+/// containerized backend cannot launch Anki, so the message tells the
+/// operator what actually fixes it in their deploy.
+fn anki_unreachable_message(launch: &crate::services::anki_launcher::LaunchResult) -> String {
+    let launch_note = match launch {
+        crate::services::anki_launcher::LaunchResult::NotConfigured { reason } => {
+            format!(" Auto-launch failed: {reason}")
+        }
+        _ => String::new(),
+    };
+    let remote = std::env::var("ANKICONNECT_HOST")
+        .ok()
+        .filter(|h| !h.trim().is_empty())
+        .unwrap_or_else(|| "localhost".to_string());
+    if remote == "localhost" || remote == "127.0.0.1" || remote == "::1" {
+        format!(
+            "Deck import needs Anki running with the AnkiConnect add-on, but \
+             it could not be reached. Start Anki (or click Refresh to \
+             auto-launch it) and try again.{launch_note}"
+        )
+    } else {
+        format!(
+            "Deck import needs Anki running with the AnkiConnect add-on, but \
+             the backend could not reach it at {remote}. Start Anki on the \
+             host running Anki (in Docker: it must be running on the Docker \
+             host, reachable via ANKICONNECT_HOST=host.docker.internal), and \
+             try again.{launch_note}"
+        )
+    }
+}
+
 async fn import_package(
     user: &AuthUser,
     ctx: &AppContext,
@@ -311,32 +342,67 @@ async fn import_package(
         .map(|names| names.into_iter().collect())
         .unwrap_or_default();
 
-    let imported = client
+    let imported = match client
         .import_package(&abs_path.display().to_string())
         .await
-        .map_err(|e| {
-            // No DB row was created, so the persisted package is now an
-            // orphan — best-effort cleanup.
-            let _ = std::fs::remove_file(&path);
-            if matches!(e, AnkiConnectError::Unreachable(_)) {
-                // AnkiConnect unreachable (no Anki running — common in
-                // local deploys where the backend has no Anki binary):
-                // clear, actionable message instead of an opaque 500.
-                return loco_rs::Error::CustomError(
+    {
+        Ok(imported) => imported,
+        Err(AnkiConnectError::Unreachable(_)) => {
+            // Anki not running — try the headless auto-launch once (native
+            // deploys only: a containerized backend has no Anki binary and
+            // cannot spawn one on the host), then retry the import.
+            tracing::info!(
+                "import_package: AnkiConnect unreachable — attempting \
+                 headless Anki auto-launch"
+            );
+            let port: u16 = std::env::var("ANKICONNECT_PORT")
+                .unwrap_or_else(|_| "8765".to_string())
+                .parse()
+                .unwrap_or(8765);
+            let launch = crate::services::anki_launcher::ensure_anki_running(port).await;
+            if !launch.is_ok() {
+                let _ = std::fs::remove_file(&path);
+                return Err(loco_rs::Error::CustomError(
                     axum::http::StatusCode::SERVICE_UNAVAILABLE,
                     loco_rs::controller::ErrorDetail::new(
                         "anki_unreachable",
-                        "Deck upload needs Anki running with the AnkiConnect \
-                         add-on, but it could not be reached. Start Anki (or \
-                         click Refresh to auto-launch it) and try again.",
+                        anki_unreachable_message(&launch),
                     ),
-                );
+                ));
             }
+            tracing::info!("import_package: Anki auto-launch ok ({launch:?}) — retrying import");
+            client
+                .import_package(&abs_path.display().to_string())
+                .await
+                .map_err(|e| {
+                    let _ = std::fs::remove_file(&path);
+                    if matches!(e, AnkiConnectError::Unreachable(_)) {
+                        return loco_rs::Error::CustomError(
+                            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                            loco_rs::controller::ErrorDetail::new(
+                                "anki_unreachable",
+                                anki_unreachable_message(&crate::services::anki_launcher::LaunchResult::Timeout {
+                                    elapsed: std::time::Duration::ZERO,
+                                }),
+                            ),
+                        );
+                    }
+                    tracing::warn!("import_package import {filename} rejected: {:?}", e);
+                    loco_rs::Error::BadRequest(format!("Anki rejected the package: {e}"))
+                })?
+        }
+        Err(e) => {
+            // No DB row was created, so the persisted package is now an
+            // orphan — best-effort cleanup.
+            let _ = std::fs::remove_file(&path);
             // Anki rejected the package (corrupt archive, unsupported
             // notetypes, …) — a client error, not a server fault.
             tracing::warn!("import_package import {filename} rejected: {:?}", e);
-            loco_rs::Error::BadRequest(format!("Anki rejected the package: {e}"))
-        })?;
+            return Err(loco_rs::Error::BadRequest(format!(
+                "Anki rejected the package: {e}"
+            )));
+        }
+    };
     if !imported {
         tracing::warn!("import_package import {filename}: AnkiConnect returned false");
     }

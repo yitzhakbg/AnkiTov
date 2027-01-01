@@ -221,7 +221,16 @@ impl AnkiConnectClient {
         allowed.insert("exportPackage");
         allowed.insert("importPackage");
 
-        let base_url = format!("http://localhost:{port}");
+        // AnkiConnect host is configurable for containerized deploys: the
+        // backend in Docker cannot reach Anki on its own `localhost`, so
+        // operators point it at the host via ANKICONNECT_HOST
+        // (e.g. `host.docker.internal`). Default stays loopback for the
+        // native/flatpak shapes where backend and Anki share a host.
+        let host = std::env::var("ANKICONNECT_HOST")
+            .ok()
+            .filter(|h| !h.trim().is_empty())
+            .unwrap_or_else(|| "localhost".to_string());
+        let base_url = format!("http://{host}:{port}");
         let http = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(30))
             .build()

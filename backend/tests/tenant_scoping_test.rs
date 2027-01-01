@@ -4204,6 +4204,7 @@ const DECKS_ROUTES: &[&str] = &[
     "post /api/v1/management/decks",
     "get /api/v1/management/decks/available",
     "post /api/v1/management/decks/available/{name}/import",
+    "post /api/v1/management/decks/from-url",
     "get /api/v1/management/decks/{deck_id}",
     "delete /api/v1/management/decks/{deck_id}",
     "post /api/v1/management/decks/{deck_id}/distribute",
@@ -6022,9 +6023,12 @@ fn s2e_every_management_route_is_in_the_scoping_matrix() {
          ManagementOpenApi under /api/v1), got: {doubled:#?}"
     );
 
+    // 110 routes pre-T-371; `post /api/v1/management/decks/from-url`
+    // (one-click URL import) raised the inventory to 111 — scoped via
+    // DECKS_ROUTES (S2d matrix) in the same landing.
     assert_eq!(
         documented.len(),
-        110,
+        111,
         "T-248 S2e: the documented management-route inventory changed — update the scoping \
          matrix deliberately. Documented now: {documented:#?}"
     );

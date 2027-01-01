@@ -69,7 +69,8 @@ fn anki_binary() -> Option<&'static str> {
 /// Sends a `version` action JSON-RPC request. Returns `true` if the
 /// response contains `"result":6`.
 async fn ankiconnect_alive(port: u16) -> bool {
-    let url = format!("http://localhost:{port}");
+    let host = anki_connect_host();
+    let url = format!("http://{host}:{port}");
     let body = serde_json::json!({
         "action": "version",
         "version": 6,
@@ -96,6 +97,25 @@ async fn ankiconnect_alive(port: u16) -> bool {
     }
 }
 
+/// Resolve the AnkiConnect host the same way `AnkiConnectClient::new` does
+/// (`ANKICONNECT_HOST`, default `localhost`).
+fn anki_connect_host() -> String {
+    std::env::var("ANKICONNECT_HOST")
+        .ok()
+        .filter(|h| !h.trim().is_empty())
+        .unwrap_or_else(|| "localhost".to_string())
+}
+
+/// True when AnkiConnect is expected on this same machine (so we can launch
+/// Anki ourselves). A remote host (containerized backend pointing at the
+/// Docker bridge) cannot be launched from here.
+fn anki_connect_is_local() -> bool {
+    matches!(
+        anki_connect_host().as_str(),
+        "localhost" | "127.0.0.1" | "::1" | "[::1]"
+    )
+}
+
 /// Ensure Anki is running with AnkiConnect available.
 ///
 /// 1. If AnkiConnect is already responding → `AlreadyRunning`
@@ -105,6 +125,20 @@ pub async fn ensure_anki_running(port: u16) -> LaunchResult {
     // Fast path: AnkiConnect is already up.
     if ankiconnect_alive(port).await {
         return LaunchResult::AlreadyRunning;
+    }
+
+    // Remote AnkiConnect target (containerized backend → Docker bridge):
+    // the backend has no way to start Anki on another machine. Surface a
+    // clear reason instead of a confusing local-launch attempt.
+    if !anki_connect_is_local() {
+        return LaunchResult::NotConfigured {
+            reason: format!(
+                "ANKICONNECT_HOST={} is a remote target — the backend cannot \
+                 launch Anki there. Start Anki on that host with the \
+                 AnkiConnect add-on enabled.",
+                anki_connect_host()
+            ),
+        };
     }
 
     // Inside a flatpak sandbox there is no Anki binary and no GUI stack, but
