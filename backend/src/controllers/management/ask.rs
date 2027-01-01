@@ -41,6 +41,7 @@
 use crate::middleware::auth::{ensure_role, AuthUser};
 use crate::models::entities::retention_exception as ret_exception_entity;
 use crate::models::entities::sync_status as sync_entity;
+use crate::models::entities::class_enrollment;
 use crate::models::entities::{class, deck, user};
 use crate::models::management::{AskQuery, AskResponse, AskRow};
 use crate::services::{rig_nlu, scope};
@@ -91,13 +92,9 @@ pub async fn ask(
     // classifier reliably separates them from analytics questions
     // (qwen4 called "where are our decks?" a deck_health query, 2027-01-01).
     // A listing phrase plus an analytics word keeps the analytics intent.
-    if let Some((screen, summary)) = listing_route(&payload.query) {
-        return format::json(AskResponse {
-            summary,
-            intent: "unknown".into(),
-            navigate_to: Some(screen.into()),
-            rows: vec![],
-        });
+    if let Some(listing) = listing_kind(&payload.query) {
+        let response = listing_answer(&ctx, &user, &visible, listing).await?;
+        return format::json(response);
     }
 
     let mut response = match nlu.intent.as_str() {
@@ -743,47 +740,237 @@ fn unknown_intent(q: &str) -> AskResponse {
     }
 }
 
-/// Deterministic navigation for "point me at the screen" listing questions.
+/// Which "point me at it" listing question the query asks, if any.
 ///
-/// Runs BEFORE the NLU intent match: these questions are navigation, not
-/// analytics, and no classifier reliably separates them ("where are our
-/// decks?" was classified `deck_health` by the LLM on 2027-01-01). A question
-/// that ALSO carries an analytics signal (health/retention/trouble) keeps the
-/// analytics intent instead.
-fn listing_route(q: &str) -> Option<(&'static str, String)> {
+/// Runs BEFORE the NLU intent match: these questions are rosters/inventories,
+/// not analytics, and no classifier reliably separates them ("where are our
+/// decks?" was classified `deck_health` by the LLM on 2027-01-01). A query
+/// that ALSO carries an analytics signal (health/retention/trouble/how many)
+/// keeps the analytics intent instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Listing {
+    Decks,
+    Students,
+    Classes,
+}
+
+fn listing_kind(q: &str) -> Option<Listing> {
     let ql = q.to_lowercase();
     // Analytics signals win over listing phrases.
     let analytics = [
         "trouble", "struggl", "failing", "behind", "health", "doing", "worst",
-        "poor", "flagged", "exception", "problem", "retention", "miss", "practice",
-        "progress", "count", "how many",
+        "poor", "flagged", "exception", "problem", "retention", "miss",
+        "practice", "progress", "count", "how many",
     ];
     if analytics.iter().any(|w| ql.contains(w)) {
         return None;
     }
     let listing = [
         "where", "list of", "show me", "show all", "find", "names of", "roster",
-        "who are", "which decks", "all my", "all decks", "our decks",
+        "who are", "which", "what", "all my", "all decks", "all classes",
+        "our decks", "our classes", "our students", "my decks", "my classes",
+        "my students", "the name of",
     ];
     if !listing.iter().any(|w| ql.contains(w)) {
         return None;
     }
 
     if ql.contains("deck") {
-        return Some((
-            "decks",
-            "Your decks live on the Decks screen — I've taken you there.".to_string(),
-        ));
+        return Some(Listing::Decks);
     }
     let student_words = ["student", "roster", "learner", "pupil", "enrolled", "kids"];
     if student_words.iter().any(|w| ql.contains(w)) {
-        return Some((
-            "classes",
-            "Your students are listed inside your classes — I've taken you to the Classes screen."
-                .to_string(),
-        ));
+        return Some(Listing::Students);
+    }
+    if ql.contains("class") {
+        return Some(Listing::Classes);
     }
     None
+}
+
+/// Answer a listing question WITH DATA (not just navigation): the rows the
+/// chatbox already renders carry the actual names, and `navigate_to` still
+/// opens the matching screen.
+async fn listing_answer(
+    ctx: &AppContext,
+    user: &AuthUser,
+    visible: &scope::StudentScope,
+    listing: Listing,
+) -> Result<AskResponse> {
+    match listing {
+        Listing::Decks => {
+            let decks = deck::Entity::find()
+                .filter(scope::deck_scope(user))
+                .order_by_asc(deck::Column::Name)
+                .all(&ctx.db)
+                .await?;
+            let rows: Vec<AskRow> = decks
+                .iter()
+                .map(|d| AskRow {
+                    label: d.name.clone(),
+                    value: format!("{} cards", d.card_count),
+                    status: Some("ok".into()),
+                    detail: None,
+                })
+                .collect();
+            let summary = if rows.is_empty() {
+                "You have no decks yet — I've opened the Decks screen, where you can upload one."
+                    .to_string()
+            } else {
+                format!(
+                    "You have {} deck{}. Here they are — I've also opened the Decks screen.",
+                    rows.len(),
+                    if rows.len() == 1 { "" } else { "s" }
+                )
+            };
+            Ok(AskResponse {
+                summary,
+                intent: "decks".into(),
+                navigate_to: Some("decks".into()),
+                rows,
+            })
+        }
+        Listing::Students => {
+            // Students inside the caller's scope, with their class names.
+            let students: Vec<user::Model> = match visible {
+                scope::StudentScope::All => user::Entity::find()
+                    .filter(user::Column::Role.eq("student"))
+                    .order_by_asc(user::Column::Id)
+                    .all(&ctx.db)
+                    .await?,
+                scope::StudentScope::Visible(list) => list.clone(),
+            };
+            let student_ids: Vec<String> = students.iter().map(|u| u.id.to_string()).collect();
+            let mut class_by_student: std::collections::HashMap<String, Vec<String>> =
+                std::collections::HashMap::new();
+            if !student_ids.is_empty() {
+                let enrollments = class_enrollment::Entity::find()
+                    .filter(class_enrollment::Column::StudentId.is_in(student_ids.clone()))
+                    .filter(class_enrollment::Column::Active.eq(true))
+                    .all(&ctx.db)
+                    .await?;
+                let class_ids: Vec<String> = enrollments
+                    .iter()
+                    .map(|e| e.class_id.clone())
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let mut classes: std::collections::HashMap<String, String> =
+                    std::collections::HashMap::new();
+                for c in class::Entity::find()
+                    .filter(class::Column::Id.is_in(class_ids))
+                    .all(&ctx.db)
+                    .await?
+                {
+                    classes.insert(c.id.clone(), c.name);
+                }
+                for e in enrollments {
+                    if let Some(name) = classes.get(&e.class_id) {
+                        class_by_student
+                            .entry(e.student_id.clone())
+                            .or_default()
+                            .push(name.clone());
+                    }
+                }
+            }
+            let rows: Vec<AskRow> = students
+                .iter()
+                .map(|u| {
+                    let name = u
+                        .full_name
+                        .clone()
+                        .filter(|n| !n.trim().is_empty())
+                        .unwrap_or_else(|| u.username.clone());
+                    let mut classes = class_by_student
+                        .get(&u.id.to_string())
+                        .cloned()
+                        .unwrap_or_default();
+                    classes.sort();
+                    let detail = if classes.is_empty() {
+                        "not enrolled in any class".to_string()
+                    } else {
+                        classes.join(", ")
+                    };
+                    AskRow {
+                        label: name,
+                        value: String::new(),
+                        status: Some("ok".into()),
+                        detail: Some(detail),
+                    }
+                })
+                .collect();
+            let summary = if rows.is_empty() {
+                "You have no students enrolled yet — I've opened the Classes screen."
+                    .to_string()
+            } else {
+                format!(
+                    "You have {} enrolled student{}. Here they are — I've also opened the Classes screen.",
+                    rows.len(),
+                    if rows.len() == 1 { "" } else { "s" }
+                )
+            };
+            Ok(AskResponse {
+                summary,
+                intent: "roster".into(),
+                navigate_to: Some("classes".into()),
+                rows,
+            })
+        }
+        Listing::Classes => {
+            let classes = class::Entity::find()
+                .filter(scope::class_scope(user))
+                .order_by_asc(class::Column::Name)
+                .all(&ctx.db)
+                .await?;
+            let class_ids: Vec<String> = classes.iter().map(|c| c.id.clone()).collect();
+            let mut counts: std::collections::HashMap<String, u64> =
+                std::collections::HashMap::new();
+            if !class_ids.is_empty() {
+                let enrollments = class_enrollment::Entity::find()
+                    .filter(class_enrollment::Column::ClassId.is_in(class_ids))
+                    .filter(class_enrollment::Column::Active.eq(true))
+                    .all(&ctx.db)
+                    .await?;
+                for e in enrollments {
+                    *counts.entry(e.class_id.clone()).or_default() += 1;
+                }
+            }
+            let rows: Vec<AskRow> = classes
+                .iter()
+                .map(|c| AskRow {
+                    label: c.name.clone(),
+                    value: format!(
+                        "{} student{}",
+                        counts.get(&c.id).copied().unwrap_or(0),
+                        if counts.get(&c.id).copied().unwrap_or(0) == 1 {
+                            ""
+                        } else {
+                            "s"
+                        }
+                    ),
+                    status: Some("ok".into()),
+                    detail: None,
+                })
+                .collect();
+            let summary = if rows.is_empty() {
+                "You don't have any classes yet — I've opened the Classes screen, where you can create one."
+                    .to_string()
+            } else if rows.len() == 1 {
+                format!("Your class is \"{}\" — I've also opened the Classes screen.", rows[0].label)
+            } else {
+                format!(
+                    "You have {} classes. Here they are — I've also opened the Classes screen.",
+                    rows.len()
+                )
+            };
+            Ok(AskResponse {
+                summary,
+                intent: "classes".into(),
+                navigate_to: Some("classes".into()),
+                rows,
+            })
+        }
+    }
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────
